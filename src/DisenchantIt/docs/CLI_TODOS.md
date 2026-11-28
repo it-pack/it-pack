@@ -45,8 +45,9 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
   naming and dictionary controls, and SemConv limitations.
 - [x] Compare available SDK composition controls with required CLI controls; identify
   any reviewed SDK factory or configuration extension needed for parity.
-- [ ] Record documentation and manifest drift, including PHP requirements, separately
-  from implementation assumptions; arrange separately reviewed corrections.
+- [x] Record documentation and manifest drift, including PHP requirements, separately
+  from implementation assumptions; track separately reviewed corrections as P0-07 in
+  [CLI_PHASE_0.md](CLI_PHASE_0.md).
 - [x] Inspect CommandIt, ConfigureIt, ConfigureItRunit, RunIt and Symfony APIs, tests
   and manifests; solve actual PHP and Composer constraints rather than guessing.
 - [x] Build a traceable matrix mapping each capability to current behavior, defaults,
@@ -54,14 +55,16 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
 
 ### 0.2 Resolve Boundaries And Interfaces
 
-- [ ] Confirm package name, directory, namespace and executable name; document the
-  independent installation and release arrangement.
+- [x] Confirm package name, directory and executable name; document the independent
+  installation and release arrangement.
+- [ ] Review and confirm the proposed namespace before publishing the package.
 - [x] Decide to declare Symfony Console directly in the package providing the
   application; a Symfony-free installation is not required by the recorded decision.
-- [ ] Confirm final command names, options, result schema and versioning, diagnostic
-  codes, exit codes and precedence; retain the proposed contract until approved.
-- [ ] Decide schema versioning, configuration trust, discovery and filesystem support,
-  resource-limit defaults, and any namespace-filtering work.
+- [x] Confirm the command names suggested in the plan.
+- [ ] Review options, result schema and versioning, diagnostic codes, exit codes and
+  precedence; retain the proposed contract until approved (P0-01).
+- [ ] Review proposed schema versioning, configuration trust, discovery and filesystem
+  policies, resource-limit defaults and namespace-filtering work (P0-01 and P0-02).
 - [x] Document that namespace filtering is unavailable unless separately implemented
   and tested upstream; do not present it as a working option.
 - [ ] Document approved cross-package changes and compatibility implications, including

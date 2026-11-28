@@ -15,7 +15,7 @@ checkout and dependencies used for implementation.
 - Commands: `detect`, `check`, `fix`, `config:validate`, and `config:explain`.
   The plan's illustrated option names are the intended starting point; complete option
   metadata and the machine-result fields still require design and compatibility tests.
-- Process contract: `0` success/clean or successful fix, `1` proposed changes for
+- Proposed process contract: `0` success/clean or successful fix, `1` proposed changes for
   check/dry-run, `2` invalid usage/configuration, `3` processing/verification/IO
   failure, and `130` interruption where supported. Errors take precedence over changes;
   findings alone do not make successful detection fail.
@@ -47,6 +47,31 @@ exact resource limits, the namespace, complete schema and diagnostic codes, sche
 migrations, namespace-filtering work, and the detailed filesystem/discovery policies
 remain to be settled and tested. The illustrative JSON's schema version `1` is a
 starting point, not evidence of an implemented stable schema.
+
+## Initial Design Proposals
+
+The following concrete working proposals make the outstanding decisions reviewable.
+They are not implemented, benchmarked, or approved public/security contracts. Revisit
+them with the maintainer before stabilization, and adjust them based on tests and real
+resource measurements rather than interpreting the numbers as proven safe bounds.
+
+| Area | Proposed starting point |
+|---|---|
+| Namespace | `ItPack\DisenchantItCommand\`, matching the package directory and sibling conventions. |
+| Config format | JSON schema version `1`; reject unknown keys and unsupported versions rather than silently migrating. Lists replace lower layers. Maximum 256 KiB and nesting depth 32. |
+| Config discovery | Look for `disenchant.json` in the invocation directory only; an explicit `--config` selects exactly that file and an unreadable or missing explicit file is an error. No ancestor search. |
+| Paths | Default `src`; regular `.php` files only, no symlink following. Exclude dependencies, generated output, `var/**` and the registry. Reject explicitly excluded files, missing/unreadable paths and empty matches. Sort and deduplicate canonical paths; fail on ambiguous root-relative mapping. |
+| Input budget | At most 10,000 files, 1,000,000 bytes per source and 100 MiB total input, including registry input. Reconcile the per-file bound with the actual SDK composition. |
+| Plan budget | At most 2,000,000 bytes per output and 200 MiB total proposed output, including registry output and retained plan data. Bounds must also address parser and recorder allocations; byte limits alone do not prove bounded memory. |
+| Reports | At most 10,000 findings, 1,000 diagnostics and 10 MiB serialized output. Breaches produce explicit incomplete/failure status, never a clean result. Default to redacted details. |
+| Syntax verification | Opt-in; separate `php -l` process per output, 10-second timeout and 64 KiB combined captured output, with private temporary files and cleanup. Timeout or output overflow prevents writes. |
+| Result | Separate integer config and result schema versions initially `1`; include command, status, completeness, counts, findings, diagnostics, verification and application/partial-write state. Missing locations remain absent or null. Exact fields and codes require review. |
+| QA | Use the shared `tools/qa` templates as described in the plan. Measure mutation and coverage baselines before selecting nonzero thresholds; make the complete quality gate blocking on a normally resolved supported PHP lane. A split checkout needs dev QA helpers without a runtime monorepo-path dependency. |
+
+Make limits configurable within validated finite ranges; do not silently interpret zero
+as unlimited. The precise allowed ranges, precedence of interruption versus other
+errors, stream behavior and migration policy must be reviewed and tested. These
+proposals do not change the source-text safety rule or authorize public API changes.
 
 ## SDK Feature Matrix
 
@@ -152,8 +177,23 @@ and opens synthetic stage occurrences; boundedness and measured scopes are unpro
 The existing ConfigureItRunit suite run below produced **6 tests, 58 assertions, 2
 failures**: expected `files_loaded` and `validation_errors` measurements were absent.
 A separate default-policy RunIt probe reported four dropped-measurement health notices.
-Investigate against the intended security policy; do not disable safety to make tests
-pass. Check RunIt's current release/security guidance before releasing downstream.
+Source inspection of the current checkout explains the mismatch: the reporter emits
+measurements, but RunIt's `DefaultMeasurementClassifier` drops them before publication,
+including with a null redactor or a custom publisher-stack factory. The bridge tests
+expect measurements in the sink. See `../ConfigureItRunit/src/RunItResolutionReporter.php`,
+`../RunIt/src/Application/Publication/DefaultMeasurementClassifier.php` and
+`../RunIt/tests/Unit/SDK/Builder/MeasurementSecurityTest.php`. Later assertions may
+also need review, but additional failures have not been demonstrated. Do not disable
+classification to make tests pass. The released-package probe and current checkout are
+different evidence; verify the actual resolved release candidate before concluding
+their policies are identical.
+
+RunIt's detailed security/compatibility documents report Phase 2 complete while its
+README describes it as incomplete. Compatibility guidance requires affected downstream
+issues to be fixed and verified before release; it does not establish a blanket release
+ban on every downstream package. Reconcile those documents separately. If exported
+configuration measurements are required, an approved bounded classification/export
+policy is needed; otherwise document that delivery is not guaranteed.
 
 ```sh
 # Run from src/ConfigureItRunit
@@ -174,15 +214,28 @@ not a solve of the unpublished checkout, every permitted version, an optional-in
 packaging mechanism, or PHP 8.6. Temporary probes were run under `/tmp/kilo/cli-phase0`.
 Repeat the solve for the implemented package and release matrix.
 
+## Cross-Package Work Register
+
+These local planning entries track proposed work; they are not external issues, assigned
+owners, approved signatures or claims of completed implementation. Link actual reviews
+and issues when available. Package names indicate the likely owning boundary.
+
+| ID | Boundary | Work and acceptance evidence |
+|---|---|---|
+| P0-01 | CLI | Review namespace, versioned config/result fields, option names, diagnostic codes, process precedence and the finite defaults above. Include redaction, invalid-version and incomplete-result cases. |
+| P0-02 | CLI | Review discovery, explicit exclusions, empty matches, root ambiguity, symlink races, registry boundaries and partial-write ordering against security requirements. |
+| P0-03 | CommandIt / CLI | Review generic repeatable/negatable options, aliases, variadic paths, typed result rendering, streams and exit mapping; document compatibility and choose approved upstream changes or a thin package-owned projection. Exercise real argv and bus parity. |
+| P0-04 | DisenchantIt SDK | Propose composition for supported scope and other missing controls, with factory parity, naming/dictionary and promotion tests; reject namespace filtering until separately implemented. Review any public interface compatibility. |
+| P0-05 | DisenchantIt SDK | Investigate heredoc zero-limit contract, rewrite missing anchors, promotion edge cases and SemConv registry preservation/store effects. Add regression tests and document contract decisions before unattended fixes. |
+| P0-06 | ConfigureItRunit / RunIt | Separate bridge mapping tests from secure publication tests, assess all resulting failures and verify health reporting. Decide whether delivered measurements are required; if so review a safe bounded policy, never bypass classification. Validate actual release versions. |
+| P0-07 | SDK / ConfigureItRunit / RunIt docs | Separately review and correct PHP and enum drift, subkind/recorder and SemConv side-effect claims, bridge callback example, and conflicting RunIt security-status documentation. |
+| P0-08 | CLI / release | Re-solve the implemented package and optional integration, verify a clean consumer and split-checkout QA, and run supported PHP/Linux, security, quality and downstream compatibility gates. |
+
 ## Outstanding Phase 0 Gate Work
 
-1. Confirm the namespace and settle unspecified limits, schema/diagnostic details and
-   discovery rules; avoid claiming the user approved values absent from the plan.
-2. Review and approve actual generic CommandIt and SDK contract changes once proposed;
-   link tracked work and compatibility decisions. The plan approves the direction,
-   not unreviewed API signatures.
-3. Investigate the ConfigureItRunit failures and RunIt downstream security guidance;
-   record a release-safe resolution without weakening publication policy.
-4. Review this matrix, the temporary-consumer solve and prototype evidence. The gate
-   remains open until unresolved decisions and required upstream work are approved and
-   tracked; a successful Phase 0 does not mean later integration tests already pass.
+Review the proposals, matrix and dependency evidence; approve concrete cross-package
+contract changes and link their tracking/reviews. The phase gate remains open until
+the required approvals and tracked upstream tasks exist. The measurement mismatch is
+an identified downstream compatibility risk; safe resolution and end-to-end release
+verification are required before an affected release, not proof that all planning
+must stop. Completing Phase 0 will not itself establish later integration tests pass.

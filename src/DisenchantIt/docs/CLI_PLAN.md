@@ -467,6 +467,9 @@ test suites are consumer-owned and separate from syntax verification.
    publication failure must not change the business result or mask its error. Use
    configurable health reporting and its fallback path, and test reporter failures.
 
-Remaining choices include namespace filtering, exact configurable limits and defaults,
-and final command names and exit codes. Keep DisenchantIt core independent of RunIt
-and console frameworks, and preserve its source-text safety invariant.
+Command names are confirmed; the process exit mapping remains the proposed contract,
+with detailed precedence subject to review. Remaining choices include the PHP namespace,
+namespace filtering, exact configurable limits and defaults, and complete schema and
+diagnostic details. See [CLI_PHASE_0.md](CLI_PHASE_0.md) for reviewable proposals and
+tracked cross-package work. Keep DisenchantIt core independent of RunIt and console
+frameworks, and preserve its source-text safety invariant.
