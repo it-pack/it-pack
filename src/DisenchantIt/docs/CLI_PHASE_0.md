@@ -188,6 +188,76 @@ The published dependency solve was reviewed as evidence of one PHP 8.5 consumer 
 not proof of the future CLI package, optional packaging, PHP 8.6 or every allowed version.
 Repeat the solve and verify clean consumers and supported lanes during implementation.
 
+### Draft V1 Command Contract
+
+The following fills in candidate names and edge cases for P0-01/P0-02. It is a design
+draft, not an implemented interface or an extension of the maintainer's earlier
+approval to previously unspecified details. Review it before stabilizing public APIs.
+
+| Command | Inputs and options | Outcome |
+|---|---|---|
+| `detect [paths...]` | Common config/reporting and supported scope options | Findings alone do not fail the command. |
+| `check [paths...]` | Common options and supported rewrite, registry and verification options | Computes final proposed output without target-tree writes. |
+| `fix [paths...]` | Same planning options as check; `--dry-run` | Applies a validated shared plan; dry-run has check semantics. |
+| `config:validate` | Config and reporting options | Validates resolved configuration without source discovery. |
+| `config:explain` | Config and reporting options | Reports redacted effective values and provenance without source discovery. |
+
+Candidate common options are `--config=FILE`, `--format=text|json`, `--verbose`,
+`--include-source-details`, `--help` and `--version`. A sensitive-detail opt-in warns
+on stderr; verbosity alone never enables source details. Help and version do not load
+configuration. For applicable scan commands, use repeatable `--exclude=GLOB` and
+positional paths, with `--` for paths beginning with `-`. Candidate rewrite options
+are `--min-occurrences=N`, `--fqcn`/`--no-fqcn`, `--semconv`/`--no-semconv`,
+`--semconv-path=FILE` and `--verify-syntax`/`--no-verify-syntax`. Reject unsupported
+options, repeated scalar values and conflicting boolean forms. Repeatable CLI lists
+replace the corresponding lower-priority list when supplied. Do not expose scope,
+naming or promotion controls until the SDK composition supports them; namespace filters
+remain unsupported. The SDK rewrite threshold currently defaults to 1; do not infer a
+different CLI default from the plan's illustrative configuration.
+
+Candidate configuration fields are `version`, `paths`, `exclude`, `minOccurrences`,
+`promotion.fqcn`, `output.format`, `output.includeSourceDetails`,
+`verification.syntax`, `semconv.enabled`, `semconv.path` and a `limits` object for the
+approved finite budgets. Default config discovery may yield no file, in which case
+defaults apply; a missing or unreadable explicitly selected file fails. Reject malformed
+JSON, invalid encoding, duplicate object keys, unknown keys, wrong types and unsupported
+versions. A supplied file must declare integer version 1. Avoid implicit type coercion.
+Per-field ranges and the exact environment allowlist must be published with the actual
+schema; no unimplemented configuration key may be silently accepted. Built-in safety
+exclusions and registry exclusion cannot be disabled by replacing the user exclude list.
+
+Candidate result v1 fields are `version`, `command`, `status`, `complete`, `counts`,
+`findings`, `changes`, `diagnostics`, `verification` and `application`. Counts describe
+observed work and are partial when `complete` is false. Findings carry only available,
+safe metadata; change entries identify destination and kind, not source bytes. The
+application record distinguishes not attempted, complete, partial and uncertain
+outcomes, including known applied and unapplied destinations. A result cap must reserve
+space for an incomplete/error indication where possible; a stream failure may prevent a
+valid final JSON document. Default output contains no literal values, source snippets or
+absolute paths. Config explanation includes redacted effective values and origins.
+
+Candidate stable diagnostic codes are `DIC_USAGE_INVALID`, `DIC_CONFIG_READ`,
+`DIC_CONFIG_INVALID`, `DIC_PATH_INVALID`, `DIC_DISCOVERY_EMPTY`, `DIC_INPUT_LIMIT`,
+`DIC_PARSE_FAILED`, `DIC_PLAN_FAILED`, `DIC_PLAN_LIMIT`, `DIC_VERIFY_FAILED`,
+`DIC_CONCURRENT_CHANGE`, `DIC_APPLY_FAILED`, `DIC_REPORT_LIMIT`, `DIC_OUTPUT_FAILED`,
+`DIC_INTERRUPTED` and `DIC_INTERNAL`. Their messages must be safe and their meanings
+versioned independently of localized text. Codes and exact result fields need contract
+review and tests before being advertised as stable.
+
+Candidate precedence for simultaneously observed conditions is: processing, verification,
+IO or output failure `3`; otherwise interruption `130`; otherwise invalid usage/config
+`2`; otherwise changes in check/dry-run `1`; otherwise success `0`. This extends the
+approved error-over-changes rule and still needs review, especially for interruption
+during a failed write. Forced termination or a broken pipe can prevent controlled output
+and exit mapping. Never infer an unobserved later failure.
+
+Required acceptance cases are absent versus explicit falsy values; every precedence
+pair and mixed-origin path; duplicate/unknown/oversized config; invalid options and
+`--` paths; each exit and combined failure; valid bounded machine output and stream
+errors; exact-limit and one-over budgets; no-store preview/fix parity; symlink and
+traversal defenses; partial-write reporting; and telemetry failure isolation. Implement
+these in the later package phases; the draft itself does not constitute a passing test.
+
 ## SDK Feature Matrix
 
 The evidence column names representative code and tests. Presence of a test file is
@@ -334,6 +404,50 @@ Composer reported no advisories during the solve. This is a published-package pr
 not a solve of the unpublished checkout, every permitted version, an optional-install
 packaging mechanism, or PHP 8.6. Temporary probes were run under `/tmp/kilo/cli-phase0`.
 Repeat the solve for the implemented package and release matrix.
+
+## Command Package Scaffold Review
+
+On 2026-11-28 the committed `../DisenchantItCommand` scaffold at `c54de53f` was
+inspected. Its manifest declares the package, PHP `^8.5`, the approved PSR-4 mapping,
+the `just-bases/*` development baseline and initial QA script names. It currently has
+no CLI runtime dependencies beyond PHP, no executable or command implementation, and
+no tracked tests. Therefore the previous published-sibling dependency probe is not a
+solve of this package's intended dependency graph.
+
+With the existing local PHP 8.5.13/Composer 2.9.7 installation, Composer validation
+passed. Style passed on five configuration files; architecture passed with zero
+classes analyzed. Test and unit commands returned success with zero tests, while the
+integration command could not find its suite. PHPStan failed because there were no
+source files to analyze. The production audit had no production packages to audit;
+the full audit reported no advisories and one abandoned package, `doctrine/annotations`.
+These results do not establish meaningful QA coverage or a successful package gate.
+
+Follow-up is tracked in Phase 1: reconcile suite discovery and actor setup, PHPStan's
+PHP 8.4 target and source-only paths with the PHP 8.5 manifest, add and verify mutation
+configuration/tooling and a measured threshold, include mutation in `quality`, and
+exercise non-vacuous architecture rules. Verify shared QA helpers in a split checkout,
+CI and release registration, and the clean runtime dependency graph. Do not treat the
+existing zero-threshold mutation script as a release gate.
+
+## Focused Verification
+
+On 2026-11-28, PHP 8.5.13 and Codeception 5.3.7, the following focused SDK run passed
+**65 tests and 152 assertions**. It covers selected scope, numeric, dry-run and SemConv
+tests, not CLI behavior, the heredoc-zero discrepancy or complete preview/fix parity:
+
+```sh
+# From src/DisenchantIt; output redirected outside the worktree
+vendor/bin/codecept run unit --filter 'DisenchanterScopeTest|DisenchantScopeTest|ScopeFilterTest|NumericDetectionTest|NumericNameGeneratorTest|TypedNumericRewriteTest|DisenchanterDryRunTest|Phase5SemConvStoreTest|FileSemConvStoreTest|SemConvAliasRewriterTest|DisenchanterTest|MagicLiteralVisitorTest' --override 'paths: output: /tmp/kilo' --no-rebuild --no-colors
+```
+
+ConfigureIt's `Core/LayerOrderTest` passed 4 tests/6 assertions,
+`Core/ValidationProcessorTest` passed 4 tests/5 assertions, and integration
+`Core/ConfigurationResolverTest` passed 5 tests/11 assertions. These focused runs do
+not establish CLI environment parsing, option presence or filesystem policy.
+ConfigureItRunit's `ConfigureItExecutionsTest` again failed 2 of 6 tests/58 assertions
+on the missing `files_loaded` and `validation_errors` measurements described above;
+later assertions in those tests were not reached. Runs disabled actor rebuilding and
+the `RunFailed` event handler in memory to avoid test artifacts in the worktree.
 
 ## Cross-Package Work Register
 

@@ -63,8 +63,11 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
 - [x] Decide to declare Symfony Console directly in the package providing the
   application; a Symfony-free installation is not required by the recorded decision.
 - [x] Confirm the command names suggested in the plan.
-- [ ] Specify and test remaining option, result schema, diagnostic-code and detailed
-  exit-precedence choices under the approved initial contract (P0-01).
+- [x] Draft remaining option, result schema, diagnostic-code and detailed
+  exit-precedence choices under the approved initial contract (P0-01); see the draft
+  in [CLI_PHASE_0.md](CLI_PHASE_0.md#draft-v1-command-contract).
+- [ ] Review and test the draft's previously unspecified contract details before
+  declaring them stable; implement behavior and verification in the relevant phases.
 - [ ] Verify approved schema versioning, configuration trust, discovery and filesystem
   policies and resource defaults; specify any namespace-filtering work (P0-01/P0-02).
 - [x] Document that namespace filtering is unavailable unless separately implemented
@@ -99,8 +102,10 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
 
 ### 1.1 Create The Package
 
-- [ ] Add package metadata, PSR-4 mapping, direct dependencies and supported PHP
-  constraints based on the resolved dependency graph.
+- [x] Create initial package metadata, PHP constraint and approved PSR-4 mapping in
+  `../DisenchantItCommand/composer.json`.
+- [ ] Declare actual runtime dependencies and verify supported PHP constraints against
+  the complete resolved dependency graph and a clean consumer installation.
 - [ ] Configure applicable monorepo path repositories, split/release metadata and
   package QA scripts without treating local path repositories as a release solution.
 - [ ] Add package documentation and executable wiring; verify a clean consumer can
@@ -112,9 +117,10 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
 
 - [ ] Inspect current `tools/qa/` templates and `CONVERSION_NOTES.md` when scaffolding;
   adapt them to the package instead of assuming they are automatically inherited.
-- [ ] Use the `just-bases/*` development baseline and add required Codeception modules,
-  Infection adapter and PHPArkitect dependencies based on the actual resolved tools;
-  do not add PHPUnit as a direct first-class dependency.
+- [x] Declare the `just-bases/*` development baseline, Codeception modules, Infection
+  adapter and PHPArkitect without a direct PHPUnit dependency.
+- [ ] Verify the installed QA tools and their dependency versions against actual package
+  needs; confirm mutation is runnable before claiming the baseline is operational.
 - [ ] Copy/adapt `tools/qa/codeception.dist.yml`; configure suite definitions, actors,
   support paths and autoloading for unit, integration and CLI subprocess tests. Build
   actors and verify suite discovery and coverage include/exclude paths.
@@ -132,9 +138,10 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
   representative forbidden dependencies fail. Permit RunIt at its integration boundary.
 - [ ] Verify the QA helper strategy works in a split development checkout without
   requiring monorepo-relative files at runtime or breaking clean consumer installation.
-- [ ] Define package scripts `test`, `test:unit`, `cs:check`, `cs:fix`, `analyse`,
-  `architecture`, `mutation`, `security:audit` and `quality`; ensure `quality` runs
-  style, analysis, architecture, tests, mutation and audit in that order.
+- [x] Define initial package scripts `test`, `test:unit`, `cs:check`, `cs:fix`,
+  `analyse`, `architecture`, `mutation`, `security:audit` and `quality`.
+- [ ] Ensure `quality` runs style, analysis, architecture, tests, mutation and audit in
+  that order; the current scaffold omits mutation from its `quality` script.
 - [ ] Add the package to applicable repository QA discovery, explicit CI matrix and
   split/release registration; verify CI executes the intended complete gate rather
   than assuming matrix inclusion does so.
