@@ -1,0 +1,46 @@
+{
+    "name": "it-pack/disenchant-it-command",
+    "description": "command package for disenchant-it",
+    "type": "package",
+    "license": "MIT",
+    "autoload": {
+        "psr-4": {
+            "ItPack\\DisenchantItCommand\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "tidal",
+            "email": "timomichna@yahoo.de"
+        }
+    ],
+    "minimum-stability": "stable",
+    "require": {
+        "php": "^8.5"
+    },
+    "require-dev": {
+        "codeception/codeception": "^5.1",
+        "codeception/module-asserts": "^3.0",
+        "codeception/module-phpbrowser": "^3.0",
+        "consolidation/robo": "^3.0",
+        "infection/codeception-adapter": "^0.4.7",
+        "just-bases/php-obs-dev-base": "^0.1.0",
+        "just-bases/php-qa-base": "^1.0",
+        "just-bases/php-unit-test-base": "^1.0",
+        "open-telemetry/api": "^1.0",
+        "open-telemetry/exporter-otlp": "^1.0",
+        "open-telemetry/sdk": "^1.0",
+        "open-telemetry/sem-conv": "^1.0",
+        "phparkitect/phparkitect": "^1.2",
+        "rector/rector": "^2.1.3"
+    },
+    "config": {
+        "allow-plugins": {
+            "php-http/discovery": true,
+            "dantleech/what-changed": true,
+            "tbachert/spi": true,
+            "phpstan/extension-installer": true,
+            "ergebnis/composer-normalize": true
+        }
+    }
+}
