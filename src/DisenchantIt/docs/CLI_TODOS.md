@@ -69,6 +69,9 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
   and tested upstream; do not present it as a working option.
 - [ ] Document approved cross-package changes and compatibility implications, including
   where optional RunIt integration is composed and how failures are isolated.
+- [ ] Obtain and record explicit maintainer approval of security-sensitive defaults and
+  the concrete CommandIt, SDK and RunIt integration contracts at the checkpoints in
+  [CLI_PHASE_0.md](CLI_PHASE_0.md#maintainer-approval-checkpoints) before closing Phase 0.
 
 ### 0.3 Prototype Integration
 
@@ -86,7 +89,8 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
 **Gate**
 
 - [ ] Every matrix entry maps to tested behavior, an explicit unsupported capability,
-  or an approved and tracked upstream task; decisions and dependency solve are reviewed.
+  or an approved and tracked upstream task; decisions and dependency solve are reviewed,
+  and the maintainer approval checkpoints are recorded.
 
 ## Phase 1: Package And Command Foundations
 

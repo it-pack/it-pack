@@ -52,8 +52,8 @@ starting point, not evidence of an implemented stable schema.
 
 The following concrete working proposals make the outstanding decisions reviewable.
 They are not implemented, benchmarked, or approved public/security contracts. Revisit
-them with the maintainer before stabilization, and adjust them based on tests and real
-resource measurements rather than interpreting the numbers as proven safe bounds.
+them with the maintainer before completing Phase 0, and adjust them based on tests and
+real resource measurements rather than interpreting the numbers as proven safe bounds.
 
 | Area | Proposed starting point |
 |---|---|
@@ -230,6 +230,30 @@ and issues when available. Package names indicate the likely owning boundary.
 | P0-06 | ConfigureItRunit / RunIt | Separate bridge mapping tests from secure publication tests, assess all resulting failures and verify health reporting. Decide whether delivered measurements are required; if so review a safe bounded policy, never bypass classification. Validate actual release versions. |
 | P0-07 | SDK / ConfigureItRunit / RunIt docs | Separately review and correct PHP and enum drift, subkind/recorder and SemConv side-effect claims, bridge callback example, and conflicting RunIt security-status documentation. |
 | P0-08 | CLI / release | Re-solve the implemented package and optional integration, verify a clean consumer and split-checkout QA, and run supported PHP/Linux, security, quality and downstream compatibility gates. |
+
+## Maintainer Approval Checkpoints
+
+The maintainer must explicitly approve the following decisions before the Phase 0 gate
+is marked complete. Record the decision, approved scope and a link or reference to the
+approval here; an unchecked item is not approval. Later implementation and release
+verification remain separate, and any material change to an approved contract or
+security default requires renewed review.
+
+- [ ] **Security-sensitive defaults:** approve or revise the P0-01 and P0-02 proposals
+  for configuration trust and discovery, root and symlink boundaries, exclusions,
+  filesystem and partial-write behavior, finite resource and report limits, redaction,
+  and subprocess verification. Approval reference: pending.
+- [ ] **CommandIt contract:** approve the concrete P0-03 projection approach and any
+  public CommandIt contract changes, including input presence, result/exit mapping,
+  streams, compatibility impact and migration. Approval reference: pending.
+- [ ] **DisenchantIt SDK contract:** approve the concrete P0-04 composition changes and
+  any public compatibility effects; review P0-05 contract decisions needed by the CLI.
+  Approval reference: pending.
+- [ ] **RunIt integration boundary:** approve the concrete optional dependency and
+  composition approach and whether delivered configuration measurements are required
+  (P0-06), including any necessary publication-policy changes and compatibility impact.
+  Approval reference: pending. Resolution and verification against release versions
+  remain required before an affected release.
 
 ## Outstanding Phase 0 Gate Work
 

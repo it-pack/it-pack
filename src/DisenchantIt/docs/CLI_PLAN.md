@@ -318,6 +318,12 @@ results, including any unavailable checks, without implying one covers the other
 Each phase has a reviewable deliverable and a gate; a later phase does not convert a
 failed earlier gate into a passing release.
 
+Before completing Phase 0, obtain explicit maintainer approval of the security-sensitive
+defaults and concrete cross-package contracts identified in the
+[Phase 0 approval checkpoints](CLI_PHASE_0.md#maintainer-approval-checkpoints).
+Record the approval and scope there; implementation and release verification remain
+separate gates.
+
 ### Phase 0: Contracts And Decisions
 
 1. Inventory public SDK, adapter behavior, supported PHP/Composer constraints, tests,
