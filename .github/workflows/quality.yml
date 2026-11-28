@@ -43,6 +43,7 @@ jobs:
           - DeriveIt
           - DeriveItRunit
           - DisenchantIt
+          - DisenchantItCommand
           - FileIt
           - ExtendIt
           - HashIt
@@ -100,6 +101,10 @@ jobs:
 
       - name: Run test suites
         run: composer test
+
+      - name: Run complete command package quality gate
+        if: matrix.pkg == 'DisenchantItCommand'
+        run: composer quality
 
       - name: Run Unit coverage (RunIt only)
         if: matrix.pkg == 'RunIt'

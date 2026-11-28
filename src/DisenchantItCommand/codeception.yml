@@ -21,7 +21,8 @@ coverage:
     include:
         - src/*
     exclude:
-        - src/Infrastructure/Telemetry/*
+        - tests/*
+        - vendor/*
     remote: false
     xml: tests/_output/coverage.xml
     html: tests/_output/coverage
@@ -30,23 +31,3 @@ coverage:
 extensions:
     enabled:
         - Codeception\Extension\RunFailed
-
-suites:
-    unit:
-        actor: UnitTester
-        path: Unit
-        modules:
-            enabled:
-                - Asserts
-    integration:
-        actor: IntegrationTester
-        path: Integration
-        modules:
-            enabled:
-                - Asserts
-    acceptance:
-        actor: AcceptanceTester
-        path: Acceptance
-        modules:
-            enabled:
-                - Asserts

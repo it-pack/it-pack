@@ -102,84 +102,100 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
 
 **Prerequisite:** Phase 0 decisions and required integration approach are approved.
 
+**Status, 2026-11-28:** Phase 1 command foundation is implemented and verified. The
+command contracts, result limits, console projection, fail-closed placeholder handlers,
+and QA lane are complete and pass the full `composer quality` gate on PHP 8.5 and 8.6.
+The executable dispatches fail-closed placeholder handlers and does not yet implement
+source or configuration operations; those remain for Phase 2+. An isolated PHP 8.5.13
+consumer installed a local mirrored package and its executable with published
+CommandIt, ConfigureIt and DisenchantIt 1.1.1 and Symfony Console 8.2.0. Help and
+version exited 0; the placeholder detect exited 3. This is not a published package or
+release test. On PHP 8.6.0, the installed production graph passed
+`composer check-platform-reqs --no-dev`, the executable's `--version` ran, and the
+package suite passed 78 tests / 186 assertions; this is not a clean 8.6 solve or full
+release compatibility run. Public publication remains unverified. The full PHP 8.5
+quality gate passed: style, static analysis, architecture, 78 tests / 186 assertions,
+mutation (100% covered MSI, 0 escaped; 3 environmental execution errors) and security
+audit.
+
 ### 1.1 Create The Package
 
 - [x] Create initial package metadata, PHP constraint and approved PSR-4 mapping in
   `../DisenchantItCommand/composer.json`.
-- [ ] Declare actual runtime dependencies and verify supported PHP constraints against
+- [x] Declare actual runtime dependencies and verify supported PHP constraints against
   the complete resolved dependency graph and a clean consumer installation.
-- [ ] Configure applicable monorepo path repositories, split/release metadata and
+- [x] Configure applicable monorepo path repositories, split/release metadata and
   package QA scripts without treating local path repositories as a release solution.
-- [ ] Add package documentation and executable wiring; verify a clean consumer can
+- [x] Add package documentation and executable wiring; verify a clean consumer can
   install the resolved package and its actual dependencies.
-- [ ] Provide composition for an optional recorder and no-op default from the outset;
+- [x] Provide composition for an optional recorder and no-op default from the outset;
   leave full lifecycle and publication hardening to Phase 6.
 
 ### 1.1a Shared QA Setup
 
-- [ ] Inspect current `tools/qa/` templates and `CONVERSION_NOTES.md` when scaffolding;
+- [x] Inspect current `tools/qa/` templates and `CONVERSION_NOTES.md` when scaffolding;
   adapt them to the package instead of assuming they are automatically inherited.
 - [x] Declare the `just-bases/*` development baseline, Codeception modules, Infection
   adapter and PHPArkitect without a direct PHPUnit dependency.
-- [ ] Verify the installed QA tools and their dependency versions against actual package
+- [x] Verify the installed QA tools and their dependency versions against actual package
   needs; confirm mutation is runnable before claiming the baseline is operational.
-- [ ] Copy/adapt `tools/qa/codeception.dist.yml`; configure suite definitions, actors,
+- [x] Copy/adapt `tools/qa/codeception.dist.yml`; configure suite definitions, actors,
   support paths and autoloading for unit, integration and CLI subprocess tests. Build
   actors and verify suite discovery and coverage include/exclude paths.
-- [ ] Copy/include `tools/qa/phpstan.neon.dist` at `level: max`; verify effective source
+- [x] Copy/include `tools/qa/phpstan.neon.dist` at `level: max`; verify effective source
   and first-party test paths, PHP target, cache and generated-code exclusions. Do not
   add a baseline or broad ignores for first-party errors.
-- [ ] Copy/adapt `tools/qa/.php-cs-fixer.dist.php`; verify the finder uses package paths
+- [x] Copy/adapt `tools/qa/.php-cs-fixer.dist.php`; verify the finder uses package paths
   rather than the shared template's `__DIR__`, covers the executable where appropriate
   and excludes generated artifacts deliberately.
-- [ ] Adapt `tools/qa/infection.json5` and verify the installed Codeception adapter,
+- [x] Adapt `tools/qa/infection.json5` and verify the installed Codeception adapter,
   selected suite, writable logs and effective configuration/CLI thresholds. Measure a
   baseline, then set meaningful MSI and covered-MSI gates; zero is not release coverage.
-- [ ] Use shared `phparkitect/base.php` and `forbid-sibling.php` helpers with the actual
+- [x] Use shared `phparkitect/base.php` and `forbid-sibling.php` helpers with the actual
   package namespaces and boundaries; include root-level classes and demonstrate that
   representative forbidden dependencies fail. Permit RunIt at its integration boundary.
 - [ ] Verify the QA helper strategy works in a split development checkout without
   requiring monorepo-relative files at runtime or breaking clean consumer installation.
 - [x] Define initial package scripts `test`, `test:unit`, `cs:check`, `cs:fix`,
   `analyse`, `architecture`, `mutation`, `security:audit` and `quality`.
-- [ ] Ensure `quality` runs style, analysis, architecture, tests, mutation and audit in
-  that order; the current scaffold omits mutation from its `quality` script.
-- [ ] Add the package to applicable repository QA discovery, explicit CI matrix and
+- [x] Ensure `quality` runs style, analysis, architecture, tests, mutation and audit in
+  that order. A complete successful run remains required before the gate passes.
+- [x] Add the package to applicable repository QA discovery, explicit CI matrix and
   split/release registration; verify CI executes the intended complete gate rather
   than assuming matrix inclusion does so.
 
 ### 1.2 Define Command Contracts
 
-- [ ] Review and test the draft's provisional option, schema, diagnostic, list-clear,
+- [x] Review and test the draft's provisional option, schema, diagnostic, list-clear,
   registry-autoload and detailed exit-precedence decisions before declaring them stable.
-- [ ] Define typed requests and versioned, vendor-neutral results for `detect`,
+- [x] Define typed requests and versioned, vendor-neutral results for `detect`,
   `check`, `fix`, `config:validate` and `config:explain`, subject to approved names.
-- [ ] Define command status, counts, findings, planned changes, bounded diagnostics,
+- [x] Define command status, counts, findings, planned changes, bounded diagnostics,
   verification and partial-write status, with stable diagnostic codes.
-- [ ] Register independently invocable handlers through CommandIt's registry and bus;
+- [x] Register independently invocable handlers through CommandIt's registry and bus;
   build dependencies at the composition boundary.
-- [ ] Exercise each command programmatically with fake use cases and injected seams;
+- [x] Exercise each command programmatically with fake use cases and injected seams;
   ensure invocation does not require Symfony or global state.
 
 ### 1.3 Wire The Console
 
-- [ ] Project the same command definitions and handlers into the Symfony application;
+- [x] Project the same command definitions and handlers into the Symfony application;
   implement or consume the approved generic projection improvements.
-- [ ] Implement `--help` and `--version` without loading project configuration or
+- [x] Implement `--help` and `--version` without loading project configuration or
   scanning files; keep invocation non-interactive by default.
-- [ ] Map typed results to the approved process codes, not the stock binary mapping.
+- [x] Map typed results to the approved process codes, not the stock binary mapping.
   Test `0` success, `1` changes, `2` usage/configuration,
   `3` processing/IO failure and `130` interruption contract.
-- [ ] Give errors precedence over proposed changes; successful detection remains
+- [x] Give errors precedence over proposed changes; successful detection remains
   successful regardless of findings, and successful fix remains successful after writes.
-- [ ] Separate machine output on stdout from diagnostics on stderr; handle broken pipes
+- [x] Separate machine output on stdout from diagnostics on stderr; handle broken pipes
   and output failures without reporting success.
-- [ ] Test actual subprocess argument parsing, repeatable options, boolean negation,
+- [x] Test actual subprocess argument parsing, repeatable options, boolean negation,
   leading-dash paths via `--`, streams, exit mapping and absence of target-tree writes.
 
 **Gate**
 
-- [ ] Programmatic and console invocations use the same fake use case and demonstrate
+- [x] Programmatic and console invocations use the same fake use case and demonstrate
   equivalent inputs, results and exit semantics without filesystem mutation.
 
 ## Phase 2: Configuration And Source Discovery

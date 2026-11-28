@@ -10,7 +10,11 @@ $finder = PhpCsFixer\Finder::create()
     ->ignoreVCS(true)
     // Codeception auto-generates these support actors; they are not
     // first-party code and must not be style-checked.
-    ->exclude(['_support', 'Support']);
+    ->exclude(['_generated', '_output']);
+
+if (is_dir(__DIR__ . '/bin')) {
+    $finder->in(__DIR__ . '/bin')->append(glob(__DIR__ . '/bin/*') ?: []);
+}
 
 $config = new PhpCsFixer\Config();
 return $config

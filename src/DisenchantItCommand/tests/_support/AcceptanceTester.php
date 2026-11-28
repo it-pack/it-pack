@@ -2,9 +2,8 @@
 
 declare(strict_types=1);
 
-use Codeception\Actor;
 use _generated\AcceptanceTesterActions;
-
+use Codeception\Actor;
 
 /**
  * Inherited Methods

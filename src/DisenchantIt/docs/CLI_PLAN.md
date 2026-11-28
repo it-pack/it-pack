@@ -1,8 +1,9 @@
 # DisenchantIt Commands And CLI Plan
 
-Status: proposed, not implemented. This document is an implementation plan, not an API
+Status: implementation underway. This document is an implementation plan, not an API
 or release promise. Examples show proposed behavior unless explicitly described as
-current. Resolve remaining implementation choices before stabilizing public contracts.
+current. See [CLI_TODOS.md](CLI_TODOS.md) for verified progress; resolve remaining
+implementation choices before stabilizing public contracts.
 
 ## 1. Purpose And Outcomes
 

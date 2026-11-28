@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/../../tools/qa/phparkitect/base.php';
+$sharedHelpers = __DIR__ . '/../../tools/qa/phparkitect/base.php';
+require_once is_file($sharedHelpers) ? $sharedHelpers : __DIR__ . '/tools/phparkitect.php';
 
 use Arkitect\Analyzer\ClassDescription;
 use Arkitect\Analyzer\FullyQualifiedClassName;
@@ -13,19 +14,35 @@ use Arkitect\Expression\Expression;
 use Arkitect\Expression\ForClasses\HaveNameMatching;
 use Arkitect\Expression\ForClasses\IsFinal;
 use Arkitect\Expression\ForClasses\IsInterface;
-use Arkitect\RuleBuilders\Architecture\Architecture;
+use Arkitect\Expression\ForClasses\NotDependsOnTheseNamespaces;
+use Arkitect\Expression\ForClasses\ResideInOneOfTheseNamespacesExactly;
 use Arkitect\Rules\Rule;
 use Arkitect\Rules\Violation;
 use Arkitect\Rules\ViolationMessage;
 use Arkitect\Rules\Violations;
 use function ItPack\Qa\PhpArkitect\forbidSibling;
+use function ItPack\Qa\PhpArkitect\layeredArchitecture;
 
 return static function (Config $config): void {
     $classSet = ClassSet::fromDir(__DIR__ . '/src');
 
-    $architecture = Architecture::withComponents();
-
-    $layeredRules = $architecture->rules();
+    $layeredRules = layeredArchitecture('ItPack\\DisenchantItCommand', [
+        'Contract' => 'Contract\\*',
+        'ValueObject' => 'ValueObject\\*',
+        'Core' => 'Core\\*',
+        'Adapter' => 'Adapter\\*',
+        'Command' => 'Command\\*',
+        'Factory' => 'Factory\\*',
+        'Console' => 'Console\\*',
+    ], [
+        'Contract' => [],
+        'ValueObject' => [],
+        'Core' => ['Contract', 'ValueObject'],
+        'Adapter' => ['Contract', 'ValueObject'],
+        'Command' => ['Contract', 'ValueObject'],
+        'Factory' => ['Contract', 'ValueObject', 'Core', 'Adapter', 'Command'],
+        'Console' => ['Contract', 'ValueObject', 'Command'],
+    ]);
 
     // ---------------------------------------------------------------------
     // Rule: interfaces should only depend on interfaces (keeps Contract pure).
@@ -227,6 +244,26 @@ return static function (Config $config): void {
         'Core must not depend on the future RunIt execution layer',
     );
 
+    $commandNotRunItRule = forbidSibling(
+        'ItPack\DisenchantItCommand\Command',
+        'ItPack\RunIt\*',
+        'Command handling must not depend on RunIt',
+    );
+    $consoleNotRunItRule = forbidSibling(
+        'ItPack\DisenchantItCommand\Console',
+        'ItPack\RunIt\*',
+        'Console projection must not depend on RunIt',
+    );
+    $rootBoundaryRule = Rule::allClasses()
+        ->that(new ResideInOneOfTheseNamespacesExactly('ItPack\DisenchantItCommand'))
+        ->should(new NotDependsOnTheseNamespaces([
+            'ItPack\DisenchantItCommand\Adapter',
+            'ItPack\DisenchantItCommand\Console',
+            'ItPack\DisenchantItCommand\Factory',
+            'ItPack\RunIt',
+        ]))
+        ->because('root-level classes must not bypass integration boundaries');
+
     $config->add(
         $classSet,
         ...[
@@ -236,6 +273,9 @@ return static function (Config $config): void {
             $finalClassesMustBeBackedRule,
             $factoryFinalRule,
             $coreNotRunItRule,
+            $commandNotRunItRule,
+            $consoleNotRunItRule,
+            $rootBoundaryRule,
         ],
     );
 };

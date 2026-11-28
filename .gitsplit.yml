@@ -18,6 +18,8 @@ splits:
   target: https://${GH_TOKEN}@github.com/it-pack/code-it
 - prefix: src/DisenchantIt
   target: https://${GH_TOKEN}@github.com/it-pack/disenchant-it
+- prefix: src/DisenchantItCommand
+  target: https://${GH_TOKEN}@github.com/it-pack/disenchant-it-command
 - prefix: src/CommitIt
   target: https://${GH_TOKEN}@github.com/it-pack/commit-it
 - prefix: src/CommitItRunit

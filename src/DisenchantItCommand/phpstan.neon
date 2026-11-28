@@ -1,21 +1,26 @@
 parameters:
-    phpVersion: 80400
+    phpVersion: 80500
     level: max
+    tmpDir: var/cache/phpstan
     paths:
         - src
+        - tests
+    parallel:
+        maximumNumberOfProcesses: 1
+    reportUnmatchedIgnoredErrors: false
+    ignoreErrors: []
 
     # Codeception auto-generates these support classes (actors + their trait
     # actions); they are not first-party code and fail strict analysis, so
     # exclude them from the scan. The generated trees live under both the
     # underscore (`tests/_support`) and capitalised (`tests/Support`) paths.
     excludePaths:
-        - tests/_support
-        - tests/Support
+        analyse:
+            - tests/_support/_generated
+            - tests/Support/_generated
+            - tests/_output
 
-    # Extensions
     scanDirectories:
-        - vendor
+        - tests/_support/_generated
 
-    # Type coverage
-    reportUnmatchedIgnoredErrors: false
     treatPhpDocTypesAsCertain: false
