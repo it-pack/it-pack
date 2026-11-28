@@ -32,51 +32,52 @@ be integrated and verified against the actual resolved versions before its gate 
 
 **Deliverable:** Reviewed feature matrix, dependency and compatibility decisions, and
 actionable upstream tasks. The decisions in `CLI_PLAN.md` section 11 supersede earlier
-tentative alternatives in that plan.
+tentative alternatives in that plan. Inventory, decisions, prototype results and open
+gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
 
 ### 0.1 Inventory The Checkout
 
-- [ ] Inspect the actual DisenchantIt contracts, factories, detectors, rewrite paths,
+- [x] Inspect the actual DisenchantIt contracts, factories, detectors, rewrite paths,
   SemConv behavior, recorders and existing tests; record relevant versions and links.
-- [ ] Catalogue strings, contextual numeric tokens, exclusions, roles, naming contexts,
+- [x] Catalogue strings, contextual numeric tokens, exclusions, roles, naming contexts,
   scope, thresholds and available location information.
-- [ ] Catalogue promotion targets, their defaults and opt-ins, supported combinations,
+- [x] Catalogue promotion targets, their defaults and opt-ins, supported combinations,
   naming and dictionary controls, and SemConv limitations.
-- [ ] Compare available SDK composition controls with required CLI controls; identify
+- [x] Compare available SDK composition controls with required CLI controls; identify
   any reviewed SDK factory or configuration extension needed for parity.
 - [ ] Record documentation and manifest drift, including PHP requirements, separately
   from implementation assumptions; arrange separately reviewed corrections.
-- [ ] Inspect CommandIt, ConfigureIt, ConfigureItRunit, RunIt and Symfony APIs, tests
+- [x] Inspect CommandIt, ConfigureIt, ConfigureItRunit, RunIt and Symfony APIs, tests
   and manifests; solve actual PHP and Composer constraints rather than guessing.
-- [ ] Build a traceable matrix mapping each capability to current behavior, defaults,
+- [x] Build a traceable matrix mapping each capability to current behavior, defaults,
   intended CLI exposure, tests, or a specific upstream task and owner.
 
 ### 0.2 Resolve Boundaries And Interfaces
 
 - [ ] Confirm package name, directory, namespace and executable name; document the
   independent installation and release arrangement.
-- [ ] Declare Symfony Console directly in the package providing the application; a
-  Symfony-free installation is not required by the recorded decision.
+- [x] Decide to declare Symfony Console directly in the package providing the
+  application; a Symfony-free installation is not required by the recorded decision.
 - [ ] Confirm final command names, options, result schema and versioning, diagnostic
   codes, exit codes and precedence; retain the proposed contract until approved.
 - [ ] Decide schema versioning, configuration trust, discovery and filesystem support,
   resource-limit defaults, and any namespace-filtering work.
-- [ ] Document that namespace filtering is unavailable unless separately implemented
+- [x] Document that namespace filtering is unavailable unless separately implemented
   and tested upstream; do not present it as a working option.
 - [ ] Document approved cross-package changes and compatibility implications, including
   where optional RunIt integration is composed and how failures are isolated.
 
 ### 0.3 Prototype Integration
 
-- [ ] Exercise CommandIt's Symfony projection with typed results, exact exit codes,
+- [x] Exercise CommandIt's Symfony projection with typed results, exact exit codes,
   repeatable and boolean options, aliases, positional paths, streams and safe errors.
-- [ ] Test raw argument parsing pitfalls, including boolean options followed by paths
+- [x] Test raw argument parsing pitfalls, including boolean options followed by paths
   and the `--` terminator; do not treat the raw parser as a complete application.
 - [ ] Identify generic CommandIt changes versus a thin package-owned projection;
   obtain maintainer approval for required upstream contract changes.
-- [ ] Test ConfigureIt with all intended layers registered together, including explicit
+- [x] Test ConfigureIt with all intended layers registered together, including explicit
   `false`, zero, empty strings and empty lists; verify provenance and precedence.
-- [ ] Verify the ConfigureItRunit callback and reporter API against resolved versions:
+- [x] Verify the ConfigureItRunit callback and reporter API against resolved versions:
   build the resolver with the supplied reporter inside the callback, then resolve it.
 
 **Gate**
@@ -98,6 +99,37 @@ tentative alternatives in that plan.
   install the resolved package and its actual dependencies.
 - [ ] Provide composition for an optional recorder and no-op default from the outset;
   leave full lifecycle and publication hardening to Phase 6.
+
+### 1.1a Shared QA Setup
+
+- [ ] Inspect current `tools/qa/` templates and `CONVERSION_NOTES.md` when scaffolding;
+  adapt them to the package instead of assuming they are automatically inherited.
+- [ ] Use the `just-bases/*` development baseline and add required Codeception modules,
+  Infection adapter and PHPArkitect dependencies based on the actual resolved tools;
+  do not add PHPUnit as a direct first-class dependency.
+- [ ] Copy/adapt `tools/qa/codeception.dist.yml`; configure suite definitions, actors,
+  support paths and autoloading for unit, integration and CLI subprocess tests. Build
+  actors and verify suite discovery and coverage include/exclude paths.
+- [ ] Copy/include `tools/qa/phpstan.neon.dist` at `level: max`; verify effective source
+  and first-party test paths, PHP target, cache and generated-code exclusions. Do not
+  add a baseline or broad ignores for first-party errors.
+- [ ] Copy/adapt `tools/qa/.php-cs-fixer.dist.php`; verify the finder uses package paths
+  rather than the shared template's `__DIR__`, covers the executable where appropriate
+  and excludes generated artifacts deliberately.
+- [ ] Adapt `tools/qa/infection.json5` and verify the installed Codeception adapter,
+  selected suite, writable logs and effective configuration/CLI thresholds. Measure a
+  baseline, then set meaningful MSI and covered-MSI gates; zero is not release coverage.
+- [ ] Use shared `phparkitect/base.php` and `forbid-sibling.php` helpers with the actual
+  package namespaces and boundaries; include root-level classes and demonstrate that
+  representative forbidden dependencies fail. Permit RunIt at its integration boundary.
+- [ ] Verify the QA helper strategy works in a split development checkout without
+  requiring monorepo-relative files at runtime or breaking clean consumer installation.
+- [ ] Define package scripts `test`, `test:unit`, `cs:check`, `cs:fix`, `analyse`,
+  `architecture`, `mutation`, `security:audit` and `quality`; ensure `quality` runs
+  style, analysis, architecture, tests, mutation and audit in that order.
+- [ ] Add the package to applicable repository QA discovery, explicit CI matrix and
+  split/release registration; verify CI executes the intended complete gate rather
+  than assuming matrix inclusion does so.
 
 ### 1.2 Define Command Contracts
 
@@ -333,6 +365,15 @@ SemConv fixes are required for the initial release.
   approved migration or public-contract changes.
 - [ ] Run the package's actual Codeception, PHPStan, PHPArkitect, coding-style,
   mutation and security-audit scripts; record failures or unavailable checks honestly.
+- [ ] Record actual script definitions, mutation command and effective MSI and
+  covered-MSI thresholds; do not treat a zero-threshold run as a release gate.
+- [ ] Configure and verify coverage driver, first-party scope and line-coverage
+  denominator; enforce agreed thresholds across metrics and report integration
+  coverage separately from unit coverage. Distinguish collection from enforcement.
+- [ ] Run and document production-only and full dependency audits separately, including
+  their scope and any unavailable checks; reconcile PHP analysis and runtime targets.
+- [ ] Validate the complete QA gate in CI and the split development checkout separately
+  from the clean consumer installation; record results and exclusions.
 - [ ] Obtain maintainer approval for the package and cross-package contract changes.
 
 **Release Gate**
