@@ -2,8 +2,9 @@
 
 Source of truth: [`CLI_PLAN.md`](CLI_PLAN.md). This is a tracking checklist for the
 proposed implementation, not a claim that any capability has been implemented.
-Check an item only after its implementation, tests and review evidence exist. Record
-links to decisions, changes and test results alongside the relevant items. Recheck
+Check an item only after evidence appropriate to it exists: reviewed evidence for
+inventory/design and implementation plus tests for behavior claims. Record links to
+decisions, changes and test results alongside the relevant items. Recheck
 the target checkout and dependency versions before relying on observations in the plan.
 
 Phases are ordered by dependency. A later gate does not waive an earlier gate. Some
@@ -57,21 +58,21 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
 
 - [x] Confirm package name, directory and executable name; document the independent
   installation and release arrangement.
-- [ ] Review and confirm the proposed namespace before publishing the package.
+- [x] Obtain and record maintainer approval of the proposed
+  `ItPack\DisenchantItCommand` namespace before completing Phase 0 (P0-01).
 - [x] Decide to declare Symfony Console directly in the package providing the
   application; a Symfony-free installation is not required by the recorded decision.
 - [x] Confirm the command names suggested in the plan.
-- [ ] Review options, result schema and versioning, diagnostic codes, exit codes and
-  precedence; retain the proposed contract until approved (P0-01).
-- [ ] Review proposed schema versioning, configuration trust, discovery and filesystem
-  policies, resource-limit defaults and namespace-filtering work (P0-01 and P0-02).
+- [ ] Specify and test remaining option, result schema, diagnostic-code and detailed
+  exit-precedence choices under the approved initial contract (P0-01).
+- [ ] Verify approved schema versioning, configuration trust, discovery and filesystem
+  policies and resource defaults; specify any namespace-filtering work (P0-01/P0-02).
 - [x] Document that namespace filtering is unavailable unless separately implemented
   and tested upstream; do not present it as a working option.
-- [ ] Document approved cross-package changes and compatibility implications, including
+- [x] Document approved cross-package changes and compatibility implications, including
   where optional RunIt integration is composed and how failures are isolated.
-- [ ] Obtain and record explicit maintainer approval of security-sensitive defaults and
-  the concrete CommandIt, SDK and RunIt integration contracts at the checkpoints in
-  [CLI_PHASE_0.md](CLI_PHASE_0.md#maintainer-approval-checkpoints) before closing Phase 0.
+- [x] Record maintainer approval of documented security-sensitive defaults and CommandIt,
+  SDK and RunIt integration directions in [CLI_PHASE_0.md](CLI_PHASE_0.md#maintainer-approval-checkpoints).
 
 ### 0.3 Prototype Integration
 
@@ -79,8 +80,8 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
   repeatable and boolean options, aliases, positional paths, streams and safe errors.
 - [x] Test raw argument parsing pitfalls, including boolean options followed by paths
   and the `--` terminator; do not treat the raw parser as a complete application.
-- [ ] Identify generic CommandIt changes versus a thin package-owned projection;
-  obtain maintainer approval for required upstream contract changes.
+- [x] Specify generic CommandIt changes versus the thin package-owned projection and
+  document compatibility and migration under the approved direction.
 - [x] Test ConfigureIt with all intended layers registered together, including explicit
   `false`, zero, empty strings and empty lists; verify provenance and precedence.
 - [x] Verify the ConfigureItRunit callback and reporter API against resolved versions:
@@ -156,7 +157,7 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
 - [ ] Implement `--help` and `--version` without loading project configuration or
   scanning files; keep invocation non-interactive by default.
 - [ ] Map typed results to the approved process codes, not the stock binary mapping.
-  Until finalized, test the proposed `0` success, `1` changes, `2` usage/configuration,
+  Test `0` success, `1` changes, `2` usage/configuration,
   `3` processing/IO failure and `130` interruption contract.
 - [ ] Give errors precedence over proposed changes; successful detection remains
   successful regardless of findings, and successful fix remains successful after writes.

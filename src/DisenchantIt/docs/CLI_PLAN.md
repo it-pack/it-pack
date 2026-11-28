@@ -54,8 +54,8 @@ Correct conflicting guide/manifest statements as a separately reviewed prerequis
 ## 3. Architecture And Package Boundaries
 
 Confirmed package: `it-pack/disenchant-it-command`, directory
-`src/DisenchantItCommand`, executable `disenchant`; the namespace remains to be
-confirmed. See [CLI_PHASE_0.md](CLI_PHASE_0.md) for the initial dependency solve and
+`src/DisenchantItCommand`, executable `disenchant`, namespace
+`ItPack\DisenchantItCommand`. See [CLI_PHASE_0.md](CLI_PHASE_0.md) for the initial dependency solve and
 its limitations. Choose final Composer constraints for the implemented package. Require
 Symfony Console explicitly in whichever installable package actually supplies the
 Symfony application; CommandIt's suggestion does not install it. Start with one
@@ -284,14 +284,14 @@ The monorepo's `tools/qa/` contains configuration templates and PHPArkitect help
 not executables or automatically inherited configuration. During package scaffolding,
 copy or include and adapt them to the actual package layout and resolved tool versions:
 
-| Shared resource | Intended package use and checks |
-|-----------------|---------------------------------|
-| `tools/qa/codeception.dist.yml` | Seed `codeception.yml`; configure and build actual unit, integration and subprocess suites, support directories, autoloading and coverage scope. The template alone does not define complete suites. |
-| `tools/qa/phpstan.neon.dist` | Use the `max` analysis baseline; verify effective paths for source and first-party tests, generated-code exclusions, cache and PHP target against the resolved runtime requirements. Do not hide first-party errors with a baseline or broad ignores. |
-| `tools/qa/.php-cs-fixer.dist.php` | Copy or adapt the style baseline and finder to the package, including the executable where appropriate. Direct inclusion leaves `__DIR__` pointing at `tools/qa`, so verify the effective finder. |
-| `tools/qa/infection.json5` | Seed mutation testing with the Codeception adapter, actual suite name and writable logs. Its zero MSI floors are a baseline only; measure and set meaningful package-appropriate MSI and covered-MSI thresholds, accounting for CLI overrides. |
-| `tools/qa/phparkitect/base.php` and `forbid-sibling.php` | Build rules for the actual namespaces, layers and composition boundaries; test rule coverage and representative violations, including root classes. Forbid inappropriate core imports without excluding the optional RunIt integration boundary. |
-| `tools/qa/CONVERSION_NOTES.md` | Consult migration recipes, but verify historical status claims against current package manifests, workflows and tool versions. |
+| Shared resource                                          | Intended package use and checks                                                                                                                                                                                                                       |
+|----------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `tools/qa/codeception.dist.yml`                          | Seed `codeception.yml`; configure and build actual unit, integration and subprocess suites, support directories, autoloading and coverage scope. The template alone does not define complete suites.                                                  |
+| `tools/qa/phpstan.neon.dist`                             | Use the `max` analysis baseline; verify effective paths for source and first-party tests, generated-code exclusions, cache and PHP target against the resolved runtime requirements. Do not hide first-party errors with a baseline or broad ignores. |
+| `tools/qa/.php-cs-fixer.dist.php`                        | Copy or adapt the style baseline and finder to the package, including the executable where appropriate. Direct inclusion leaves `__DIR__` pointing at `tools/qa`, so verify the effective finder.                                                     |
+| `tools/qa/infection.json5`                               | Seed mutation testing with the Codeception adapter, actual suite name and writable logs. Its zero MSI floors are a baseline only; measure and set meaningful package-appropriate MSI and covered-MSI thresholds, accounting for CLI overrides.        |
+| `tools/qa/phparkitect/base.php` and `forbid-sibling.php` | Build rules for the actual namespaces, layers and composition boundaries; test rule coverage and representative violations, including root classes. Forbid inappropriate core imports without excluding the optional RunIt integration boundary.      |
+| `tools/qa/CONVERSION_NOTES.md`                           | Consult migration recipes, but verify historical status claims against current package manifests, workflows and tool versions.                                                                                                                        |
 
 Use the repository's `just-bases/*` development baseline and add direct tooling
 dependencies where actually needed; do not introduce direct PHPUnit as the test
@@ -318,11 +318,10 @@ results, including any unavailable checks, without implying one covers the other
 Each phase has a reviewable deliverable and a gate; a later phase does not convert a
 failed earlier gate into a passing release.
 
-Before completing Phase 0, obtain explicit maintainer approval of the security-sensitive
-defaults and concrete cross-package contracts identified in the
-[Phase 0 approval checkpoints](CLI_PHASE_0.md#maintainer-approval-checkpoints).
-Record the approval and scope there; implementation and release verification remain
-separate gates.
+The maintainer approved the documented Phase 0 defaults and cross-package directions;
+see the [approval checkpoints](CLI_PHASE_0.md#maintainer-approval-checkpoints) for
+scope. Specify and verify outstanding contract details separately; implementation and
+release verification remain separate gates.
 
 ### Phase 0: Contracts And Decisions
 
@@ -473,9 +472,9 @@ test suites are consumer-owned and separate from syntax verification.
    publication failure must not change the business result or mask its error. Use
    configurable health reporting and its fallback path, and test reporter failures.
 
-Command names are confirmed; the process exit mapping remains the proposed contract,
-with detailed precedence subject to review. Remaining choices include the PHP namespace,
-namespace filtering, exact configurable limits and defaults, and complete schema and
-diagnostic details. See [CLI_PHASE_0.md](CLI_PHASE_0.md) for reviewable proposals and
-tracked cross-package work. Keep DisenchantIt core independent of RunIt and console
-frameworks, and preserve its source-text safety invariant.
+Command names, namespace, initial process exit mapping and documented initial security
+defaults are approved. Detailed precedence, complete schema and diagnostic details,
+and any namespace-filtering implementation remain to be specified and verified. See
+[CLI_PHASE_0.md](CLI_PHASE_0.md) for the approved scope and tracked cross-package work.
+Keep DisenchantIt core independent of RunIt and console frameworks, and preserve its
+source-text safety invariant.
