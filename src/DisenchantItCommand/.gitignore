@@ -47,3 +47,6 @@ var/
 
 infection.summary.json
 infection.log
+
+# PHP CS Fixer configuration
+/.php-cs-fixer.php
