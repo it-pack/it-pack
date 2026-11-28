@@ -235,6 +235,10 @@ final class ProjectedCommand extends SymfonyCommand
 
     private function write(OutputInterface $output, string $message): void
     {
+        if ($output->getVerbosity() === OutputInterface::VERBOSITY_QUIET) {
+            return;
+        }
+
         if (!$output instanceof StreamOutput) {
             $output->writeln($message, OutputInterface::OUTPUT_RAW);
 
@@ -246,7 +250,7 @@ final class ProjectedCommand extends SymfonyCommand
         $offset = 0;
         $stream = $output->getStream();
         while ($offset < $length) {
-            $written = @fwrite($stream, $message, max(0, $length - $offset));
+            $written = @fwrite($stream, substr($message, $offset), max(0, $length - $offset));
             if ($written === false || $written === 0) {
                 throw new RuntimeException('Output failed.');
             }

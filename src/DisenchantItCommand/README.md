@@ -26,5 +26,5 @@ php bin/disenchant --version
 The planned process status categories are 0 for success, 1 for proposed changes in
 check or dry-run, 2 for invalid usage or configuration, 3 for processing or output
 failure, and 130 for interruption. Actual capability and verification status are
-tracked in [`../DisenchantIt/docs/CLI_TODOS.md`](../DisenchantIt/docs/CLI_TODOS.md);
-the broader design is in [`../DisenchantIt/docs/CLI_PLAN.md`](../DisenchantIt/docs/CLI_PLAN.md).
+tracked in [`DisenchantIt/docs/CLI_TODOS.md`](https://github.com/it-pack/disenchant-it/blob/main/docs/CLI_TODOS.md);
+the broader design is in [`DisenchantIt/docs/CLI_PLAN.md`](https://github.com/it-pack/disenchant-it/blob/main/docs/CLI_PLAN.md).

@@ -111,6 +111,7 @@
             "@cs:check",
             "@analyse",
             "@architecture",
+            "@test",
             "@mutation",
             "@security:audit"
         ],
