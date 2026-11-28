@@ -152,7 +152,7 @@ opt-in features.
 | Promotions          | Constant, currently supported backed-enum/flag-set strategies and opt-in FQCN conversion; report what was actually selected. Test independently and in combinations.                             |
 | Naming              | Wire supported naming policy and dictionary; validate collisions and invalid identifiers via the SDK; do not invent fallback names silently.                                                     |
 | Scope               | Deterministic relative paths, includes/excludes, excluded values, test-directory and heredoc controls where exposed. Namespace filters remain unavailable until implemented and tested upstream. |
-| SemConv             | Existing registry merge, collisions, aliasing and preservation of prior entries; deterministic cross-file accumulation. Do not imply enum artifacts become SemConv entries.                      |
+| SemConv             | Existing registry merge, collisions, aliasing and preservation of prior entries; deterministic cross-file accumulation. Do not imply enum or flag-set artifacts become SemConv entries.          |
 | Diagnostics         | Candidate location where truly available, classification, selected action, skipped reason and processing errors; never fabricate precise locations.                                              |
 | Verification        | Optional independent syntax check of proposed content and registry; do not claim `php -l` proves semantic correctness or executes project tests.                                                 |
 | Execution recording | Support a no-op default and optional recorder, subject to boundedness and redaction; artifacts are not the primary report.                                                                       |
@@ -336,7 +336,10 @@ release verification remain separate gates.
 4. Document consequential package, integration and execution decisions. Identify
    required upstream changes; the maintainer approves them.
 
-Gate: each feature maps to current behavior or a specific upstream task.
+Gate: the planning evidence and approved decisions are reviewed, and each feature maps
+to inspected behavior, an explicitly unsupported capability or a locally tracked task
+with an owning boundary and acceptance criteria. CLI implementation, security and
+release tests remain in their respective later phases; no passing test is implied.
 
 ### Phase 1: Package Skeleton And Standalone Commands
 

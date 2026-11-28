@@ -66,10 +66,11 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
 - [x] Draft remaining option, result schema, diagnostic-code and detailed
   exit-precedence choices under the approved initial contract (P0-01); see the draft
   in [CLI_PHASE_0.md](CLI_PHASE_0.md#draft-v1-command-contract).
-- [ ] Review and test the draft's previously unspecified contract details before
-  declaring them stable; implement behavior and verification in the relevant phases.
-- [ ] Verify approved schema versioning, configuration trust, discovery and filesystem
-  policies and resource defaults; specify any namespace-filtering work (P0-01/P0-02).
+- [x] Review and disposition the draft's unspecified details as provisional for later
+  contract review; behavioral tests remain in phases 1–6 (P0-01).
+- [x] Review approved schema, trust, discovery, filesystem and resource policies
+  against Phase 0 security probes; track implementation verification in phases 2/4/6.
+  Namespace filtering remains a separate, unsupported feature (P0-01/P0-02).
 - [x] Document that namespace filtering is unavailable unless separately implemented
   and tested upstream; do not present it as a working option.
 - [x] Document approved cross-package changes and compatibility implications, including
@@ -92,9 +93,10 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
 
 **Gate**
 
-- [ ] Every matrix entry maps to tested behavior, an explicit unsupported capability,
-  or an approved and tracked upstream task; decisions and dependency solve are reviewed,
-  and the maintainer approval checkpoints are recorded.
+- [x] Review decisions, the limited dependency solve and approval checkpoints; map each
+  feature to inspected behavior, an explicitly unsupported capability or approved
+  locally tracked work with an owning boundary and acceptance evidence. This is a
+  planning gate, not a claim that later implementation or release tests pass.
 
 ## Phase 1: Package And Command Foundations
 
@@ -148,6 +150,8 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
 
 ### 1.2 Define Command Contracts
 
+- [ ] Review and test the draft's provisional option, schema, diagnostic, list-clear,
+  registry-autoload and detailed exit-precedence decisions before declaring them stable.
 - [ ] Define typed requests and versioned, vendor-neutral results for `detect`,
   `check`, `fix`, `config:validate` and `config:explain`, subject to approved names.
 - [ ] Define command status, counts, findings, planned changes, bounded diagnostics,
@@ -184,6 +188,8 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
 
 ### 2.1 Configuration
 
+- [ ] Address Phase 0 loader probes: duplicate decoded keys, bounded reads, object/list
+  identity, structural conflicts, environment newline injection and safe provenance.
 - [ ] Define the versioned typed schema, defaults, validation, bounds, path bases,
   unknown-key policy, migration policy and per-field list replacement/append rules.
 - [ ] Compose `defaults < selected config file < allowlisted environment < explicitly
@@ -206,6 +212,8 @@ gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
 
 ### 2.2 Discovery
 
+- [ ] Test explicit test/fixture paths against SDK scope, component-aware containment,
+  every symlink component and race-safe failure behavior from the Phase 0 review.
 - [ ] Implement injected, deterministic discovery with normalized allowed roots,
   stable root-relative SDK paths, sorted results and defined separator/case behavior.
 - [ ] Define overlapping roots, duplicate paths, explicit files versus exclusions,
@@ -318,7 +326,7 @@ SemConv fixes are required for the initial release.
 - [ ] Plan source aliases and new or updated registry bytes together; compare both in
   check and dry-run without target-tree mutation.
 - [ ] Detect conflicting destinations, different-value name collisions and malformed
-  registries before writing; do not imply enum artifacts become SemConv entries.
+  registries before writing; do not imply enum or flag-set artifacts become SemConv entries.
 - [ ] Apply the same verification, fingerprint, guarded replacement and partial-write
   reporting rules to source and registry destinations.
 

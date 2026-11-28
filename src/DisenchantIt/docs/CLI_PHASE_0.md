@@ -1,8 +1,8 @@
 # CLI Phase 0: Decisions And Evidence
 
-Status: inventory and initial prototypes completed on checkout `566c43f5`, 2026-11-28.
-This records evidence and implementation tasks, not a claim that the CLI exists or that
-the Phase 0 gate has passed. See [CLI_PLAN.md](CLI_PLAN.md) for the product contract and
+Status: Phase 0 planning review completed 2026-11-28; initial inventory used checkout
+`566c43f5`. This records evidence and implementation tasks, not a claim that the CLI
+exists or that implementation/release tests pass. See [CLI_PLAN.md](CLI_PLAN.md) for the product contract and
 [CLI_TODOS.md](CLI_TODOS.md) for gates. Revalidate these observations against the
 checkout and dependencies used for implementation.
 
@@ -283,7 +283,7 @@ The cited behavior has not been established for every version or combination.
 | Naming                 | Factory accepts policy and dictionary, but detection uses a separately constructed default resolver. Dictionary JSON silently ignores non-string entries.                                                                                                       | Validate dictionary input strictly; SDK owner: test displayed candidate names against promoted names under configured policy/dictionary and address discrepancies.                                                 | `src/Factory/DisenchanterFactory.php`; `src/Adapter/Naming/DictionaryNameResolver.php`                                                                                           |
 | Preview                | `rewrite(..., dryRun: true)` records a plan but returns original source; `rewriteWithSemConv()` has no dry-run flag.                                                                                                                                            | Calculate proposed final bytes with a non-writing composition; recorder events and candidate counts are not a final diff. Test check/fix parity.                                                                   | `src/Core/Disenchanter.php`; `tests/Unit/DisenchanterDryRunTest.php`                                                                                                             |
 | Rewrite                | Line-based rewriting skips some missing anchors and has special multiline handling; test presence does not establish all-edits-applied semantics.                                                                                                               | SDK/CLI owners: test missing anchors, same-line occurrences, collisions, newlines and malformed output before unattended fixes; detect failures rather than silently claim success.                                | `src/Adapter/Rewriting/LineBasedRewriter.php`; `tests/Unit/LineBasedRewriterTest.php`                                                                                            |
-| SemConv                | Default `Generated\SemConv` / `SemConv.php`; collector merges generated-format entries and rejects differing values, but regenerates registry content. An injected store saves during collection, even when existing source is supplied.                        | Use no store or a proven non-writing store for planning. Validate registry preservation and malformed input; stage and commit outputs separately. Enum artifacts are not registry placements.                      | `src/Adapter/SemConv/SemConvCollector.php`; `src/Adapter/SemConv/FileSemConvStore.php`; `tests/Unit/Phase5SemConvStoreTest.php`                                                  |
+| SemConv                | Default `Generated\SemConv` / `SemConv.php`; collector merges generated-format entries and rejects differing values, but regenerates registry content. An injected store saves during collection, even when existing source is supplied.                        | Use no store or a proven non-writing store for planning. Validate registry preservation and malformed input; stage and commit outputs separately. Enum and flag-set artifacts do not supply registry placements. | `src/Adapter/SemConv/SemConvCollector.php`; `src/Adapter/SemConv/FileSemConvStore.php`; `src/Adapter/Rewriting/FlagSetTarget.php`; `tests/Unit/Phase5SemConvStoreTest.php` |
 | Verification           | Optional SDK observer runs `php -l` on source, not the generated registry; dry-run skips it.                                                                                                                                                                    | CLI owner: verify every proposed output in a separate bounded subprocess with timeout, private temporary files and cleanup; syntax is not semantic correctness.                                                    | `src/Adapter/Reporting/PhpLintObserver.php`; `src/Core/Disenchanter.php`                                                                                                         |
 | Recording              | No-op recorder by default; JSON and SARIF recorders retain artifacts in arrays. SARIF is not a location-rich findings report.                                                                                                                                   | CLI owner: separate bounded, redacted result model from artifacts; do not advertise bounded SARIF or delivery guarantees.                                                                                          | `src/Adapter/Reporting/JsonReportRecorder.php`; `src/Adapter/Reporting/SarifRecorder.php`                                                                                        |
 
@@ -455,6 +455,16 @@ These local planning entries track proposed work; they are not external issues, 
 owners, approved signatures or claims of completed implementation. Link actual reviews
 and issues when available. Package names indicate the likely owning boundary.
 
+For this plan, the checked-in P0 register and the phase checklists are the local task
+tracker: the maintainer approved the documented directions, and each entry records an
+owning boundary and acceptance work. No external issue or individual assignment is
+implied. P0-03's generic upstream improvements are tracked separately from the initial
+thin projection; the latter must not wait for optional upstream ergonomics. P0-04/P0-05
+are prerequisites for exposing the affected SDK controls and safe unattended fixes.
+P0-06 is an affected-integration release verification obligation, not a reason to
+bypass security policy. P0-07 is separately reviewed documentation work. P0-08 is
+implementation/release evidence, not a claim that the current package graph is solved.
+
 | ID    | Boundary                            | Work and acceptance evidence                                                                                                                                                                                                                                                   |
 |-------|-------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | P0-01 | CLI                                 | Review namespace, versioned config/result fields, option names, diagnostic codes, process precedence and the finite defaults above. Include redaction, invalid-version and incomplete-result cases.                                                                            |
@@ -465,6 +475,77 @@ and issues when available. Package names indicate the likely owning boundary.
 | P0-06 | ConfigureItRunit / RunIt            | Separate bridge mapping tests from secure publication tests, assess all resulting failures and verify health reporting. Decide whether delivered measurements are required; if so review a safe bounded policy, never bypass classification. Validate actual release versions. |
 | P0-07 | SDK / ConfigureItRunit / RunIt docs | Separately review and correct PHP and enum drift, subkind/recorder and SemConv side-effect claims, bridge callback example, and conflicting RunIt security-status documentation.                                                                                               |
 | P0-08 | CLI / release                       | Re-solve the implemented package and optional integration, verify a clean consumer and split-checkout QA, and run supported PHP/Linux, security, quality and downstream compatibility gates.                                                                                   |
+
+### Capability Disposition
+
+This review maps each inventoried capability to its owning boundary and follow-up;
+the source citations and scope of the evidence remain in the SDK feature matrix above.
+
+| Capability | Disposition / owner / acceptance tracking |
+|---|---|
+| Single-source API and source safety | Current source interface inspected; CLI discovery and no-execution tests: CLI P0-01/P0-08, phases 2–6. |
+| Literal locations, roles and grouping | Current visitor/filter inspected; CLI must not invent missing columns or selected actions: SDK P0-04, CLI P0-01; phase 3 parity tests. |
+| Role/subkind and FQCN filtering | Branch interactions require targeted verification, not a blanket exclusion claim: SDK P0-05; negative tests in phases 3/5. |
+| Path/value/test scope | Default scope differs from CLI discovery policy; explicit `tests/**` and `fixtures/**` must not silently appear analyzed if SDK excludes them: SDK P0-04 and CLI P0-02; phases 2/5. Namespace filters are unsupported. |
+| Heredoc and source limits | Existing zero-limit discrepancy and detector ceiling: SDK P0-05 and CLI P0-01; boundary tests in phases 2/5. CLI limits cannot imply a larger SDK-supported limit. |
+| Constants, backed enums, flag sets and FQCN | Default order inspected; independent toggles and combinations unverified: SDK P0-04/P0-05; target and semantic tests in phases 4/5. |
+| Naming and dictionary | Existing factory paths may disagree: SDK P0-04; detect/promote parity and strict dictionary validation in phases 3/5. |
+| Preview and rewrite | SDK dry-run returns original bytes; rewrite completeness needs proof: SDK P0-05, CLI P0-01/P0-02; phase 4 golden and failure tests. |
+| SemConv merge, alias and store | No-store planning, preservation/rejection, collisions and enum/flag-set exclusion: SDK P0-05 and CLI P0-02; phase 5. Registry FQCN/path and consumer autoload requirements must be documented and tested; syntax alone is insufficient. |
+| Syntax verification | SDK observer does not verify every proposed output: CLI P0-01/P0-02; phase 4 isolated, bounded subprocess tests. |
+| Findings and chosen actions | The public SDK does not expose all selected actions or skip reasons. Do not infer them from candidate counts or changed bytes; SDK P0-04/P0-05 must define a supported planning/result seam or the report marks them unavailable. |
+| Recording and telemetry | Existing recorders can retain unbounded artifacts; optional bridge measurement mismatch: CLI/ConfigureItRunit/RunIt P0-06; phase 6 boundedness, classification and failure isolation. |
+| Command projection and configuration | Existing bridges and loaders do not satisfy all CLI semantics: CommandIt/CLI P0-03 and CLI P0-01/P0-02; phases 1/2 contract and negative tests. |
+| SARIF, diff and namespace filtering | Explicitly deferred or unsupported, not silently accepted. |
+
+### Security And Input Prototypes
+
+On Linux/PHP 8.5.13, isolated Phase 0 probes against the current ConfigureIt checkout
+showed that `JsonLoader` uses associative `json_decode` without CLI schema, byte or
+depth limits: duplicate decoded keys resolve to the last value, `{}` and `[]` become
+indistinguishable empty arrays, and an oversized document and unknown version were
+accepted. Invalid UTF-8 was rejected. PHP decoder nesting semantics require an explicit
+definition of the approved 32-level limit. A future strict loader must detect duplicate
+decoded keys before information is lost and enforce bounded reads and typed schema.
+
+`FileReader` follows symlinks and reads without a bound; `FileSource` discovered a
+symlinked file. A simple canonical string-prefix check allowed a sibling directory
+with the same prefix, while leaf-only symlink checks missed a symlinked parent.
+Component-aware checks alone do not prove race safety. Enforce the approved root and
+no-follow policy with reviewed platform mechanisms or fail closed; verify substitution
+and concurrent changes in phases 2 and 4.
+
+An allowlisted ConfigureIt `EnvReader` value containing a newline produced an extra key
+when passed through `EnvLoader`. The CLI must use a strictly typed direct mapping or
+equivalent safe encoding, not blindly compose that reader/loader pair. In the same
+probes, shuffled layer precedence and false/zero/list replacement worked, but an empty
+object became an empty list and structural conflicts left parent and child provenance.
+Validate each layer and preserve object/list identity and winning provenance; do not
+render `ConfigurationSnapshot::toArray()` directly because it included absolute resource
+URIs and timestamps. These are adapter observations, not tested CLI behavior.
+
+Reproduce the duplicate-key observation from `src/ConfigureIt` with:
+
+```sh
+php -r 'require "vendor/autoload.php"; $l=new ItPack\ConfigureIt\Adapter\JsonLoader(); var_export($l->load("{\"a\":1,\"\\u0061\":2}")->toArray());'
+```
+
+It returned `array ('a' => 2)`. Add exact/one-over byte and depth tests, decoded-key
+duplicates, malformed UTF-8, typed environment values with newline and `=`, path and
+symlink attacks, structural conflicts, redaction and provenance to P0-01/P0-02 and
+phase 2. No probe establishes race safety or a complete CLI implementation.
+
+### Contract Review Disposition
+
+The draft's exact option and schema names, finite allowed ranges, diagnostic codes,
+interruption precedence and optional package mechanism remain provisional until their
+implementation contract review; this does not invalidate the approved Phase 0 direction.
+In particular, Symfony's scalar parsing overwrites repeated options and conflicting
+negations, so the projection must preserve raw occurrence information before validating
+those rules. Define an explicit way to clear a configurable list, or state it cannot be
+cleared from CLI; built-in safety exclusions remain mandatory. Define registry FQCN,
+path base and consumer autoload ownership before advertising alternate registry paths.
+P0-01 through P0-05 and phases 1–5 track these decisions and acceptance tests.
 
 ## Maintainer Approval Checkpoints
 
@@ -490,11 +571,15 @@ and material changes require renewed review.
   2026-11-28. Actual packaging and publication-policy details remain to be specified;
   resolution and verification against release versions remain required.
 
-## Outstanding Phase 0 Gate Work
+## Phase 0 Planning Gate
 
-Review the matrix and dependency evidence, flesh out the approved cross-package
-directions and link their tracking/reviews. The phase gate remains open until its
-remaining non-approval requirements are met. The measurement mismatch is
-an identified downstream compatibility risk; safe resolution and end-to-end release
-verification are required before an affected release, not proof that all planning
-must stop. Completing Phase 0 will not itself establish later integration tests pass.
+**Passed for planning, 2026-11-28:** the capability dispositions, limited dependency
+solve, integration prototypes, maintainer-approved direction and local P0 work register
+have been reviewed. Each inventoried area maps to inspected behavior, an explicitly
+unsupported capability, or work with an owning boundary and acceptance evidence. The
+register is local tracking, not evidence of external issue creation or implementation.
+
+The draft's unspecified public details remain provisional for the named implementation
+contract reviews. The ConfigureItRunit measurement mismatch, security-adapter gaps,
+real package dependency solve and CLI behavior remain open in their relevant later
+phases. Phase 0 closure does not assert these fixes exist or any later gate has passed.
