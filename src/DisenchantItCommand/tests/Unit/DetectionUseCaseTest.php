@@ -36,7 +36,7 @@ final class DetectionUseCaseTest extends TestCase
             $resolver = self::createStub(ConfigurationResolverInterface::class);
             $resolver->method('resolve')->willReturn(['values' => $values, 'origins' => []]);
             $factory = $this->createMock(ResolvedSourceDiscoveryFactoryInterface::class);
-            $factory->expects(self::never())->method('build');
+            $factory->expects($this->never())->method('build');
             $reader = self::createStub(SourceReaderInterface::class);
             $result = new DetectionUseCase($resolver, $factory, $reader, '/root', '/root')(
                 new Request(CommandName::Detect),
