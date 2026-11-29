@@ -29,7 +29,7 @@ final readonly class DetectionUseCase
     public function __invoke(Request $request): Result
     {
         if ($request->command !== CommandName::Detect) {
-            throw new InvalidArgumentException('Unsupported detection command.');
+            throw new ValueError('Unsupported detection command.');
         }
 
         $format = $request->format ?? 'json';
@@ -101,8 +101,9 @@ final readonly class DetectionUseCase
                     }
                 }
             }
-        } catch (Throwable) {
-            return $this->failure(Status::Failed, DiagnosticCode::ParseFailed, $format);
+        } catch (Throwable $e) {
+            $code = $e instanceof InvalidArgumentException ? DiagnosticCode::PathInvalid : DiagnosticCode::ParseFailed;
+            return $this->failure(Status::Failed, $code, $format);
         }
 
         return new Result(

@@ -91,6 +91,18 @@ final class DisenchanterScopeTest extends Unit
         $this->assertNotEmpty($long->detect($code, 'tests/C.php'));
     }
 
+    public function testZeroHeredocLimitMeansUnlimited(): void
+    {
+        $code = <<<'PHP'
+            <?php
+            class C { public function a(): string { return <<<'SQL'
+            SELECT * FROM users
+            SQL; } }
+            PHP;
+        $unlimited = DisenchanterFactory::createWithScope(new DisenchantScope(maxHeredocBodyChars: 0))->build();
+        $this->assertNotEmpty($unlimited->detect($code, 'tests/C.php'));
+    }
+
     public function testScopeFqcnFlagControlsFilteringAndPromotion(): void
     {
         $code = <<<'PHP'

@@ -85,7 +85,7 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
                 // the opt-in string-coverage scan; the limit comes from
                 // DisenchantScope). Heredocs without interpolation parse as a
                 // plain `String_`, so `$node->value` already holds the full body.
-                if ($body === '' || strlen($body) > $this->maxHeredocBodyChars) {
+                if ($body === '' || ($this->maxHeredocBodyChars > 0 && strlen($body) > $this->maxHeredocBodyChars)) {
                     return null;
                 }
 

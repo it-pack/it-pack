@@ -137,4 +137,37 @@ final class DetectionUseCaseTest extends TestCase
         self::assertSame(DiagnosticCode::ParseFailed, $result->diagnostics[0]->code);
         self::assertStringNotContainsString('secret_token', json_encode($result, JSON_THROW_ON_ERROR));
     }
+
+    public function testInvalidFindingPathYieldsPathInvalidNotParseFailed(): void
+    {
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['first.php']);
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([
+            '../evil.php' => [
+                'content' => "<?php class Example { function a() { return 'secret_token'; } }",
+                'fingerprint' => '', 'device' => 0, 'inode' => 0, 'mode' => 0,
+            ],
+        ]);
+        $values = [
+            'output' => ['format' => 'json', 'includeSourceDetails' => false],
+            'promotion' => ['fqcn' => false],
+            'verification' => ['syntax' => false],
+            'semconv' => ['enabled' => false],
+            'minOccurrences' => 1,
+        ];
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willReturn(['values' => $values, 'origins' => []]);
+        $root = sys_get_temp_dir();
+        $result = new DetectionUseCase($resolver, $factory, $reader, $root, $root)(
+            new Request(CommandName::Detect),
+        );
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertFalse($result->complete);
+        self::assertSame([], $result->findings);
+        self::assertSame(DiagnosticCode::PathInvalid, $result->diagnostics[0]->code);
+    }
 }

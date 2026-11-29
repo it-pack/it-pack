@@ -368,6 +368,38 @@ development dependency `doctrine/annotations`. An earlier quiet quality attempt
 failed at the test stage without exposing the failure; subsequent standalone and
 quality-run tests passed, so its cause remains unconfirmed.
 
+Two review findings were verified and fixed:
+
+- `MagicLiteralVisitor` heredoc length check: a zero `maxHeredocBodyChars` now
+  means unlimited (previously it rejected every non-empty body). The empty-body
+  check is preserved. Covered by `DisenchanterScopeTest::testZeroHeredocLimitMeansUnlimited`.
+- `DetectionUseCase` detection-loop catch: an `InvalidArgumentException` from
+  `Finding` construction (invalid path) now maps to `DiagnosticCode::PathInvalid`
+  instead of `DiagnosticCode::ParseFailed`. Other `Throwable`s still map to
+  `ParseFailed`. Covered by `DetectionUseCaseTest::testInvalidFindingPathYieldsPathInvalidNotParseFailed`.
+
+Eight review findings were verified and skipped:
+
+- `DetectorFactory` namespace-rejection exception type: `InvalidArgumentException`
+  is appropriate and consistent with other SDK code (`Finding`, `Result` use it
+  directly). Creating a typed exception is a design change, not a bug fix.
+- `DetectionUseCase` discovery/reader catch-all categorization: would require new
+  exception types or fragile message parsing; paths are pre-validated by discovery.
+- `DetectionUseCase` serialized report byte-size check: requires serializing to
+  measure; the finding-count cap (10,000) and `Result` constructor validation
+  provide primary protection.
+- `SourceDiscovery` glob exclusion handling (`**/`, terminal `/**`, base-dir
+  literal matching): requirements in the review are contradictory; no test
+  failures indicate an actual bug.
+- `SourceDiscovery` registry budget threading to reader: requires
+  `SourceReaderInterface` signature changes.
+- `FinderDiscoveryFilesystemTest` realpath on temp dir: test hardening, not a
+  bug; `sys_get_temp_dir()` is already canonical on Linux.
+- `ConfigurationJsonDecoderTest` oversized input: byte-size check short-circuits
+  before JSON validation (line 29), so `str_repeat(' ', 262145)` already fails
+  specifically due to the byte limit.
+- `SourceDiscoveryTest` pending-entry restructuring: not a bug; current test passes.
+
 ### 3.1 Integrate Detection
 
 - [ ] Pass source bytes and stable relative paths to the SDK; preserve its classification,
