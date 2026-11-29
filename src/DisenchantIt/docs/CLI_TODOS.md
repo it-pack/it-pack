@@ -1,0 +1,433 @@
+# DisenchantIt Commands And CLI Implementation Checklist
+
+Source of truth: [`CLI_PLAN.md`](CLI_PLAN.md). This is a tracking checklist for the
+proposed implementation, not a claim that any capability has been implemented.
+Check an item only after evidence appropriate to it exists: reviewed evidence for
+inventory/design and implementation plus tests for behavior claims. Record links to
+decisions, changes and test results alongside the relevant items. Recheck
+the target checkout and dependency versions before relying on observations in the plan.
+
+Phases are ordered by dependency. A later gate does not waive an earlier gate. Some
+cross-package work may proceed in parallel after its contract is agreed, but it must
+be integrated and verified against the actual resolved versions before its gate passes.
+
+## Project-Wide Rules
+
+- [ ] Preserve the source-text safety invariant: never execute, require, include or
+  autoload analysed PHP files, including during discovery, preview and rewriting.
+- [ ] Keep DisenchantIt core independent of RunIt and console frameworks; use
+  adapters and composition boundaries for external integrations.
+- [ ] Use CommandIt for command registration and dispatch, ConfigureIt for configuration,
+  and optional RunIt observation with ConfigureItRunit for configuration resolution.
+- [ ] Do not add DeriveIt or DeriveItRunit as CLI dependencies.
+- [ ] Keep programmatic commands independently invocable without constructing a
+  Symfony application or relying on globals.
+- [ ] Preserve SDK domain semantics; do not introduce CLI-specific detection or
+  placement heuristics, or expose unsupported controls as functional.
+- [ ] Make failures, incomplete scans, limits and partial application explicit; never
+  report a truncated or failed operation as a complete clean scan.
+- [ ] Keep all changes and approvals for public contracts, dependency direction and
+  cross-package integrations traceable.
+
+## Phase 0: Inventory And Decisions
+
+**Deliverable:** Reviewed feature matrix, dependency and compatibility decisions, and
+actionable upstream tasks. The decisions in `CLI_PLAN.md` section 11 supersede earlier
+tentative alternatives in that plan. Inventory, decisions, prototype results and open
+gate items are recorded in [CLI_PHASE_0.md](CLI_PHASE_0.md).
+
+### 0.1 Inventory The Checkout
+
+- [x] Inspect the actual DisenchantIt contracts, factories, detectors, rewrite paths,
+  SemConv behavior, recorders and existing tests; record relevant versions and links.
+- [x] Catalogue strings, contextual numeric tokens, exclusions, roles, naming contexts,
+  scope, thresholds and available location information.
+- [x] Catalogue promotion targets, their defaults and opt-ins, supported combinations,
+  naming and dictionary controls, and SemConv limitations.
+- [x] Compare available SDK composition controls with required CLI controls; identify
+  any reviewed SDK factory or configuration extension needed for parity.
+- [x] Record documentation and manifest drift, including PHP requirements, separately
+  from implementation assumptions; track separately reviewed corrections as P0-07 in
+  [CLI_PHASE_0.md](CLI_PHASE_0.md).
+- [x] Inspect CommandIt, ConfigureIt, ConfigureItRunit, RunIt and Symfony APIs, tests
+  and manifests; solve actual PHP and Composer constraints rather than guessing.
+- [x] Build a traceable matrix mapping each capability to current behavior, defaults,
+  intended CLI exposure, tests, or a specific upstream task and owner.
+
+### 0.2 Resolve Boundaries And Interfaces
+
+- [x] Confirm package name, directory and executable name; document the independent
+  installation and release arrangement.
+- [x] Obtain and record maintainer approval of the proposed
+  `ItPack\DisenchantItCommand` namespace before completing Phase 0 (P0-01).
+- [x] Decide to declare Symfony Console directly in the package providing the
+  application; a Symfony-free installation is not required by the recorded decision.
+- [x] Confirm the command names suggested in the plan.
+- [x] Draft remaining option, result schema, diagnostic-code and detailed
+  exit-precedence choices under the approved initial contract (P0-01); see the draft
+  in [CLI_PHASE_0.md](CLI_PHASE_0.md#draft-v1-command-contract).
+- [x] Review and disposition the draft's unspecified details as provisional for later
+  contract review; behavioral tests remain in phases 1–6 (P0-01).
+- [x] Review approved schema, trust, discovery, filesystem and resource policies
+  against Phase 0 security probes; track implementation verification in phases 2/4/6.
+  Namespace filtering remains a separate, unsupported feature (P0-01/P0-02).
+- [x] Document that namespace filtering is unavailable unless separately implemented
+  and tested upstream; do not present it as a working option.
+- [x] Document approved cross-package changes and compatibility implications, including
+  where optional RunIt integration is composed and how failures are isolated.
+- [x] Record maintainer approval of documented security-sensitive defaults and CommandIt,
+  SDK and RunIt integration directions in [CLI_PHASE_0.md](CLI_PHASE_0.md#maintainer-approval-checkpoints).
+
+### 0.3 Prototype Integration
+
+- [x] Exercise CommandIt's Symfony projection with typed results, exact exit codes,
+  repeatable and boolean options, aliases, positional paths, streams and safe errors.
+- [x] Test raw argument parsing pitfalls, including boolean options followed by paths
+  and the `--` terminator; do not treat the raw parser as a complete application.
+- [x] Specify generic CommandIt changes versus the thin package-owned projection and
+  document compatibility and migration under the approved direction.
+- [x] Test ConfigureIt with all intended layers registered together, including explicit
+  `false`, zero, empty strings and empty lists; verify provenance and precedence.
+- [x] Verify the ConfigureItRunit callback and reporter API against resolved versions:
+  build the resolver with the supplied reporter inside the callback, then resolve it.
+
+**Gate**
+
+- [x] Review decisions, the limited dependency solve and approval checkpoints; map each
+  feature to inspected behavior, an explicitly unsupported capability or approved
+  locally tracked work with an owning boundary and acceptance evidence. This is a
+  planning gate, not a claim that later implementation or release tests pass.
+
+## Phase 1: Package And Command Foundations
+
+**Prerequisite:** Phase 0 decisions and required integration approach are approved.
+
+**Status, 2026-11-28:** Phase 1 command foundation is implemented and verified. The
+command contracts, result limits, console projection, fail-closed placeholder handlers,
+and QA lane are complete and pass the full `composer quality` gate on PHP 8.5 and 8.6.
+The executable dispatches fail-closed placeholder handlers and does not yet implement
+source or configuration operations; those remain for Phase 2+. An isolated PHP 8.5.13
+consumer installed a local mirrored package and its executable with published
+CommandIt, ConfigureIt and DisenchantIt 1.1.1 and Symfony Console 8.2.0. Help and
+version exited 0; the placeholder detect exited 3. This is not a published package or
+release test. On PHP 8.6.0, the installed production graph passed
+`composer check-platform-reqs --no-dev`, the executable's `--version` ran, and the
+package suite passed 78 tests / 186 assertions; this is not a clean 8.6 solve or full
+release compatibility run. Public publication remains unverified. The full PHP 8.5
+quality gate passed: style, static analysis, architecture, 78 tests / 186 assertions,
+mutation (100% covered MSI, 0 escaped; 3 environmental execution errors) and security
+audit.
+
+### 1.1 Create The Package
+
+- [x] Create initial package metadata, PHP constraint and approved PSR-4 mapping in
+  `../DisenchantItCommand/composer.json`.
+- [x] Declare actual runtime dependencies and verify supported PHP constraints against
+  the complete resolved dependency graph and a clean consumer installation.
+- [x] Configure applicable monorepo path repositories, split/release metadata and
+  package QA scripts without treating local path repositories as a release solution.
+- [x] Add package documentation and executable wiring; verify a clean consumer can
+  install the resolved package and its actual dependencies.
+- [x] Provide composition for an optional recorder and no-op default from the outset;
+  leave full lifecycle and publication hardening to Phase 6.
+
+### 1.1a Shared QA Setup
+
+- [x] Inspect current `tools/qa/` templates and `CONVERSION_NOTES.md` when scaffolding;
+  adapt them to the package instead of assuming they are automatically inherited.
+- [x] Declare the `just-bases/*` development baseline, Codeception modules, Infection
+  adapter and PHPArkitect without a direct PHPUnit dependency.
+- [x] Verify the installed QA tools and their dependency versions against actual package
+  needs; confirm mutation is runnable before claiming the baseline is operational.
+- [x] Copy/adapt `tools/qa/codeception.dist.yml`; configure suite definitions, actors,
+  support paths and autoloading for unit, integration and CLI subprocess tests. Build
+  actors and verify suite discovery and coverage include/exclude paths.
+- [x] Copy/include `tools/qa/phpstan.neon.dist` at `level: max`; verify effective source
+  and first-party test paths, PHP target, cache and generated-code exclusions. Do not
+  add a baseline or broad ignores for first-party errors.
+- [x] Copy/adapt `tools/qa/.php-cs-fixer.dist.php`; verify the finder uses package paths
+  rather than the shared template's `__DIR__`, covers the executable where appropriate
+  and excludes generated artifacts deliberately.
+- [x] Adapt `tools/qa/infection.json5` and verify the installed Codeception adapter,
+  selected suite, writable logs and effective configuration/CLI thresholds. Measure a
+  baseline, then set meaningful MSI and covered-MSI gates; zero is not release coverage.
+- [x] Use shared `phparkitect/base.php` and `forbid-sibling.php` helpers with the actual
+  package namespaces and boundaries; include root-level classes and demonstrate that
+  representative forbidden dependencies fail. Permit RunIt at its integration boundary.
+- [ ] Verify the QA helper strategy works in a split development checkout without
+  requiring monorepo-relative files at runtime or breaking clean consumer installation.
+- [x] Define initial package scripts `test`, `test:unit`, `cs:check`, `cs:fix`,
+  `analyse`, `architecture`, `mutation`, `security:audit` and `quality`.
+- [x] Ensure `quality` runs style, analysis, architecture, tests, mutation and audit in
+  that order. A complete successful run remains required before the gate passes.
+- [x] Add the package to applicable repository QA discovery, explicit CI matrix and
+  split/release registration; verify CI executes the intended complete gate rather
+  than assuming matrix inclusion does so.
+
+### 1.2 Define Command Contracts
+
+- [x] Review and test the draft's provisional option, schema, diagnostic, list-clear,
+  registry-autoload and detailed exit-precedence decisions before declaring them stable.
+- [x] Define typed requests and versioned, vendor-neutral results for `detect`,
+  `check`, `fix`, `config:validate` and `config:explain`, subject to approved names.
+- [x] Define command status, counts, findings, planned changes, bounded diagnostics,
+  verification and partial-write status, with stable diagnostic codes.
+- [x] Register independently invocable handlers through CommandIt's registry and bus;
+  build dependencies at the composition boundary.
+- [x] Exercise each command programmatically with fake use cases and injected seams;
+  ensure invocation does not require Symfony or global state.
+
+### 1.3 Wire The Console
+
+- [x] Project the same command definitions and handlers into the Symfony application;
+  implement or consume the approved generic projection improvements.
+- [x] Implement `--help` and `--version` without loading project configuration or
+  scanning files; keep invocation non-interactive by default.
+- [x] Map typed results to the approved process codes, not the stock binary mapping.
+  Test `0` success, `1` changes, `2` usage/configuration,
+  `3` processing/IO failure and `130` interruption contract.
+- [x] Give errors precedence over proposed changes; successful detection remains
+  successful regardless of findings, and successful fix remains successful after writes.
+- [x] Separate machine output on stdout from diagnostics on stderr; handle broken pipes
+  and output failures without reporting success.
+- [x] Test actual subprocess argument parsing, repeatable options, boolean negation,
+  leading-dash paths via `--`, streams, exit mapping and absence of target-tree writes.
+
+**Gate**
+
+- [x] Programmatic and console invocations use the same fake use case and demonstrate
+  equivalent inputs, results and exit semantics without filesystem mutation.
+
+## Phase 2: Configuration And Source Discovery
+
+**Prerequisite:** The command foundation and its Phase 1 gate pass.
+
+### 2.1 Configuration
+
+- [ ] Address Phase 0 loader probes: duplicate decoded keys, bounded reads, object/list
+  identity, structural conflicts, environment newline injection and safe provenance.
+- [ ] Define the versioned typed schema, defaults, validation, bounds, path bases,
+  unknown-key policy, migration policy and per-field list replacement/append rules.
+- [ ] Compose `defaults < selected config file < allowlisted environment < explicitly
+  supplied CLI values`; distinguish absence from every explicit empty or false value.
+- [ ] Make positional paths override configured paths only when supplied; reject
+  conflicting options, invalid combinations and unsupported settings.
+- [ ] Load bounded non-executable JSON by default; specify deterministic discovery
+  boundaries, ambiguity handling and errors.
+- [ ] Resolve config-relative paths from the configuration directory and CLI-relative
+  paths from the invocation directory unless an approved contract says otherwise.
+- [ ] Specify and test allowlisted environment variables and parsing; never dump the
+  environment or echo untrusted configuration/source payloads in default errors.
+- [ ] Disable PHP config and includes by default. If later introduced, require trusted
+  opt-in for executable config and specify include roots, cycles, limits, symlinks and
+  remote access before enabling includes. Never load the analysed project's bootstrap.
+- [ ] Implement `config:validate` and redacted `config:explain` with effective value
+  provenance, without scanning source or exposing secrets.
+- [ ] Test every precedence pair and mixed-source cases, presence and boolean negation,
+  malformed/oversized input, unknown fields, untrusted config and provenance redaction.
+
+### 2.2 Discovery
+
+- [ ] Test explicit test/fixture paths against SDK scope, component-aware containment,
+  every symlink component and race-safe failure behavior from the Phase 0 review.
+- [ ] Implement injected, deterministic discovery with normalized allowed roots,
+  stable root-relative SDK paths, sorted results and defined separator/case behavior.
+- [ ] Define overlapping roots, duplicate paths, explicit files versus exclusions,
+  missing/unreadable files, unsupported extensions and empty-match behavior.
+- [ ] Default to regular `.php` files, no symlink following and explicit exclusions for
+  dependencies, generated files and the configured SemConv registry.
+- [ ] Enforce canonical root boundaries for input and registry destinations; reject
+  traversal, symlink substitution and unsafe or conflicting paths.
+- [ ] Bound file sizes, total bytes and discovery resources; detect invalid input and
+  fail explicitly instead of silently skipping errors.
+- [ ] Test different invocation directories, nested/overlapping roots, duplicates,
+  exclusions, unreadable paths, traversal, symlinks, empty scans and resource limits.
+
+**Gate**
+
+- [ ] Resolved configuration and discovered paths are reproducible; invalid input fails
+  before writes, and explain output does not disclose secrets.
+
+## Phase 3: Detection And Reporting
+
+**Prerequisite:** Configuration and discovery gates pass; required SDK changes are
+approved and tested at their owning boundary.
+
+### 3.1 Integrate Detection
+
+- [ ] Pass source bytes and stable relative paths to the SDK; preserve its classification,
+  thresholds, naming contexts, exclusions and source-text safety behavior.
+- [ ] Wire supported composition controls through reviewed SDK APIs; reject unavailable
+  options rather than silently ignoring them or duplicating SDK internals.
+- [ ] Capture only location, role, selected action and skipped reason actually provided;
+  do not fabricate precision or treat findings as guaranteed rewriteable changes.
+- [ ] Test strings, raw numeric tokens and contextual numerics, enum backing exclusions,
+  existing constants, multiple classes, scope, naming and parser failures.
+
+### 3.2 Report Results
+
+- [ ] Render concise text and versioned structured JSON from the same typed result;
+  keep findings distinct from optional execution artifacts.
+- [ ] Exclude literal values, source snippets and absolute paths by default; warn and
+  require explicit opt-in for supported sensitive detail.
+- [ ] Stream or bound findings, diagnostics and recorder output using configurable
+  limits; explicitly fail or mark truncation rather than claim completeness.
+- [ ] Keep metric dimensions free of paths, literal values and identifiers by default;
+  document absent locations rather than synthesizing them.
+- [ ] Test deterministic ordering, JSON schema, privacy, output limits, write failures,
+  clean stream separation and programmatic/console result parity.
+
+**Gate**
+
+- [ ] Both entry points report equivalent read-only detection results; errors and
+  incomplete analysis cannot be mistaken for a clean scan. SARIF is not required.
+
+## Phase 4: Shared Planning, Check And Fix
+
+**Prerequisite:** Detection and reporting gates pass.
+
+### 4.1 Compute A Read-Only Plan
+
+- [ ] Implement one planning path for check, fix dry-run and fix, using final proposed
+  source bytes and supported SDK promotion targets, including opt-in FQCN behavior.
+- [ ] Determine changes by comparing original and final bytes, not candidate counts or
+  recorder events; preserve unchanged content byte-for-byte.
+- [ ] Respect input and plan limits; compute and validate all proposed outputs before
+  default-mode writes, and fail explicitly if a plan exceeds limits.
+- [ ] Ensure check and dry-run produce the same proposed content as fix on unchanged
+  input; do not equate the SDK's recorded dry-run plan with a textual final diff.
+- [ ] Ensure detect, check and dry-run create no source, registry, lock, backup or
+  staging files in the target tree.
+
+### 4.2 Verify And Apply
+
+- [ ] Add optional syntax verification for proposed content using an isolated `php -l`
+  subprocess, argument vector, timeout and bounded output; never execute the source.
+- [ ] Use a private temporary area for any read-only verification files, clean it up and
+  document that verification can still perform filesystem IO outside the target tree.
+- [ ] Fingerprint original files; preserve encoding, newlines, permissions and relevant
+  metadata where supported, and reject inputs that cannot be handled safely.
+- [ ] Revalidate identity, type, path and fingerprint immediately before replacement;
+  reject concurrent edits and path or symlink substitution.
+- [ ] Stage with restrictive permissions in the destination directory, flush as
+  supported and use same-filesystem atomic rename; refuse unsafe fallback by default.
+- [ ] Define write order, interruption handling and explicit partial-application
+  reporting. Do not claim cross-file atomicity or perform automatic rollback.
+- [ ] Preserve original business exceptions and map processing, verification, IO and
+  output failures to the approved precedence and exit codes.
+
+### 4.3 Prove Safety
+
+- [ ] Test golden check/dry-run/fix byte parity on unchanged inputs, no-change behavior,
+  successful fix, second fix and subsequent clean check.
+- [ ] Test parse and syntax failures, file races, substitution, permissions, failed
+  staging/rename/cleanup, interruption, metadata preservation and partial writes.
+- [ ] Document Linux support, platform-specific guarantees, non-atomic multi-file
+  behavior and the distinction between syntax verification and consumer-owned tests.
+
+**Gate**
+
+- [ ] Check and dry-run do not mutate the target tree and match fix on unchanged input;
+  verification, idempotency, race and failure tests pass with explicit failure status.
+
+## Phase 5: SemConv And Supported Feature Parity
+
+**Prerequisite:** Shared planning and guarded application pass Phase 4. Multi-file
+SemConv fixes are required for the initial release.
+
+### 5.1 Registry Planning
+
+- [ ] Thread the evolving registry through files in deterministic order, in memory or
+  bounded staging; preserve entries from an existing registry.
+- [ ] Plan source aliases and new or updated registry bytes together; compare both in
+  check and dry-run without target-tree mutation.
+- [ ] Detect conflicting destinations, different-value name collisions and malformed
+  registries before writing; do not imply enum or flag-set artifacts become SemConv entries.
+- [ ] Apply the same verification, fingerprint, guarded replacement and partial-write
+  reporting rules to source and registry destinations.
+
+### 5.2 Complete The Matrix
+
+- [ ] Implement and test supported naming policies, dictionaries, scope controls and
+  promotion strategies independently and in meaningful combinations.
+- [ ] Extend SDK composition through approved public APIs where controls are missing;
+  verify compatibility and default-factory parity, or document any lower-level boundary.
+- [ ] Test new and existing registries, identical and conflicting values, preservation,
+  aliases, second-run idempotency, exclusions, alternate paths and destination conflicts.
+- [ ] Test failures at different write positions and accurately report known applied
+  and unapplied paths; do not promise journaling or automatic recovery.
+- [ ] Document manual checkpoint and recovery guidance covering tracked, untracked and
+  ignored affected files, and warn against overwriting pre-existing work on restore.
+
+**Gate**
+
+- [ ] The supported-feature matrix is complete and traceable; representative projects
+  pass SemConv preview/fix parity, preservation and second-run idempotency tests.
+
+## Phase 6: Execution, Hardening And Release
+
+**Prerequisite:** All earlier gates pass, including initial-release SemConv behavior.
+
+### 6.1 Execution And Observation
+
+- [ ] Compose optional RunIt execution around the command; use bounded activities for
+  resolve, discover, plan, verify, apply and report only where actually supported.
+- [ ] Instrument configuration resolution with ConfigureItRunit using the callback's
+  reporter; verify supported command/configuration parent-child relationships.
+- [ ] Verify context isolation and restoration in `finally`, cancellation and timeout
+  handling, bounded retention, redaction and original-exception preservation.
+- [ ] Default to no global providers or network export; treat publication as optional
+  and best effort, never as proof that the command completed.
+- [ ] Route publication failures through configurable RunIt health reporting and its
+  fallback; test disabled reporting, reporter failures and re-entry without changing
+  successful business results or masking original errors.
+- [ ] Document actual bridge stage-event and retention limitations; do not claim true
+  measured scopes or durable delivery without evidence.
+
+### 6.2 Verification And Release
+
+- [ ] Run unit and contract tests for schema, precedence, command results, paths,
+  change detection, formatting, exit precedence, redaction and limits.
+- [ ] Run SDK integration and subprocess suites for all supported features, real argv,
+  help/version, streams, process codes, machine schema and non-interactive CI use.
+- [ ] Run filesystem, security, concurrency and failure-injection tests for traversal,
+  symlinks, config injection, sensitive data, timeouts, exhaustion and partial writes.
+- [ ] Verify read-only operations, final-content parity, unchanged bytes and idempotency
+  on clean and dirty representative projects, including a documented CI example.
+- [ ] Benchmark reproducible large trees and memory limits; record setup, versions and
+  measurements without making unsupported throughput or boundedness claims.
+- [ ] Verify independently usable commands and a clean consumer installation without
+  monorepo path repositories; test the resolved Linux/PHP and sibling-version matrix.
+- [ ] Document installation, configuration, trust boundaries, usage, schema, diagnostic
+  codes, exit precedence, examples, limitations, support, security and recovery.
+- [ ] Publish compatibility and release notes with actual resolved versions and any
+  approved migration or public-contract changes.
+- [ ] Run the package's actual Codeception, PHPStan, PHPArkitect, coding-style,
+  mutation and security-audit scripts; record failures or unavailable checks honestly.
+- [ ] Record actual script definitions, mutation command and effective MSI and
+  covered-MSI thresholds; do not treat a zero-threshold run as a release gate.
+- [ ] Configure and verify coverage driver, first-party scope and line-coverage
+  denominator; enforce agreed thresholds across metrics and report integration
+  coverage separately from unit coverage. Distinguish collection from enforcement.
+- [ ] Run and document production-only and full dependency audits separately, including
+  their scope and any unavailable checks; reconcile PHP analysis and runtime targets.
+- [ ] Validate the complete QA gate in CI and the split development checkout separately
+  from the clean consumer installation; record results and exclusions.
+- [ ] Obtain maintainer approval for the package and cross-package contract changes.
+
+**Release Gate**
+
+- [ ] All earlier gates and the verification matrix in `CLI_PLAN.md` section 10 pass.
+- [ ] Unsupported cases, configurable limits, privacy defaults and partial-failure
+  semantics are explicit; no source execution, silent skips or silent truncation occur.
+- [ ] Check/fix parity, deterministic safe reports, independent installation and a CI
+  example are demonstrated; evidence and outstanding limitations are recorded.
+
+## Deferred Or Separate Work
+
+- [ ] Track namespace filtering as a separate decision and implementation if desired;
+  do not expose it before upstream support and tests exist.
+- [ ] Track SARIF, diff views, executable configuration and includes separately; none is
+  an initial-release requirement or permission to weaken existing safety boundaries.
+- [ ] Treat cross-file atomicity, journaling and automated rollback/recovery as out of
+  scope; preserve the documented partial-failure and manual-checkpoint contract.

@@ -1,0 +1,33 @@
+actor: Tester
+paths:
+    tests: tests
+    output: tests/_output
+    data: tests/_data
+    support: tests/_support
+    envs: tests/_envs
+
+settings:
+    bootstrap: _bootstrap.php
+    colors: true
+    memory_limit: 1024M
+
+modules:
+    config:
+        Asserts:
+            enabled: true
+
+coverage:
+    enabled: true
+    include:
+        - src/*
+    exclude:
+        - tests/*
+        - vendor/*
+    remote: false
+    xml: tests/_output/coverage.xml
+    html: tests/_output/coverage
+    threshold: 80
+
+extensions:
+    enabled:
+        - Codeception\Extension\RunFailed

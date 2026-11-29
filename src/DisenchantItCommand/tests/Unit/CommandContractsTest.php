@@ -1,0 +1,144 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use InvalidArgumentException;
+use ItPack\CommandIt\Bootstrap\CommandItFactory;
+use ItPack\CommandIt\SDK\CommandBuilder;
+use ItPack\DisenchantItCommand\Command\ApplicationStatus;
+use ItPack\DisenchantItCommand\Command\Change;
+use ItPack\DisenchantItCommand\Command\CommandName;
+use ItPack\DisenchantItCommand\Command\Diagnostic;
+use ItPack\DisenchantItCommand\Command\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Finding;
+use ItPack\DisenchantItCommand\Command\Registration;
+use ItPack\DisenchantItCommand\Command\Request;
+use ItPack\DisenchantItCommand\Command\Result;
+use ItPack\DisenchantItCommand\Command\Status;
+use PHPUnit\Framework\TestCase;
+
+final class CommandContractsTest extends TestCase
+{
+    public function testDetectDispatches(): void
+    {
+        $this->assertDispatch(CommandName::Detect);
+    }
+
+    public function testCheckDispatches(): void
+    {
+        $this->assertDispatch(CommandName::Check);
+    }
+
+    public function testFixDispatches(): void
+    {
+        $this->assertDispatch(CommandName::Fix);
+    }
+
+    public function testConfigValidateDispatches(): void
+    {
+        $this->assertDispatch(CommandName::ConfigValidate);
+    }
+
+    public function testConfigExplainDispatches(): void
+    {
+        $this->assertDispatch(CommandName::ConfigExplain);
+    }
+
+    private function assertDispatch(CommandName $name): void
+    {
+        $bus = CommandItFactory::create();
+        $request = new Request($name);
+        $expected = new Result($name, Status::Success, true);
+        $received = null;
+        new Registration()->register($bus->registry(), $name, static function (Request $input) use (&$received, $expected): Result {
+            $received = $input;
+            return $expected;
+        });
+        $command = new CommandBuilder()->definition($bus->registry()->definition($name->value))->payload($request)->build();
+
+        $result = $bus->dispatch($command);
+
+        self::assertSame($request, $received);
+        self::assertSame($expected, $result->payload());
+    }
+
+    public function testExplicitEmptyAndFalseRemainDistinctFromAbsence(): void
+    {
+        $absent = new Request(CommandName::Fix);
+        $explicit = new Request(CommandName::Fix, [], '', false);
+        self::assertNull($absent->paths);
+        self::assertSame([], $explicit->paths);
+        self::assertSame('', $explicit->config);
+        self::assertFalse($explicit->dryRun);
+    }
+
+    public function testRequestJsonIncludesAllFields(): void
+    {
+        $request = new Request(CommandName::Fix, ['src'], 'config.php', false, ['vendor']);
+
+        self::assertSame(
+            '{"command":"fix","paths":["src"],"config":"config.php","dryRun":false,"excludes":["vendor"]}',
+            json_encode($request, JSON_THROW_ON_ERROR),
+        );
+    }
+
+    public function testIncompleteResultCannotBeSuccessful(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Result(CommandName::Check, Status::Success, false);
+    }
+
+    public function testPartialWriteCannotBeSuccessful(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Result(CommandName::Fix, Status::Success, true, application: ApplicationStatus::Partial);
+    }
+
+    public function testReportCapsAcceptExactLimits(): void
+    {
+        $result = new Result(
+            CommandName::Detect,
+            Status::Failed,
+            false,
+            diagnostics: array_fill(0, 1000, new Diagnostic(DiagnosticCode::ReportLimit)),
+            findings: array_fill(0, 10000, new Finding()),
+            changes: array_fill(0, 1000, new Change('src/file.php', 'rewrite')),
+        );
+
+        self::assertCount(1000, $result->diagnostics);
+        self::assertCount(10000, $result->findings);
+        self::assertCount(1000, $result->changes);
+    }
+
+    public function testDiagnosticCapFailsExplicitly(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Diagnostics must be a list of at most 1000 entries.');
+        new Result(CommandName::Detect, Status::Failed, false, diagnostics: array_fill(0, 1001, new Diagnostic(DiagnosticCode::ReportLimit)));
+    }
+
+    public function testFindingCapFailsExplicitly(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Findings must be a list of at most 10000 entries.');
+        new Result(CommandName::Detect, Status::Failed, false, findings: array_fill(0, 10001, new Finding()));
+    }
+
+    public function testChangeCapFailsExplicitly(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Changes must be a list of at most 1000 entries.');
+        new Result(CommandName::Detect, Status::Failed, false, changes: array_fill(0, 1001, new Change('src/file.php', 'rewrite')));
+    }
+
+    public function testWrongRequestCannotReachUseCase(): void
+    {
+        $bus = CommandItFactory::create();
+        new Registration()->register($bus->registry(), CommandName::Detect, static fn (Request $request): Result => new Result($request->command, Status::Success, true));
+        $command = new CommandBuilder()->definition($bus->registry()->definition('detect'))->payload(new Request(CommandName::Check))->build();
+        $this->expectException(InvalidArgumentException::class);
+        $bus->dispatch($command);
+    }
+}

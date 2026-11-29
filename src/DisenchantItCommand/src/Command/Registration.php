@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ItPack\DisenchantItCommand\Command;
+
+use Closure;
+use ItPack\CommandIt\Contract\Application\CommandRegistryInterface;
+use ItPack\CommandIt\Domain\Argument;
+use ItPack\CommandIt\Domain\Option;
+use ItPack\CommandIt\Domain\ValueObject\ArgumentName;
+use ItPack\CommandIt\Domain\ValueObject\OptionName;
+use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
+
+final readonly class Registration implements RegistrationInterface
+{
+    /** @param Closure(Request): Result $useCase */
+    public function register(CommandRegistryInterface $registry, CommandName $name, Closure $useCase): void
+    {
+        $builder = new CommandDefinitionBuilder()
+            ->name($name->value)
+            ->option(
+                new Option(
+                    OptionName::fromString('config'),
+                    description: 'Configuration file',
+                ),
+            );
+        if (in_array(
+            $name,
+            [
+                CommandName::Detect,
+                CommandName::Check,
+                CommandName::Fix],
+            true,
+        )) {
+            $builder = $builder
+                ->argument(
+                    new Argument(
+                        ArgumentName::fromString('paths'),
+                        description: 'Source paths',
+                    ),
+                );
+            $builder = $builder
+                ->option(
+                    new Option(
+                        OptionName::fromString('exclude'),
+                        description: 'Exclude paths',
+                        type: 'string[]',
+                    ),
+                );
+        }
+        if ($name === CommandName::Fix) {
+            $builder = $builder->option(
+                new Option(
+                    OptionName::fromString('dry-run'),
+                    description: 'Preview changes',
+                    type: 'bool',
+                ),
+            );
+        }
+        $definition = $builder->build();
+        $registry->register(
+            $definition,
+            static fn (): Handler => new Handler($name, $useCase),
+        );
+    }
+}

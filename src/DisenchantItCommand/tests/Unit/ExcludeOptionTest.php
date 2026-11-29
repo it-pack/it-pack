@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use InvalidArgumentException;
+use ItPack\CommandIt\Bootstrap\CommandItFactory;
+use ItPack\CommandIt\Contract\Command\OptionInterface;
+use ItPack\CommandIt\SDK\CommandBuilder;
+use ItPack\DisenchantItCommand\Command\CommandName;
+use ItPack\DisenchantItCommand\Command\Registration;
+use ItPack\DisenchantItCommand\Command\Request;
+use ItPack\DisenchantItCommand\Command\Result;
+use ItPack\DisenchantItCommand\Command\Status;
+use PHPUnit\Framework\TestCase;
+use ReflectionClass;
+
+final class ExcludeOptionTest extends TestCase
+{
+    public function testDetect(): void
+    {
+        $this->assertMetadataAndFakeDispatch(CommandName::Detect);
+    }
+
+    public function testCheck(): void
+    {
+        $this->assertMetadataAndFakeDispatch(CommandName::Check);
+    }
+
+    public function testFix(): void
+    {
+        $this->assertMetadataAndFakeDispatch(CommandName::Fix);
+    }
+
+    private function assertMetadataAndFakeDispatch(CommandName $name): void
+    {
+        $bus = CommandItFactory::create();
+        $received = null;
+        new Registration()->register($bus->registry(), $name, static function (Request $request) use (&$received): Result {
+            $received = $request;
+            return new Result($request->command, Status::Success, true);
+        });
+        $definition = $bus->registry()->definition($name->value);
+        $options = array_values(array_filter($definition->options(), static fn (OptionInterface $option): bool => $option->name()->toString() === 'exclude'));
+        self::assertCount(1, $options);
+        self::assertSame('string[]', $options[0]->type());
+        self::assertNull($options[0]->defaultValue());
+
+        $request = new Request($name, excludes: ['vendor', 'generated']);
+        $bus->dispatch(new CommandBuilder()->definition($definition)->payload($request)->build());
+        self::assertSame($request, $received);
+        self::assertSame(['vendor', 'generated'], $received->excludes);
+    }
+
+    public function testAbsentAndEmptyAreDistinctInSerialization(): void
+    {
+        self::assertNull(new Request(CommandName::Detect)->jsonSerialize()['excludes']);
+        self::assertSame([], new Request(CommandName::Detect, excludes: [])->jsonSerialize()['excludes']);
+    }
+
+    public function testConfigValidateRejectsExcludes(): void
+    {
+        $this->assertConfigRejectsExcludes(CommandName::ConfigValidate);
+    }
+
+    public function testConfigExplainRejectsExcludes(): void
+    {
+        $this->assertConfigRejectsExcludes(CommandName::ConfigExplain);
+    }
+
+    private function assertConfigRejectsExcludes(CommandName $name): void
+    {
+        $bus = CommandItFactory::create();
+        new Registration()->register($bus->registry(), $name, static fn (Request $request): Result => new Result($request->command, Status::Success, true));
+        $options = array_filter($bus->registry()->definition($name->value)->options(), static fn (OptionInterface $option): bool => $option->name()->toString() === 'exclude');
+        self::assertSame([], $options);
+        $this->expectException(InvalidArgumentException::class);
+        new Request($name, excludes: []);
+    }
+
+    public function testAssociativeExcludesAreRejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new ReflectionClass(Request::class)->newInstanceArgs([CommandName::Detect, null, null, null, ['key' => 'value']]);
+    }
+
+    public function testNonStringExcludesAreRejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new ReflectionClass(Request::class)->newInstanceArgs([CommandName::Detect, null, null, null, [123]]);
+    }
+}

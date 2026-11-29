@@ -1,0 +1,132 @@
+{
+    "name": "it-pack/disenchant-it-command",
+    "description": "command package for disenchant-it",
+    "license": "MIT",
+    "type": "library",
+    "authors": [
+        {
+            "name": "tidal",
+            "email": "timomichna@yahoo.de"
+        }
+    ],
+    "require": {
+        "php": "^8.5",
+        "it-pack/command-it": "^1.1",
+        "it-pack/configure-it": "^1.1",
+        "it-pack/disenchant-it": "^1.1",
+        "symfony/console": "^8.0"
+    },
+    "require-dev": {
+        "codeception/codeception": "^5.1",
+        "codeception/module-asserts": "^3.0",
+        "codeception/module-phpbrowser": "^3.0",
+        "infection/codeception-adapter": "^0.4.7",
+        "just-bases/php-obs-dev-base": "^0.1.0",
+        "just-bases/php-qa-base": "^1.0",
+        "just-bases/php-unit-test-base": "^1.0",
+        "open-telemetry/api": "^1.0",
+        "open-telemetry/exporter-otlp": "^1.0",
+        "open-telemetry/sdk": "^1.0",
+        "open-telemetry/sem-conv": "^1.0",
+        "phparkitect/phparkitect": "^1.2",
+        "rector/rector": "^2.1.3"
+    },
+    "suggest": {
+        "it-pack/configure-it-runit": "Optional RunIt integration for configuration resolution",
+        "it-pack/run-it": "Optional execution and observation integration"
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../CommandIt",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "it-pack/command-it": "1.1.1"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../ConfigureIt",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "it-pack/configure-it": "1.1.1"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../DisenchantIt",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "it-pack/disenchant-it": "1.1.1"
+                }
+            }
+        }
+    ],
+    "minimum-stability": "stable",
+    "autoload": {
+        "psr-4": {
+            "ItPack\\DisenchantItCommand\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "bin": [
+        "bin/disenchant"
+    ],
+    "config": {
+        "allow-plugins": {
+            "dantleech/what-changed": true,
+            "ergebnis/composer-normalize": true,
+            "infection/extension-installer": true,
+            "php-http/discovery": true,
+            "phpstan/extension-installer": true,
+            "tbachert/spi": false
+        },
+        "optimize-autoloader": false,
+        "preferred-install": "dist",
+        "sort-packages": true
+    },
+    "scripts": {
+        "analyse": "vendor/bin/phpstan analyse",
+        "architecture": "vendor/bin/phparkitect check",
+        "cs:check": "vendor/bin/php-cs-fixer fix --dry-run --diff",
+        "cs:fix": "vendor/bin/php-cs-fixer fix",
+        "format": "@cs:fix",
+        "mutation": "vendor/bin/infection --min-msi=80 --min-covered-msi=90",
+        "mutation:ci": "vendor/bin/infection --min-msi=0 --no-interaction",
+        "polish": [
+            "@composer normalize",
+            "@format",
+            "@refactor"
+        ],
+        "quality": [
+            "@cs:check",
+            "@analyse",
+            "@architecture",
+            "@test",
+            "@mutation",
+            "@security:audit"
+        ],
+        "rector": "vendor/bin/rector",
+        "refactor": "@rector process",
+        "refactor:dry": "@rector process --dry-run",
+        "security:audit": "@composer audit --no-dev",
+        "security:audit:full": [
+            "@putenv COMPOSER_AUDIT_ABANDONED=report",
+            "@composer audit"
+        ],
+        "test": "vendor/bin/codecept run",
+        "test:acceptance": "vendor/bin/codecept run Acceptance",
+        "test:coverage": "vendor/bin/codecept run --coverage --coverage-html",
+        "test:integration": "vendor/bin/codecept run Integration",
+        "test:unit": "vendor/bin/codecept run Unit"
+    }
+}

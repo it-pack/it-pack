@@ -1,8 +1,9 @@
 # DisenchantIt Commands And CLI Plan
 
-Status: proposed, not implemented. This document is an implementation plan, not an API
+Status: implementation underway. This document is an implementation plan, not an API
 or release promise. Examples show proposed behavior unless explicitly described as
-current. Resolve remaining implementation choices before stabilizing public contracts.
+current. See [CLI_TODOS.md](CLI_TODOS.md) for verified progress; resolve remaining
+implementation choices before stabilizing public contracts.
 
 ## 1. Purpose And Outcomes
 
@@ -53,9 +54,10 @@ Correct conflicting guide/manifest statements as a separately reviewed prerequis
 
 ## 3. Architecture And Package Boundaries
 
-Proposed package: `it-pack/disenchant-it-command`, directory
-`src/DisenchantItCommand`, namespace and executable name to be confirmed with the
-maintainer. Choose Composer constraints only after a real dependency solve. Require
+Confirmed package: `it-pack/disenchant-it-command`, directory
+`src/DisenchantItCommand`, executable `disenchant`, namespace
+`ItPack\DisenchantItCommand`. See [CLI_PHASE_0.md](CLI_PHASE_0.md) for the initial dependency solve and
+its limitations. Choose final Composer constraints for the implemented package. Require
 Symfony Console explicitly in whichever installable package actually supplies the
 Symfony application; CommandIt's suggestion does not install it. Start with one
 package if optional dependencies can be expressed honestly. If consumers need a
@@ -90,8 +92,8 @@ Symfony application --> CommandIt console projection --> same bus / handlers
 
 ## 4. Product Contract
 
-Proposed application name `disenchant`; command names and switches are subject to
-Phase 0 compatibility testing:
+Confirmed application name `disenchant` and command names; individual switches remain
+subject to compatibility testing and the final configuration contract:
 
 | Command             | Purpose                                                                         | Writes source?             |
 |---------------------|---------------------------------------------------------------------------------|----------------------------|
@@ -151,7 +153,7 @@ opt-in features.
 | Promotions          | Constant, currently supported backed-enum/flag-set strategies and opt-in FQCN conversion; report what was actually selected. Test independently and in combinations.                             |
 | Naming              | Wire supported naming policy and dictionary; validate collisions and invalid identifiers via the SDK; do not invent fallback names silently.                                                     |
 | Scope               | Deterministic relative paths, includes/excludes, excluded values, test-directory and heredoc controls where exposed. Namespace filters remain unavailable until implemented and tested upstream. |
-| SemConv             | Existing registry merge, collisions, aliasing and preservation of prior entries; deterministic cross-file accumulation. Do not imply enum artifacts become SemConv entries.                      |
+| SemConv             | Existing registry merge, collisions, aliasing and preservation of prior entries; deterministic cross-file accumulation. Do not imply enum or flag-set artifacts become SemConv entries.          |
 | Diagnostics         | Candidate location where truly available, classification, selected action, skipped reason and processing errors; never fabricate precise locations.                                              |
 | Verification        | Optional independent syntax check of proposed content and registry; do not claim `php -l` proves semantic correctness or executes project tests.                                                 |
 | Execution recording | Support a no-op default and optional recorder, subject to boundedness and redaction; artifacts are not the primary report.                                                                       |
@@ -277,10 +279,50 @@ requirement.
 - Document Linux as the actively supported OS and the actual resolved PHP version.
   Treat other environments as unverified until their filesystem semantics are tested.
 
+### Shared QA Baseline
+
+The monorepo's `tools/qa/` contains configuration templates and PHPArkitect helpers,
+not executables or automatically inherited configuration. During package scaffolding,
+copy or include and adapt them to the actual package layout and resolved tool versions:
+
+| Shared resource                                          | Intended package use and checks                                                                                                                                                                                                                       |
+|----------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `tools/qa/codeception.dist.yml`                          | Seed `codeception.yml`; configure and build actual unit, integration and subprocess suites, support directories, autoloading and coverage scope. The template alone does not define complete suites.                                                  |
+| `tools/qa/phpstan.neon.dist`                             | Use the `max` analysis baseline; verify effective paths for source and first-party tests, generated-code exclusions, cache and PHP target against the resolved runtime requirements. Do not hide first-party errors with a baseline or broad ignores. |
+| `tools/qa/.php-cs-fixer.dist.php`                        | Copy or adapt the style baseline and finder to the package, including the executable where appropriate. Direct inclusion leaves `__DIR__` pointing at `tools/qa`, so verify the effective finder.                                                     |
+| `tools/qa/infection.json5`                               | Seed mutation testing with the Codeception adapter, actual suite name and writable logs. Its zero MSI floors are a baseline only; measure and set meaningful package-appropriate MSI and covered-MSI thresholds, accounting for CLI overrides.        |
+| `tools/qa/phparkitect/base.php` and `forbid-sibling.php` | Build rules for the actual namespaces, layers and composition boundaries; test rule coverage and representative violations, including root classes. Forbid inappropriate core imports without excluding the optional RunIt integration boundary.      |
+| `tools/qa/CONVERSION_NOTES.md`                           | Consult migration recipes, but verify historical status claims against current package manifests, workflows and tool versions.                                                                                                                        |
+
+Use the repository's `just-bases/*` development baseline and add direct tooling
+dependencies where actually needed; do not introduce direct PHPUnit as the test
+framework. Expose `test`, `test:unit`, `cs:check`, `cs:fix`, `analyse`,
+`architecture`, `mutation`, `security:audit` and `quality` scripts. The new package's
+`quality` gate runs style, analysis, architecture, tests, mutation and audit in that
+order. Record effective scripts and thresholds rather than assuming another package's
+gate includes them: DisenchantIt's current `quality` does not run mutation.
+
+Shared helpers referenced outside the package must be available to development QA in
+a split checkout; validate this separately from a clean runtime consumer install.
+Ensure repository QA discovery, the explicit CI package matrix and release/split
+registration include the new package as appropriate. Verify CI actually runs the
+intended gate rather than assuming matrix inclusion implies it.
+
+Coverage reports must identify the driver, source scope and denominator; use line
+coverage as the denominator, apply agreed thresholds to a combination of coverage
+metrics, and report integration coverage separately. Distinguish collecting reports
+from enforcing thresholds. Record production-only and full dependency-audit scope and
+results, including any unavailable checks, without implying one covers the other.
+
 ## 9. Phased Implementation
 
 Each phase has a reviewable deliverable and a gate; a later phase does not convert a
 failed earlier gate into a passing release.
+
+The maintainer approved the documented Phase 0 defaults and cross-package directions;
+see the [approval checkpoints](CLI_PHASE_0.md#maintainer-approval-checkpoints) for
+scope. Specify and verify outstanding contract details separately; implementation and
+release verification remain separate gates.
 
 ### Phase 0: Contracts And Decisions
 
@@ -295,7 +337,10 @@ failed earlier gate into a passing release.
 4. Document consequential package, integration and execution decisions. Identify
    required upstream changes; the maintainer approves them.
 
-Gate: each feature maps to current behavior or a specific upstream task.
+Gate: the planning evidence and approved decisions are reviewed, and each feature maps
+to inspected behavior, an explicitly unsupported capability or a locally tracked task
+with an owning boundary and acceptance criteria. CLI implementation, security and
+release tests remain in their respective later phases; no passing test is implied.
 
 ### Phase 1: Package Skeleton And Standalone Commands
 
@@ -306,6 +351,8 @@ Gate: each feature maps to current behavior or a specific upstream task.
    register commands with CommandIt and exercise individual handlers via its bus.
 3. Add the Symfony application via the approved projection, help/version and correct
    process exit mapping; test in subprocesses. Do not duplicate handler logic.
+4. Adopt and validate the shared QA templates and package scripts described above;
+   wire package discovery and CI deliberately, including split-checkout QA needs.
 
 Gate: programmatic and CLI entry points execute the same fake use case, with proven
 argument, stream and exit equivalence; no filesystem mutation occurs.
@@ -374,7 +421,8 @@ and second-run idempotency pass on representative projects.
    consumer without monorepo path repositories.
 4. Document migration, examples, limitations, support policy, security disclosure,
    exit codes and recovery. Publish compatibility and release notes with resolved
-   versions; run the package's actual Composer quality scripts and audit.
+   versions; run the package's actual Composer quality scripts and audits. Record
+   mutation and coverage thresholds, coverage scope and individual check results.
 
 Gate: all release criteria below pass, unsupported cases are explicit, and maintainers
 approve the package and any cross-package contract changes.
@@ -428,6 +476,9 @@ test suites are consumer-owned and separate from syntax verification.
    publication failure must not change the business result or mask its error. Use
    configurable health reporting and its fallback path, and test reporter failures.
 
-Remaining choices include namespace filtering, exact configurable limits and defaults,
-and final command names and exit codes. Keep DisenchantIt core independent of RunIt
-and console frameworks, and preserve its source-text safety invariant.
+Command names, namespace, initial process exit mapping and documented initial security
+defaults are approved. Detailed precedence, complete schema and diagnostic details,
+and any namespace-filtering implementation remain to be specified and verified. See
+[CLI_PHASE_0.md](CLI_PHASE_0.md) for the approved scope and tracked cross-package work.
+Keep DisenchantIt core independent of RunIt and console frameworks, and preserve its
+source-text safety invariant.
