@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
+use JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -17,7 +18,7 @@ final class ConfigurationJsonDecoderTest extends TestCase
 {
     public function testAcceptsRepresentativeConfigurationAndPreservesObjectsAndLists(): void
     {
-        $decoded = new ConfigurationJsonDecoder()->decode(
+        $decoded = new ConfigurationJsonDecoder(new Validator())->decode(
             '{"version":1,"paths":["src","tests"],"exclude":[],"minOccurrences":2,'
             . '"promotion":{"fqcn":true},"output":{"format":"text","includeSourceDetails":false},'
             . '"verification":{"syntax":true},"semconv":{"enabled":false,"path":null}}',
@@ -39,7 +40,7 @@ final class ConfigurationJsonDecoderTest extends TestCase
 
     public function testAcceptsMinimalConfiguration(): void
     {
-        self::assertSame(1, new ConfigurationJsonDecoder()->decode('{"version":1}')->version);
+        self::assertSame(1, new ConfigurationJsonDecoder(new Validator())->decode('{"version":1}')->version);
     }
 
     public function testAcceptsFieldLimits(): void
@@ -50,7 +51,7 @@ final class ConfigurationJsonDecoderTest extends TestCase
             'paths' => array_fill(0, 1000, 'src'),
             'exclude' => [str_repeat('a', 4096)],
         ], JSON_THROW_ON_ERROR);
-        $decoded = new ConfigurationJsonDecoder()->decode($json);
+        $decoded = new ConfigurationJsonDecoder(new Validator())->decode($json);
         self::assertIsArray($decoded->paths);
         self::assertIsArray($decoded->exclude);
         self::assertCount(1000, $decoded->paths);
@@ -60,7 +61,7 @@ final class ConfigurationJsonDecoderTest extends TestCase
 
     public function testDuplicateKeysUseLastDecodedValue(): void
     {
-        $decoded = new ConfigurationJsonDecoder()->decode(
+        $decoded = new ConfigurationJsonDecoder(new Validator())->decode(
             '{"version":2,"version":1,"minOccurrences":3,"minOccurrences":2,'
             . '"promotion":{"fqcn":false,"fqcn":true}}',
         );
@@ -73,7 +74,7 @@ final class ConfigurationJsonDecoderTest extends TestCase
 
     public function testEscapedDuplicateKeysUseLastDecodedValue(): void
     {
-        $decoded = new ConfigurationJsonDecoder()->decode(
+        $decoded = new ConfigurationJsonDecoder(new Validator())->decode(
             '{"version":2,"\\u0076ersion":1,"promotion":{"fqcn":false,"\\u0066qcn":true}}',
         );
 
@@ -162,7 +163,7 @@ final class ConfigurationJsonDecoderTest extends TestCase
         $json = '{"version":1}';
         self::assertInstanceOf(
             stdClass::class,
-            new ConfigurationJsonDecoder()->decode($json . str_repeat(' ', 262144 - strlen($json))),
+            new ConfigurationJsonDecoder(new Validator())->decode($json . str_repeat(' ', 262144 - strlen($json))),
         );
     }
 
@@ -174,12 +175,12 @@ final class ConfigurationJsonDecoderTest extends TestCase
     public function testAcceptsExactlyThirtyTwoContainers(): void
     {
         $json = '{"version":' . str_repeat('[', 31) . '0' . str_repeat(']', 31) . ',"version":1}';
-        self::assertSame(1, new ConfigurationJsonDecoder()->decode($json)->version);
+        self::assertSame(1, new ConfigurationJsonDecoder(new Validator())->decode($json)->version);
     }
 
     private function assertInvalid(string $json): void
     {
         $this->expectException(ValueError::class);
-        new ConfigurationJsonDecoder()->decode($json);
+        new ConfigurationJsonDecoder(new Validator())->decode($json);
     }
 }

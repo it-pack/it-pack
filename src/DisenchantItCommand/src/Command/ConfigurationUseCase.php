@@ -9,7 +9,7 @@ use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use RuntimeException;
 use ValueError;
 
-final readonly class ConfigurationUseCase
+final readonly class ConfigurationUseCase implements UseCaseInterface
 {
     /** @param array<string, string> $environment */
     public function __construct(
@@ -19,7 +19,7 @@ final readonly class ConfigurationUseCase
     ) {
     }
 
-    public function __invoke(Request $request): Result
+    public function __invoke(RequestInterface $request): Result
     {
         if (!in_array($request->command, [CommandName::ConfigValidate, CommandName::ConfigExplain], true)) {
             throw new InvalidArgumentException('Unsupported configuration command.');

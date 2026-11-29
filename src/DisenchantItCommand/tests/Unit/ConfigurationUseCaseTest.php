@@ -9,14 +9,29 @@ use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\ConfigurationUseCase;
 use ItPack\DisenchantItCommand\Command\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Request;
+use ItPack\DisenchantItCommand\Command\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Tests\Support\ConfigurationRequestFixture;
 use ValueError;
 
 final class ConfigurationUseCaseTest extends TestCase
 {
+    public function testUseCaseAcceptsRequestContract(): void
+    {
+        $resolver = $this->createMock(ConfigurationResolverInterface::class);
+        $resolver->expects($this->once())->method('resolve')
+            ->with('/project', 'config.json', [])
+            ->willReturn(['values' => ['output' => ['format' => 'json']], 'origins' => []]);
+        $request = new ConfigurationRequestFixture();
+
+        $result = new ConfigurationUseCase($resolver, '/project')($request);
+        self::assertInstanceOf(ResultInterface::class, $result);
+        self::assertSame(Status::Success, $result->status);
+    }
+
     public function testExplainRedactsValuesAndPreservesOrigins(): void
     {
         $resolver = $this->createMock(ConfigurationResolverInterface::class);

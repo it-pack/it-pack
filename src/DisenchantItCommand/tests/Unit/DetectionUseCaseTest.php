@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
+use ItPack\ConfigureIt\Core\ConfigurationPipeline;
+use ItPack\DisenchantIt\Contract\DisenchanterInterface;
+use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
+use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\DetectionUseCase;
@@ -13,7 +18,9 @@ use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryInterface;
+use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
+use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use PHPUnit\Framework\TestCase;
 
 final class DetectionUseCaseTest extends TestCase
@@ -38,7 +45,7 @@ final class DetectionUseCaseTest extends TestCase
             $factory = $this->createMock(ResolvedSourceDiscoveryFactoryInterface::class);
             $factory->expects($this->never())->method('build');
             $reader = self::createStub(SourceReaderInterface::class);
-            $result = new DetectionUseCase($resolver, $factory, $reader, '/root', '/root')(
+            $result = new DetectionUseCase($resolver, $factory, $reader, new DisenchanterFactory(), '/root', '/root')(
                 new Request(CommandName::Detect),
             );
             self::assertSame(Status::Invalid, $result->status);
@@ -58,7 +65,7 @@ final class DetectionUseCaseTest extends TestCase
             'content' => '<?php class Example { function f() {' . str_repeat("consume('secret_token');\n", 10001) . '} }',
             'fingerprint' => '', 'device' => 0, 'inode' => 0, 'mode' => 0,
         ]]);
-        $result = new DetectionUseCase(new ConfigurationResolver(), $factory, $reader, $root, $root)(
+        $result = new DetectionUseCase($this->resolver(), $factory, $reader, new DisenchanterFactory(), $root, $root)(
             new Request(CommandName::Detect, ['example.php']),
         );
 
@@ -95,7 +102,7 @@ final class DetectionUseCaseTest extends TestCase
             ],
         ]);
 
-        $result = new DetectionUseCase($resolver, $factory, $reader, '/root', '/root')(
+        $result = new DetectionUseCase($resolver, $factory, $reader, new DisenchanterFactory(), '/root', '/root')(
             new Request(CommandName::Detect),
         );
 
@@ -126,7 +133,7 @@ final class DetectionUseCaseTest extends TestCase
             ],
         ]);
         $root = sys_get_temp_dir();
-        $result = new DetectionUseCase(new ConfigurationResolver(), $factory, $reader, $root, $root)(
+        $result = new DetectionUseCase($this->resolver(), $factory, $reader, new DisenchanterFactory(), $root, $root)(
             new Request(CommandName::Detect),
         );
 
@@ -161,7 +168,7 @@ final class DetectionUseCaseTest extends TestCase
         $resolver = self::createStub(ConfigurationResolverInterface::class);
         $resolver->method('resolve')->willReturn(['values' => $values, 'origins' => []]);
         $root = sys_get_temp_dir();
-        $result = new DetectionUseCase($resolver, $factory, $reader, $root, $root)(
+        $result = new DetectionUseCase($resolver, $factory, $reader, new DisenchanterFactory(), $root, $root)(
             new Request(CommandName::Detect),
         );
 
@@ -169,5 +176,61 @@ final class DetectionUseCaseTest extends TestCase
         self::assertFalse($result->complete);
         self::assertSame([], $result->findings);
         self::assertSame(DiagnosticCode::PathInvalid, $result->diagnostics[0]->code);
+    }
+
+    public function testInjectedFactoryReceivesScopeAndDetectorProcessesSources(): void
+    {
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willReturn(['values' => [
+            'output' => ['format' => 'json', 'includeSourceDetails' => false],
+            'promotion' => ['fqcn' => true],
+            'verification' => ['syntax' => false],
+            'semconv' => ['enabled' => false],
+            'minOccurrences' => 1,
+        ], 'origins' => []]);
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['example.php']);
+        $discoveryFactory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $discoveryFactory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn(['example.php' => [
+            'content' => '<?php', 'fingerprint' => '', 'device' => 0, 'inode' => 0, 'mode' => 0,
+        ]]);
+        $detector = $this->createMock(DisenchanterInterface::class);
+        $detector->expects($this->once())->method('detect')->with('<?php', 'example.php')->willReturn([]);
+        $factory = $this->createMock(ScopedDisenchanterFactoryInterface::class);
+        $factory->expects($this->once())->method('buildWithScope')
+            ->with(self::callback(static fn (DisenchantScopeInterface $scope): bool => $scope->isConvertFqcnToClassConst()))
+            ->willReturn($detector);
+
+        $result = new DetectionUseCase($resolver, $discoveryFactory, $reader, $factory, '/root', '/root')(
+            new Request(CommandName::Detect),
+        );
+        self::assertSame(Status::Success, $result->status);
+        self::assertSame(['files' => 1, 'findings' => 0], $result->counts);
+    }
+
+    public function testFactoryFailureIsReportedAsInternal(): void
+    {
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn([]);
+        $discoveryFactory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $discoveryFactory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([]);
+        $factory = $this->createMock(ScopedDisenchanterFactoryInterface::class);
+        $factory->expects($this->once())->method('buildWithScope')->willThrowException(new \RuntimeException());
+        $root = sys_get_temp_dir();
+
+        $result = new DetectionUseCase($this->resolver(), $discoveryFactory, $reader, $factory, $root, $root)(
+            new Request(CommandName::Detect),
+        );
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::Internal, $result->diagnostics[0]->code);
+    }
+
+    private function resolver(): ConfigurationResolver
+    {
+        return new ConfigurationResolver(new ConfigurationJsonDecoder(new \JsonSchema\Validator()), new ConfigurationDocumentFactory(), new ConfigurationPipeline());
     }
 }

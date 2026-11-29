@@ -8,7 +8,7 @@ use InvalidArgumentException;
 use JsonSerializable;
 
 /** Programmatic input; null lists mean absent, [] means explicitly empty. */
-final readonly class Request implements JsonSerializable
+final readonly class Request implements RequestInterface, JsonSerializable
 {
     /**
      * @param ?list<string> $paths

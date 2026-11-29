@@ -5,28 +5,29 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Command;
 
 use InvalidArgumentException;
-use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryFactoryInterface;
+use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
 use Throwable;
 use ValueError;
 
-final readonly class DetectionUseCase
+final readonly class DetectionUseCase implements UseCaseInterface
 {
     /** @param array<string, string> $environment */
     public function __construct(
         private ConfigurationResolverInterface $resolver,
         private ResolvedSourceDiscoveryFactoryInterface $discoveryFactory,
         private SourceReaderInterface $reader,
+        private ScopedDisenchanterFactoryInterface $detectorFactory,
         private string $root,
         private string $directory,
         private array $environment = [],
     ) {
     }
 
-    public function __invoke(Request $request): Result
+    public function __invoke(RequestInterface $request): Result
     {
         if ($request->command !== CommandName::Detect) {
             throw new ValueError('Unsupported detection command.');
@@ -81,7 +82,7 @@ final readonly class DetectionUseCase
 
         try {
             $scope = new DisenchantScope(convertFqcnToClassConst: $promotion['fqcn']);
-            $detector = DisenchanterFactory::createWithScope($scope)->build();
+            $detector = $this->detectorFactory->buildWithScope($scope);
         } catch (Throwable) {
             return $this->failure(Status::Failed, DiagnosticCode::Internal, $format);
         }

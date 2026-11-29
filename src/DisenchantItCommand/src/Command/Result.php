@@ -8,7 +8,7 @@ use InvalidArgumentException;
 use JsonSerializable;
 
 /** Provisional v1 outcome. Counts are partial when complete is false. */
-final readonly class Result implements JsonSerializable
+final readonly class Result implements ResultInterface, JsonSerializable
 {
     use ReportMetadataValidation;
 

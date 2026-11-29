@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Console;
 
+use Closure;
 use ItPack\CommandIt\Contract\Application\CommandRegistryInterface;
 use ItPack\CommandIt\Contract\Command\CommandBusInterface;
+use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
 use Symfony\Component\Console\Application as SymfonyApplication;
 use Symfony\Component\Console\Exception\ExceptionInterface as ConsoleException;
 use Symfony\Component\Console\Exception\RuntimeException as ConsoleRuntimeException;
@@ -17,13 +19,18 @@ use Throwable;
 
 final class Application extends SymfonyApplication
 {
-    public function __construct(CommandRegistryInterface $registry, CommandBusInterface $bus, string $version)
-    {
+    /** @param Closure(CommandDefinitionInterface, CommandBusInterface): ProjectedCommand $projectCommand */
+    public function __construct(
+        CommandRegistryInterface $registry,
+        CommandBusInterface $bus,
+        string $version,
+        Closure $projectCommand,
+    ) {
         parent::__construct('DisenchantIt', $version);
         $this->setAutoExit(false);
         $this->setCatchExceptions(false);
         foreach ($registry->definitions() as $definition) {
-            $this->addCommand(new ProjectedCommand($definition, $bus));
+            $this->addCommand($projectCommand($definition, $bus));
         }
     }
 

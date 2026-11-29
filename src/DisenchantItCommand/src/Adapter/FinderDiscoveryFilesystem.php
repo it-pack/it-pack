@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Adapter;
 
+use Closure;
 use ItPack\DisenchantItCommand\Contract\DiscoveryFilesystemInterface;
 use RuntimeException;
 use Symfony\Component\Finder\Finder;
@@ -15,7 +16,8 @@ final readonly class FinderDiscoveryFilesystem implements DiscoveryFilesystemInt
     private int $rootDevice;
     private int $rootInode;
 
-    public function __construct(string $root)
+    /** @param Closure(): Finder $finderFactory */
+    public function __construct(string $root, private Closure $finderFactory)
     {
         $canonical = realpath($root);
         if ($canonical === false || $canonical !== $root || !is_dir($canonical) || !is_readable($canonical)) {
@@ -76,7 +78,7 @@ final readonly class FinderDiscoveryFilesystem implements DiscoveryFilesystemInt
         $absolute = $this->resolve($path);
         $children = [];
         try {
-            $finder = new Finder()->in($absolute)->depth('== 0')->ignoreDotFiles(false)->ignoreVCS(false);
+            $finder = ($this->finderFactory)()->in($absolute)->depth('== 0')->ignoreDotFiles(false)->ignoreVCS(false);
             foreach ($finder as $entry) {
                 if (count($children) >= $maximum) {
                     throw new RuntimeException('Discovery entry limit exceeded.');

@@ -22,6 +22,8 @@ final class ArchitectureRulesTest extends TestCase
             yield "$mode factory to console" => ['Factory', 'ItPack\\DisenchantItCommand\\Console\\Forbidden', 'because of component architecture', $shared];
             yield "$mode root to RunIt" => ['', 'ItPack\\RunIt\\Forbidden', 'root-level classes must not bypass integration boundaries', $shared];
             yield "$mode command to RunIt" => ['Command', 'ItPack\\RunIt\\Forbidden', 'Command handling must not depend on RunIt', $shared];
+            yield "$mode command to SDK factory" => ['Command', 'ItPack\\DisenchantIt\\Factory\\DisenchanterFactory', 'application code must not depend on the concrete SDK factory', $shared];
+            yield "$mode core to SDK factory" => ['Core', 'ItPack\\DisenchantIt\\Factory\\DisenchanterFactory', 'application code must not depend on the concrete SDK factory', $shared];
         }
     }
 
@@ -43,8 +45,30 @@ final class ArchitectureRulesTest extends TestCase
         self::assertSame(0, $exitCode, $output);
     }
 
+    public function testFactoryCanDependOnSdkFactoryAtIntegrationBoundary(): void
+    {
+        [$exitCode, $output] = $this->checkFixture('Factory', 'ItPack\\DisenchantIt\\Factory\\DisenchanterFactory');
+
+        self::assertSame(0, $exitCode, $output);
+    }
+
+    public function testInvokableServiceRequiresInterface(): void
+    {
+        [$exitCode, $output] = $this->checkFixture('Command', '', false, 'final class Fixture { public function __invoke(): void {} }');
+
+        self::assertSame(1, $exitCode, $output);
+        self::assertStringContainsString('implements no interface for __invoke', $output);
+    }
+
+    public function testInvokableServiceWithInterfaceIsAllowed(): void
+    {
+        [$exitCode, $output] = $this->checkFixture('Command', '', false, 'interface Port { public function __invoke(): void; } final class Fixture implements Port { public function __invoke(): void {} }');
+
+        self::assertSame(0, $exitCode, $output);
+    }
+
     /** @return array{int|null, string} */
-    private function checkFixture(string $namespace, string $dependency, bool $shared = false): array
+    private function checkFixture(string $namespace, string $dependency, bool $shared = false, ?string $declaration = null): array
     {
         $package = dirname(__DIR__, 2);
         $temporary = sys_get_temp_dir() . '/disenchant-architecture-' . bin2hex(random_bytes(8));
@@ -64,7 +88,9 @@ final class ArchitectureRulesTest extends TestCase
         copy($package . '/phparkitect.php', $directory . '/phparkitect.php');
         copy($package . '/tools/phparkitect.php', $directory . '/tools/phparkitect.php');
         $suffix = $namespace === '' ? '' : '\\' . $namespace;
-        file_put_contents($directory . '/src/Fixture.php', "<?php\nnamespace ItPack\\DisenchantItCommand{$suffix};\ninterface Fixture { public function dependency(\\{$dependency} \$dependency): void; }\n");
+        $declaration ??= "interface Fixture { public function dependency(\\{$dependency} \$dependency): void; }";
+        file_put_contents($directory . '/src/Fixture.php', "<?php\nnamespace ItPack\\DisenchantItCommand{$suffix};\n{$declaration}\n");
+        file_put_contents($directory . '/autoload.php', "<?php\nrequire " . var_export($package . '/vendor/autoload.php', true) . ";\nrequire __DIR__ . '/src/Fixture.php';\n");
 
         try {
             $process = new Process([
@@ -72,7 +98,7 @@ final class ArchitectureRulesTest extends TestCase
                 $package . '/vendor/bin/phparkitect',
                 'check',
                 '--skip-baseline',
-                '--autoload=' . $package . '/vendor/autoload.php',
+                '--autoload=' . $directory . '/autoload.php',
                 '--config=' . $directory . '/phparkitect.php',
                 '--no-ansi',
             ], $directory);
@@ -81,6 +107,7 @@ final class ArchitectureRulesTest extends TestCase
             return [$process->getExitCode(), $process->getOutput() . $process->getErrorOutput()];
         } finally {
             unlink($directory . '/src/Fixture.php');
+            unlink($directory . '/autoload.php');
             unlink($directory . '/tools/phparkitect.php');
             unlink($directory . '/phparkitect.php');
             rmdir($directory . '/src');

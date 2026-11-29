@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Adapter;
 
 use InvalidArgumentException;
+use ItPack\ConfigureIt\Contract\ConfigurationDocumentFactoryInterface;
 use ItPack\ConfigureIt\Contract\ConfigurationNodeInterface;
-use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
-use ItPack\ConfigureIt\Core\ConfigurationPipeline;
+use ItPack\ConfigureIt\Contract\ConfigurationPipelineInterface;
 use ItPack\ConfigureIt\ValueObject\Format;
 use ItPack\DisenchantItCommand\Contract\ConfigurationJsonDecoderInterface;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
@@ -16,8 +16,11 @@ use RuntimeException;
 /** Safe boundary around ConfigureIt's merge pipeline. */
 final readonly class ConfigurationResolver implements ConfigurationResolverInterface
 {
-    public function __construct(private ConfigurationJsonDecoderInterface $decoder = new ConfigurationJsonDecoder())
-    {
+    public function __construct(
+        private ConfigurationJsonDecoderInterface $decoder,
+        private ConfigurationDocumentFactoryInterface $factory,
+        private ConfigurationPipelineInterface $pipeline,
+    ) {
     }
 
     public function resolve(
@@ -65,14 +68,13 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
         if ($excludes !== null) {
             $cli['exclude'] = $this->pathList($excludes, $directory, false, true);
         }
-        $factory = new ConfigurationDocumentFactory();
         $documents = [];
         foreach (
             ['default' => $defaults, 'file' => $config, 'environment' => $env, 'cli' => $cli] as $origin => $data
         ) {
-            $documents[] = $factory->build($data, Format::JSON, $origin);
+            $documents[] = $this->factory->build($data, Format::JSON, $origin);
         }
-        $graph = new ConfigurationPipeline()->run($documents);
+        $graph = $this->pipeline->run($documents);
         $origins = array_map(fn (ConfigurationNodeInterface $node): string => $node->source(), $graph->nodes());
 
         return ['values' => $graph->toArray(), 'origins' => $origins];

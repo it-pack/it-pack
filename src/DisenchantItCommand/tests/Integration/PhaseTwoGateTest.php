@@ -6,15 +6,20 @@ namespace Tests\Integration;
 
 use FilesystemIterator;
 use InvalidArgumentException;
+use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
+use ItPack\ConfigureIt\Core\ConfigurationPipeline;
+use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
 use ItPack\DisenchantItCommand\Core\ResolvedSourceDiscovery;
 use ItPack\DisenchantItCommand\Core\SourceDiscovery;
+use JsonSchema\Validator;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
 use SplFileInfo;
+use Symfony\Component\Finder\Finder;
 
 final class PhaseTwoGateTest extends TestCase
 {
@@ -50,8 +55,8 @@ final class PhaseTwoGateTest extends TestCase
     {
         $config = $this->root . '/config/settings.json';
         file_put_contents($config, '{"version":1,"paths":["src","src/a.php"],"exclude":["src/skip"]}');
-        $resolver = new ConfigurationResolver();
-        $discovery = new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($this->root)));
+        $resolver = $this->resolver();
+        $discovery = $this->discovery($this->root);
         $first = $resolver->resolve($this->root, $config);
         $second = $resolver->resolve($this->root . '/elsewhere', $config);
 
@@ -71,7 +76,7 @@ final class PhaseTwoGateTest extends TestCase
         $config = $this->root . '/config/settings.json';
         file_put_contents($config, '{"version":1,"paths":["../outside"]}');
         try {
-            new ConfigurationResolver()->resolve($this->root, $config);
+            $this->resolver()->resolve($this->root, $config);
             self::fail('Invalid configuration was accepted.');
         } catch (InvalidArgumentException $error) {
             self::assertSame('Invalid configuration.', $error->getMessage());
@@ -79,8 +84,8 @@ final class PhaseTwoGateTest extends TestCase
         self::assertSame($original, file_get_contents($source));
 
         file_put_contents($config, '{"version":1,"paths":["src/a.php","missing.php"]}');
-        $configuration = new ConfigurationResolver()->resolve($this->root, $config);
-        $discovery = new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($this->root)));
+        $configuration = $this->resolver()->resolve($this->root, $config);
+        $discovery = $this->discovery($this->root);
         try {
             $discovery->discover($configuration, $this->root, $this->root, $this->root . '/config');
             self::fail('Invalid discovery was accepted.');
@@ -118,5 +123,21 @@ final class PhaseTwoGateTest extends TestCase
             self::assertStringContainsString('[redacted]', $output);
             self::assertStringContainsString('file', $output);
         }
+    }
+    private function resolver(): ConfigurationResolver
+    {
+        return new ConfigurationResolver(
+            new ConfigurationJsonDecoder(new Validator()),
+            new ConfigurationDocumentFactory(),
+            new ConfigurationPipeline(),
+        );
+    }
+
+    private function discovery(string $root): ResolvedSourceDiscovery
+    {
+        return new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem(
+            $root,
+            static fn (): Finder => new Finder(),
+        )));
     }
 }

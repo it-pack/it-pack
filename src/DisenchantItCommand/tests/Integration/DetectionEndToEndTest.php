@@ -4,16 +4,27 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
+use ItPack\ConfigureIt\Core\ConfigurationPipeline;
+use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
+use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
+use ItPack\DisenchantItCommand\Adapter\RootBoundSourceDiscovery;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\DetectionUseCase;
 use ItPack\DisenchantItCommand\Command\Request;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
+use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryInterface;
+use ItPack\DisenchantItCommand\Core\ResolvedSourceDiscovery;
+use ItPack\DisenchantItCommand\Core\SourceDiscovery;
+use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use ItPack\DisenchantItCommand\Factory\ResolvedSourceDiscoveryFactory;
+use JsonSchema\Validator;
 use PHPUnit\Framework\TestCase;
 use Random\RandomException;
+use Symfony\Component\Finder\Finder;
 
 final class DetectionEndToEndTest extends TestCase
 {
@@ -134,9 +145,10 @@ final class DetectionEndToEndTest extends TestCase
     private function detect(array $paths): Result
     {
         return new DetectionUseCase(
-            new ConfigurationResolver(),
-            new ResolvedSourceDiscoveryFactory(),
+            new ConfigurationResolver(new ConfigurationJsonDecoder(new Validator()), new ConfigurationDocumentFactory(), new ConfigurationPipeline()),
+            new ResolvedSourceDiscoveryFactory(static fn (string $root, int $files, int $bytes, int $total, int $entries): ResolvedSourceDiscoveryInterface => new RootBoundSourceDiscovery($root, new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($root, static fn (): Finder => new Finder()), $files, $bytes, $total, $entries)))),
             new SourceReader($this->root),
+            new DisenchanterFactory(),
             $this->root,
             $this->root,
         )(new Request(CommandName::Detect, $paths));

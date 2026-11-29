@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use Closure;
 use InvalidArgumentException;
 use ItPack\CommandIt\Bootstrap\CommandItFactory;
 use ItPack\CommandIt\Contract\Command\OptionInterface;
 use ItPack\CommandIt\SDK\CommandBuilder;
+use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
 use ItPack\DisenchantItCommand\Command\CommandName;
+use ItPack\DisenchantItCommand\Command\Handler;
 use ItPack\DisenchantItCommand\Command\Registration;
 use ItPack\DisenchantItCommand\Command\Request;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
+use ItPack\DisenchantItCommand\Command\UseCaseInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -40,7 +44,7 @@ final class ExcludeOptionTest extends TestCase
     {
         $bus = CommandItFactory::create();
         $received = null;
-        new Registration()->register($bus->registry(), $name, static function (Request $request) use (&$received): Result {
+        $this->registration()->register($bus->registry(), $name, static function (Request $request) use (&$received): Result {
             $received = $request;
             return new Result($request->command, Status::Success, true);
         });
@@ -75,7 +79,7 @@ final class ExcludeOptionTest extends TestCase
     private function assertConfigRejectsExcludes(CommandName $name): void
     {
         $bus = CommandItFactory::create();
-        new Registration()->register($bus->registry(), $name, static fn (Request $request): Result => new Result($request->command, Status::Success, true));
+        $this->registration()->register($bus->registry(), $name, static fn (Request $request): Result => new Result($request->command, Status::Success, true));
         $options = array_filter($bus->registry()->definition($name->value)->options(), static fn (OptionInterface $option): bool => $option->name()->toString() === 'exclude');
         self::assertSame([], $options);
         $this->expectException(InvalidArgumentException::class);
@@ -92,5 +96,10 @@ final class ExcludeOptionTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         new ReflectionClass(Request::class)->newInstanceArgs([CommandName::Detect, null, null, null, [123]]);
+    }
+
+    private function registration(): Registration
+    {
+        return new Registration(new CommandDefinitionBuilder(), static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase));
     }
 }

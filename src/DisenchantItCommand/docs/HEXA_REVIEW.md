@@ -1,5 +1,31 @@
 # Hexagonal Architecture Review
 
+## Remediation status
+
+The findings below record the original review and its original line references;
+they are historical, not a description of the current implementation. The
+subsequent remediation introduced an injected scoped SDK factory, use-case and
+request/result contracts, injected runtime service builders and collaborators,
+and architecture fixtures for the SDK factory and invokable service boundaries.
+Focused in-process console tests cover option errors and failure reporting.
+
+The literal all-object construction requirement remains **unresolved**:
+immutable messages, exceptions and the ultimate composition root still create
+objects directly, and integration factories still assemble third-party objects.
+No exemption or narrower policy has been approved by this remediation. The
+architecture checks enforce the specific added boundaries, not universal
+factory injection. Console rendering currently requires the concrete `Result`;
+an alternative `ResultInterface` implementation is accepted by the handler but
+not by the console projection.
+
+Remediation verification on PHP 8.5.13: 543 tests and 1,126 assertions passed;
+style, PHPStan and architecture checks passed. The production dependency audit
+found no known advisories. Mutation testing completed with 68% covered MSI,
+below the configured 70% minimum, and one mutant timed out. The original
+coverage figures below were not remeasured after remediation. The full quality
+pipeline timed out at Composer's default 300 seconds during mutation testing;
+the mutation stage was rerun with an extended timeout and failed its threshold.
+
 ## Scope and assumptions
 
 Reviewed on 2026-11-29. The project scope is `src/DisenchantItCommand` in the
