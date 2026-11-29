@@ -64,10 +64,8 @@ result; findings alone exit 0. Diagnostics go to stderr. Detection honors
 fails instead of truncating at 10,000 findings or a 10 MiB serialized report. Source
 files are read but never executed or modified.
 
-Detection currently relies on the local SDK's `createWithScope()` API. The declared
-`it-pack/disenchant-it` `^1.1` constraint also permits older published releases
-without that API; the SDK release and minimum dependency version must be coordinated
-before publishing or claiming clean-consumer compatibility for detection.
+Detection uses the SDK's `createWithScope()` API, available from
+`it-pack/disenchant-it` 1.2. The declared dependency requires `^1.2`.
 
 Discovery deduplicates overlapping selections and sorts the resulting relative paths.
 An explicitly selected excluded path, a missing or unreadable path, or a selection
