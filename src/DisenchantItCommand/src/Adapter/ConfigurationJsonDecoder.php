@@ -7,9 +7,11 @@ namespace ItPack\DisenchantItCommand\Adapter;
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Contract\ConfigurationJsonDecoderInterface;
 use JsonException;
+use JsonSchema\Validator;
+use RuntimeException;
 use stdClass;
 
-/** Validates JSON before ConfigureIt can lose object identity or duplicate keys. */
+/** Validates JSON before ConfigureIt can lose object identity. */
 final readonly class ConfigurationJsonDecoder implements ConfigurationJsonDecoderInterface
 {
     private const int MAX_BYTES = 262144;
@@ -22,83 +24,28 @@ final readonly class ConfigurationJsonDecoder implements ConfigurationJsonDecode
 
         try {
             $decoded = json_decode($json, false, 33, JSON_THROW_ON_ERROR);
-            if (!$decoded instanceof stdClass) {
-                throw new InvalidArgumentException('Invalid configuration.');
-            }
-            $offset = 0;
-            $this->checkValue($json, $offset);
-
-            return $decoded;
         } catch (JsonException $exception) {
             throw new InvalidArgumentException('Invalid configuration.', previous: $exception);
         }
-    }
 
-    private function checkValue(string $json, int &$offset): void
-    {
-        $this->whitespace($json, $offset);
-        $character = $json[$offset];
-        if ($character === '{') {
-            ++$offset;
-            $keys = [];
-            $this->whitespace($json, $offset);
-            while ($json[$offset] !== '}') {
-                $key = $this->string($json, $offset);
-                if (isset($keys[$key])) {
-                    throw new InvalidArgumentException('Invalid configuration.');
-                }
-                $keys[$key] = true;
-                $this->whitespace($json, $offset);
-                ++$offset; // colon, already validated by json_decode
-                $this->checkValue($json, $offset);
-                $this->whitespace($json, $offset);
-                if ($json[$offset] !== ',') {
-                    break;
-                }
-                ++$offset;
-                $this->whitespace($json, $offset);
-            }
-            ++$offset;
-        } elseif ($character === '[') {
-            ++$offset;
-            $this->whitespace($json, $offset);
-            while ($json[$offset] !== ']') {
-                $this->checkValue($json, $offset);
-                $this->whitespace($json, $offset);
-                if ($json[$offset] !== ',') {
-                    break;
-                }
-                ++$offset;
-            }
-            ++$offset;
-        } elseif ($character === '"') {
-            $this->string($json, $offset);
-        } else {
-            $offset += strcspn($json, ",]} \t\r\n", $offset);
+        $schemaJson = @file_get_contents(__DIR__ . '/../../schema/configuration.schema.json');
+        if ($schemaJson === false) {
+            throw new RuntimeException('Configuration schema is unavailable.');
         }
-    }
-
-    private function string(string $json, int &$offset): string
-    {
-        $start = $offset++;
-        while ($json[$offset] !== '"') {
-            if ($json[$offset] === '\\') {
-                ++$offset;
-            }
-            ++$offset;
+        try {
+            $schema = json_decode($schemaJson, false, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException $exception) {
+            throw new RuntimeException('Configuration schema is invalid.', previous: $exception);
         }
-        ++$offset;
+        if (!$schema instanceof stdClass) {
+            throw new RuntimeException('Configuration schema is invalid.');
+        }
 
-        $value = json_decode(substr($json, $start, $offset - $start), true, 32, JSON_THROW_ON_ERROR);
-        if (!is_string($value)) {
+        $validator = new Validator();
+        if ($validator->validate($decoded, $schema) !== Validator::ERROR_NONE || !$decoded instanceof stdClass) {
             throw new InvalidArgumentException('Invalid configuration.');
         }
 
-        return $value;
-    }
-
-    private function whitespace(string $json, int &$offset): void
-    {
-        $offset += strspn($json, " \t\r\n", $offset);
+        return $decoded;
     }
 }
