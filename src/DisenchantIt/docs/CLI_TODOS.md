@@ -345,9 +345,9 @@ format precedence. Dogfooding `php bin/disenchant detect src --format=text` foun
 `COMPOSER_PROCESS_TIMEOUT=900 composer quality` passed 519 tests / 1,009 assertions,
 style, analysis, architecture, mutation at the temporary thresholds and production
 audit. Infection reported 815 mutants: 528 killed, 199 escaped and 88 timed out,
-with 75% covered MSI; investigate the timeouts separately. The SDK scope factory is
-newer than some versions allowed by the existing
-`^1.1` SDK constraint: coordinate an SDK release and minimum version before publishing.
+with 75% covered MSI; investigate the timeouts separately. The SDK scope factory `createWithScope()` is available from `it-pack/disenchant-it`
+1.2, and the command package now declares `^1.2`. Version compatibility is resolved
+for detection; clean-consumer compatibility still requires an actual install test.
 Further feature-matrix, bounds and failure coverage is needed before the gates pass.
 
 Additional integration coverage invokes the real executable with configured exclusions,
