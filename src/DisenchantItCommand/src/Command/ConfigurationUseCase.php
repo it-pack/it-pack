@@ -52,20 +52,28 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
                 outputFormat: $format,
             );
         } catch (InvalidArgumentException | ValueError) {
+            $outputFormat = $request->format !== null
+                && in_array($request->format, ['text', 'json'], true)
+                ? $request->format
+                : 'json';
             return new Result(
                 $request->command,
                 Status::Invalid,
                 false,
                 diagnostics: [new Diagnostic(DiagnosticCode::ConfigInvalid)],
-                outputFormat: $request->format ?? 'json',
+                outputFormat: $outputFormat,
             );
         } catch (RuntimeException) {
+            $outputFormat = $request->format !== null
+                && in_array($request->format, ['text', 'json'], true)
+                ? $request->format
+                : 'json';
             return new Result(
                 $request->command,
                 Status::Failed,
                 false,
                 diagnostics: [new Diagnostic(DiagnosticCode::ConfigRead)],
-                outputFormat: $request->format ?? 'json',
+                outputFormat: $outputFormat,
             );
         }
     }
