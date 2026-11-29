@@ -9,7 +9,7 @@ Start with one Composer package with a hand-written SDK, generated catalog data,
 3. Generate deterministic PHP records and indexes. Sort keys and emitted relations. Look up definitions by IRI and surface ambiguity in symbol lookup.
 4. Use immutable definitions and IRI-backed IDs. Generate constants for autocomplete and reserve enums for closed SDK concepts. Model QUDT datatype definitions independently of their optional PHP codecs.
 
-Evaluate [API Platform Schema Generator](https://github.com/api-platform/schema-generator) as build tooling for a small datatype scaffolding spike, including custom attributes for RDF metadata. Use a QUDT-aware projection for vocabulary instances and relation indexes. Accept custom catalog providers explicitly. If downstream apps need automatic registration, evaluate a build-time manifest inspired by [Tempest discovery](https://tempestphp.com/3.x/essentials/discovery).
+Evaluate [API Platform Schema Generator](https://github.com/api-platform/schema-generator) as build tooling for a small datatype scaffolding spike, including custom attributes for RDF metadata. Use a QUDT-aware projection for vocabulary instances and relation indexes. Accept custom catalog providers explicitly. If downstream apps need automatic registration, evaluate a build-time manifest inspired by [Tempest discovery](https://tempestphp.com/3.x/essentials/discovery) or leveraging Tempest discovery via an respective adapter.
 
 ## Elapsed-time proof of concept
 
