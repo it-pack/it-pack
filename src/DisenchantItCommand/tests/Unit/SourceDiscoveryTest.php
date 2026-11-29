@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use ItPack\DisenchantItCommand\Contract\DiscoveryFilesystemInterface;
 use ItPack\DisenchantItCommand\Core\SourceDiscovery;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -21,7 +23,7 @@ final class SourceDiscoveryTest extends TestCase
         ]);
         $filesystem->method('children')->willReturn(['z.php', 'a.php', 'vendor', 'registry.php']);
         self::assertSame(['src/a.php', 'src/z.php'], new SourceDiscovery($filesystem)
-            ->discover(['src', 'src/a.php'], [], 'src/registry.php'));
+            ->discover(['src', 'src/a.php'], ['src/vendor'], 'src/registry.php'));
     }
 
     public function testExplicitExclusionFails(): void
@@ -29,7 +31,7 @@ final class SourceDiscoveryTest extends TestCase
         $filesystem = $this->createMock(DiscoveryFilesystemInterface::class);
         $filesystem->expects($this->never())->method('inspect');
         $this->expectException(RuntimeException::class);
-        new SourceDiscovery($filesystem)->discover(['src/vendor/a.php']);
+        new SourceDiscovery($filesystem)->discover(['src/vendor/a.php'], ['src/vendor']);
     }
 
     public function testTraversalFailsBeforeIo(): void
@@ -40,12 +42,39 @@ final class SourceDiscoveryTest extends TestCase
         new SourceDiscovery($filesystem)->discover(['../a.php']);
     }
 
-    public function testExplicitTestsAreRejectedByDefaultSdkScope(): void
+    #[DataProvider('directoryPaths')]
+    #[CodeceptionDataProvider('directoryPaths')]
+    public function testDirectoryNamesDoNotImplicitlyExcludeFiles(string $path): void
     {
         $filesystem = $this->createMock(DiscoveryFilesystemInterface::class);
-        $filesystem->expects($this->never())->method('inspect');
-        $this->expectException(RuntimeException::class);
-        new SourceDiscovery($filesystem)->discover(['tests/Example.php']);
+        $filesystem->method('inspect')->willReturn(['type' => 'file', 'size' => 1]);
+        self::assertSame([$path], new SourceDiscovery($filesystem)->discover([$path]));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function directoryPaths(): iterable
+    {
+        yield 'tests' => ['tests/Example.php'];
+        yield 'fixtures' => ['fixtures/Example.php'];
+        yield 'vendor' => ['vendor/Example.php'];
+        yield 'var' => ['src/var/Example.php'];
+        yield 'generated' => ['src/generated/Example.php'];
+    }
+
+    public function testDirectoryTraversalIncludesPreviouslyExcludedNames(): void
+    {
+        $filesystem = $this->createMock(DiscoveryFilesystemInterface::class);
+        $filesystem->method('inspect')->willReturnCallback(static fn (string $path): array => [
+            'type' => str_ends_with($path, '.php') ? 'file' : 'directory', 'size' => 1,
+        ]);
+        $filesystem->method('children')->willReturnCallback(static fn (string $path): array => match ($path) {
+            '' => ['tests', 'fixtures', 'vendor', 'var', 'generated'],
+            default => ['Example.php'],
+        });
+        self::assertSame(
+            ['fixtures/Example.php', 'generated/Example.php', 'tests/Example.php', 'var/Example.php', 'vendor/Example.php'],
+            new SourceDiscovery($filesystem)->discover(['']),
+        );
     }
 
     public function testSymlinkFails(): void

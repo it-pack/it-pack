@@ -38,7 +38,7 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
         if ($registry === '') {
             throw new RuntimeException('Invalid registry destination.');
         }
-        $excludedPaths = array_fill_keys([...$exclusions, 'tests', 'fixtures'], true);
+        $excludedPaths = array_fill_keys($exclusions, true);
         $files = [];
         $seen = [];
         $total = 0;
@@ -64,7 +64,7 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
             $prefix = '';
             foreach (explode('/', $path) as $component) {
                 $prefix = $prefix === '' ? $component : $prefix . '/' . $component;
-                if (isset($excludedPaths[$prefix]) || in_array($component, ['vendor', 'var', 'generated'], true)) {
+                if (isset($excludedPaths[$prefix])) {
                     $excluded = true;
                     break;
                 }
