@@ -28,7 +28,12 @@ final readonly class Result implements JsonSerializable
         public ApplicationStatus $application = ApplicationStatus::NotAttempted,
         public array $findings = [],
         public array $changes = [],
+        public ?ConfigurationExplanation $configuration = null,
+        public string $outputFormat = 'json',
     ) {
+        if (!in_array($outputFormat, ['text', 'json'], true)) {
+            throw new InvalidArgumentException('Invalid output format.');
+        }
         if (
             count($diagnostics) > 1000
             || !array_is_list($diagnostics)
@@ -80,7 +85,7 @@ final readonly class Result implements JsonSerializable
     /** @return array<string, mixed> */
     public function jsonSerialize(): array
     {
-        return [
+        $result = [
             'version' => 1,
             'command' => $this->command->value,
             'status' => $this->status->value,
@@ -92,5 +97,10 @@ final readonly class Result implements JsonSerializable
             'verification' => $this->verification->value,
             'application' => $this->application->value,
         ];
+        if ($this->configuration instanceof ConfigurationExplanation) {
+            $result['configuration'] = $this->configuration;
+        }
+
+        return $result;
     }
 }

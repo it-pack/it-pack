@@ -19,6 +19,32 @@ trust boundaries; no accidental writes; actionable diagnostics; bounded resource
 use; compatible independent installation; and tests that demonstrate those properties.
 Do not introduce a dependency from DisenchantIt core to RunIt or a console framework.
 
+### Development Tool Trust Model
+
+The command package is intended for `require-dev`, local development and CI, not
+deployment to production. Its Composer keywords include `dev` and `static analysis`
+to prompt users toward a development dependency; this is a safeguard, not an access
+control. It processes a trusted project checkout and is not a filesystem sandbox.
+Run untrusted contributions in isolated CI with restricted credentials and permissions.
+
+Use Symfony Finder, an explicit runtime dependency of the command package, for filesystem
+traversal behind the discovery adapter rather than maintaining a custom traversal engine.
+The adapter and its integration tests are implemented; see the checklist for remaining
+work and verification. Finder can select and filter files and provide
+relative paths, but does not itself guarantee protection against an adversary changing
+paths concurrently. In particular, file symlinks can appear in results without
+`followLinks()`, and its sorting methods collect results. Explicitly handle symlinks,
+unreadable paths, supported roots, exclusions and bounded resources; do not silently
+skip errors or mistake a metadata size check for a bounded content read. Keep analysed
+PHP non-executable. Do not claim adversarial race-proof containment.
+
+This decision supersedes the Phase 0 requirement for a reviewed race-safe native
+filesystem mechanism as a prerequisite for Phase 2. Normal path validation and
+pre-write revalidation remain required to catch unsafe input and ordinary concurrent
+edits, but they are not a guarantee against a determined concurrent attacker.
+Dogfood the command on its own source: begin with read-only detection, then check and
+dry-run before enabling fixes; use it in CI once the corresponding behavior is verified.
+
 ### Non-goals
 
 - Executing, requiring or autoloading analysed PHP files, including during discovery,
@@ -166,6 +192,26 @@ factory. Unsupported options must fail validation, never silently do nothing.
 
 ## 6. Configuration Contract
 
+Decode configuration with PHP's JSON decoder and validate the resulting object against
+JSON Schema using `justinrainbow/json-schema`. JSON objects remain distinct from arrays
+for validation. Duplicate object keys follow PHP's last-key-wins behavior, including
+equivalent escaped keys; schema validation cannot detect keys already discarded by the
+decoder. Keep bounded input and depth limits, reject invalid structures and unsupported
+fields, and avoid maintaining a second custom JSON parser. This replaces the earlier
+Phase 0 duplicate-key rejection decision.
+
+The provisional schema is shipped as
+`src/DisenchantItCommand/schema/configuration.schema.json`. It requires `version: 1`
+and defines `paths`, `exclude`, `minOccurrences`, `promotion`, `output`, `verification`
+and `semconv`, rejecting unknown properties. Path lists are capped at 1,000 entries;
+individual path strings at 4,096 characters when `mbstring` is available, otherwise
+4,096 bytes; `minOccurrences` is 1–999,999. The resolver additionally enforces a
+4,096-byte limit on supplied and normalized paths, regardless of schema acceptance.
+The JSON input limit remains 256 KiB and nesting is limited to 32 containers. File
+loading enforces these limits, but schema acceptance does not imply that every
+setting is supported by detection. The schema and resolver limits differ; consumers
+must not treat schema validation alone as full path validation.
+
 Use ConfigureIt for resolution and validation, with one explicit layer strategy:
 defaults < selected config file < documented environment variables < explicitly
 supplied CLI arguments/options. Track absence separately from `false`, zero, empty
@@ -214,8 +260,10 @@ Proposed JSON configuration, subject to the final schema and adapter capabilitie
    separator behavior. Pass a stable root-relative path to the SDK. Sort discovered
    files deterministically. Define overlapping roots, duplicate paths, unreadable
    files, unsupported extensions and empty matches; do not silently skip errors.
-2. Default to regular `.php` files, no symlink following, and explicit exclusions for
-   dependencies, generated files and the configured registry. Enforce root boundaries
+2. Default to regular `.php` files and no symlink following. Do not exclude directories
+   based on their names; honor caller-configured exclusions and exclude the configured
+   registry. Reconcile the SDK's separate default scope before reporting any discovered
+   file as analyzed. Enforce root boundaries
    after canonicalization, including registry destinations. Define explicit-file
    versus excluded-path behavior and test both. Avoid scanning the registry as input.
 3. Read each file as bytes with configured per-file and total limits; fingerprint the
@@ -229,9 +277,10 @@ Proposed JSON configuration, subject to the final schema and adapter capabilitie
 5. Optionally syntax-check staged output through an isolated subprocess with an
    argument vector, timeout and bounded output. The process must not run source. A
    parse, lint, SemConv or planning failure prevents all writes in the default mode.
-6. Before each commit, revalidate file identity, type and content fingerprint; reject
-   concurrent modification or path/symlink substitution. Stage temporary files in the
-   destination directory with restrictive permissions, flush as supported, preserve
+6. Before each replacement, revalidate file identity, type and content fingerprint;
+   reject detected concurrent modification or path/symlink substitution. These checks
+   reduce accidental overwrites but do not guarantee race-proof containment. Stage
+   temporary files in the destination directory with restrictive permissions, flush as supported, preserve
    relevant metadata and use same-filesystem atomic rename where supported. Define
    platform-specific behavior and refuse unsafe fallbacks by default.
 7. Multi-file replacement is not atomic. Define write ordering and report detected
@@ -365,11 +414,20 @@ argument, stream and exit equivalence; no filesystem mutation occurs.
    injected IO; distinguish missing files, exclusions and empty scans.
 3. Exercise malformed/untrusted configuration, path traversal, symlinks, unreadable
    files, duplicate paths, invocation from different directories and resource limits.
+4. Integrate enough of Phase 3's read-only detection path to verify the actual
+   configuration-to-discovery-to-SDK flow, including explicitly selected test and
+   fixture paths. This integration may proceed before the Phase 2 gate is closed.
 
 Gate: exact resolved inputs and paths are reproducible; invalid config/discovery fails
-before any writes. Explain output does not reveal secrets.
+before any writes. Explain output does not reveal secrets. Verify these properties at
+the available component boundaries and through the read-only executable; check and
+fix behavior is verified separately in Phase 4.
 
 ### Phase 3: Detection And Reports
+
+Read-only integration may overlap Phase 2 to supply its executable gate evidence.
+The Phase 3 gate still requires the Phase 2 gate and all detection/reporting criteria;
+starting this work early does not imply either gate has passed.
 
 1. Connect SDK detection and the minimum necessary factory/configuration extensions;
    honor the feature matrix without changing DisenchantIt semantics.

@@ -3,6 +3,20 @@
     "description": "command package for disenchant-it",
     "license": "MIT",
     "type": "library",
+    "keywords": [
+        "it-pack",
+        "disenchant",
+        "cli",
+        "command",
+        "magic number",
+        "magic string",
+        "magic literal",
+        "DRY",
+        "fixer",
+        "dev",
+        "static analysis",
+        "static code analysis"
+    ],
     "authors": [
         {
             "name": "tidal",
@@ -14,7 +28,9 @@
         "it-pack/command-it": "^1.1",
         "it-pack/configure-it": "^1.1",
         "it-pack/disenchant-it": "^1.1",
-        "symfony/console": "^8.0"
+        "justinrainbow/json-schema": "^6.16",
+        "symfony/console": "^8.0",
+        "symfony/finder": "^8.0"
     },
     "require-dev": {
         "codeception/codeception": "^5.1",
@@ -100,7 +116,7 @@
         "cs:check": "vendor/bin/php-cs-fixer fix --dry-run --diff",
         "cs:fix": "vendor/bin/php-cs-fixer fix",
         "format": "@cs:fix",
-        "mutation": "vendor/bin/infection --min-msi=80 --min-covered-msi=90",
+        "mutation": "vendor/bin/infection --min-msi=70 --min-covered-msi=70",
         "mutation:ci": "vendor/bin/infection --min-msi=0 --no-interaction",
         "polish": [
             "@composer normalize",

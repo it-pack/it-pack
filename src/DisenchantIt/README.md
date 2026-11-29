@@ -114,6 +114,35 @@ including the magic-number examples `examples/12_magic_numbers.php` and
 > `DisenchanterFactory`) and the `Contract` ports. Treat the *capabilities* as
 > stable; expect signature refinements until a `1.0.0` tag.
 
+### Explicit Scope
+
+The default factory excludes relative paths under `tests/`, `fixtures/`, and
+`var/`. To include them or configure path and literal exclusions, compose an
+explicit scope and pass the same root-relative path to detection and rewriting:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use ItPack\DisenchantIt\Factory\DisenchanterFactory;
+use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
+
+$scope = new DisenchantScope(includePaths: ['tests/**', 'fixtures/**', 'var/**']);
+$disenchanter = DisenchanterFactory::createWithScope($scope)->build();
+$candidates = $disenchanter->detect($code, 'tests/Example.php');
+```
+
+The scope controls the visitor's heredoc limit and the candidate filter. Its
+`convertFqcnToClassConst` flag also selects the FQCN promotion target; there is
+no separate flag to override it in this entry point. `DetectorFactory` likewise
+provides `createWithScope()`. Namespace filters are not implemented and these
+entry points reject non-empty namespace lists. Path filters use `fnmatch` on the
+provided relative path; a missing path is treated as an empty string. The
+documented zero heredoc limit currently does not behave as unlimited; use a
+positive limit until that separate issue is resolved. Scope does not configure
+naming parity, promotion target selection beyond FQCN, or SemConv planning.
+
 ## Architecture (direction of travel)
 
 The library is being shaped around Ports & Adapters:

@@ -83,6 +83,12 @@ final class ProjectedCommand extends SymfonyCommand
             $config = $options['config'] ?? null;
             $dryRun = $options['dry-run'] ?? null;
             $excludes = $options['exclude'] ?? null;
+            $format = $options['format'] ?? null;
+            if ($format !== null && (!is_string($format) || !in_array($format, ['text', 'json'], true))) {
+                $this->write($this->errorOutput($output), 'DIC_USAGE_INVALID');
+
+                return 2;
+            }
             $excludes = $excludes === [] ? null : $excludes;
             if (
                 (
@@ -134,6 +140,7 @@ final class ProjectedCommand extends SymfonyCommand
                 $config,
                 $dryRun,
                 $validatedExcludes,
+                $format,
             );
             $result = $this
                 ->bus
@@ -153,8 +160,10 @@ final class ProjectedCommand extends SymfonyCommand
 
             $payload = $result->jsonSerialize();
             unset($payload['diagnostics']);
-            $json = $this->serializePayload($payload);
-            if ($json === null) {
+            $json = $result->outputFormat === 'text'
+                ? $this->formatText($result)
+                : $this->serializePayload($payload);
+            if ($json === null || strlen($json) > self::MAX_REPORT_BYTES) {
                 $this->writeReportLimit($output);
 
                 return 3;
@@ -188,6 +197,26 @@ final class ProjectedCommand extends SymfonyCommand
 
             return 3;
         }
+    }
+
+    private function formatText(Result $result): string
+    {
+        $lines = [$result->command->value . ': ' . $result->status->value];
+        if ($result->configuration !== null) {
+            foreach ($result->configuration->jsonSerialize() as $field => $entry) {
+                $value = json_encode($entry['value'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+                $lines[] = $field . ': ' . $value . ' (' . $entry['origin'] . ')';
+            }
+        }
+        if ($result->command === CommandName::Detect) {
+            foreach ($result->counts as $name => $count) {
+                $lines[] = $name . ': ' . $count;
+            }
+            foreach ($result->findings as $finding) {
+                $lines[] = json_encode($finding, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            }
+        }
+        return implode("\n", $lines);
     }
 
     /** @param array<string, mixed> $payload

@@ -13,9 +13,12 @@ use ItPack\DisenchantItCommand\Command\Registration;
 use ItPack\DisenchantItCommand\Command\Request;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
+#[CoversClass(Registration::class)]
+#[CoversClass(Request::class)]
 final class ExcludeOptionTest extends TestCase
 {
     public function testDetect(): void

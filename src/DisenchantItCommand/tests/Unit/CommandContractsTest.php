@@ -17,8 +17,12 @@ use ItPack\DisenchantItCommand\Command\Registration;
 use ItPack\DisenchantItCommand\Command\Request;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(Registration::class)]
+#[CoversClass(Request::class)]
+#[CoversClass(Result::class)]
 final class CommandContractsTest extends TestCase
 {
     public function testDetectDispatches(): void
@@ -52,11 +56,16 @@ final class CommandContractsTest extends TestCase
         $request = new Request($name);
         $expected = new Result($name, Status::Success, true);
         $received = null;
-        new Registration()->register($bus->registry(), $name, static function (Request $input) use (&$received, $expected): Result {
-            $received = $input;
-            return $expected;
-        });
-        $command = new CommandBuilder()->definition($bus->registry()->definition($name->value))->payload($request)->build();
+        new Registration()->register(
+            $bus->registry(),
+            $name,
+            static function (Request $input) use (&$received, $expected): Result {
+                $received = $input;
+                return $expected;
+            },
+        );
+        $command = new CommandBuilder()->definition($bus->registry()->definition($name->value))
+            ->payload($request)->build();
 
         $result = $bus->dispatch($command);
 
@@ -79,7 +88,8 @@ final class CommandContractsTest extends TestCase
         $request = new Request(CommandName::Fix, ['src'], 'config.php', false, ['vendor']);
 
         self::assertSame(
-            '{"command":"fix","paths":["src"],"config":"config.php","dryRun":false,"excludes":["vendor"]}',
+            '{"command":"fix","paths":["src"],"config":"config.php","dryRun":false,'
+                . '"excludes":["vendor"],"format":null}',
             json_encode($request, JSON_THROW_ON_ERROR),
         );
     }
@@ -116,7 +126,12 @@ final class CommandContractsTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Diagnostics must be a list of at most 1000 entries.');
-        new Result(CommandName::Detect, Status::Failed, false, diagnostics: array_fill(0, 1001, new Diagnostic(DiagnosticCode::ReportLimit)));
+        new Result(
+            CommandName::Detect,
+            Status::Failed,
+            false,
+            diagnostics: array_fill(0, 1001, new Diagnostic(DiagnosticCode::ReportLimit)),
+        );
     }
 
     public function testFindingCapFailsExplicitly(): void
@@ -130,14 +145,24 @@ final class CommandContractsTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Changes must be a list of at most 1000 entries.');
-        new Result(CommandName::Detect, Status::Failed, false, changes: array_fill(0, 1001, new Change('src/file.php', 'rewrite')));
+        new Result(
+            CommandName::Detect,
+            Status::Failed,
+            false,
+            changes: array_fill(0, 1001, new Change('src/file.php', 'rewrite')),
+        );
     }
 
     public function testWrongRequestCannotReachUseCase(): void
     {
         $bus = CommandItFactory::create();
-        new Registration()->register($bus->registry(), CommandName::Detect, static fn (Request $request): Result => new Result($request->command, Status::Success, true));
-        $command = new CommandBuilder()->definition($bus->registry()->definition('detect'))->payload(new Request(CommandName::Check))->build();
+        new Registration()->register(
+            $bus->registry(),
+            CommandName::Detect,
+            static fn (Request $request): Result => new Result($request->command, Status::Success, true),
+        );
+        $command = new CommandBuilder()->definition($bus->registry()->definition('detect'))
+            ->payload(new Request(CommandName::Check))->build();
         $this->expectException(InvalidArgumentException::class);
         $bus->dispatch($command);
     }

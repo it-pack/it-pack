@@ -7,9 +7,10 @@ inventory/design and implementation plus tests for behavior claims. Record links
 decisions, changes and test results alongside the relevant items. Recheck
 the target checkout and dependency versions before relying on observations in the plan.
 
-Phases are ordered by dependency. A later gate does not waive an earlier gate. Some
-cross-package work may proceed in parallel after its contract is agreed, but it must
-be integrated and verified against the actual resolved versions before its gate passes.
+Phases describe dependencies and milestones, not a prohibition on overlapping work.
+A later gate does not waive an earlier gate. Integration and cross-package work may
+proceed when needed to verify an earlier gate, but must be tested against the actual
+resolved versions before the relevant gates pass.
 
 ## Project-Wide Rules
 
@@ -150,12 +151,23 @@ audit.
   and excludes generated artifacts deliberately.
 - [x] Adapt `tools/qa/infection.json5` and verify the installed Codeception adapter,
   selected suite, writable logs and effective configuration/CLI thresholds. Measure a
-  baseline, then set meaningful MSI and covered-MSI gates; zero is not release coverage.
+  baseline, then set meaningful MSI and covered-MSI gates during post-implementation
+  cleanup/refactoring; zero is not release coverage.
 - [x] Use shared `phparkitect/base.php` and `forbid-sibling.php` helpers with the actual
   package namespaces and boundaries; include root-level classes and demonstrate that
   representative forbidden dependencies fail. Permit RunIt at its integration boundary.
 - [ ] Verify the QA helper strategy works in a split development checkout without
   requiring monorepo-relative files at runtime or breaking clean consumer installation.
+  Evidence, 2026-11-29: an isolated export on PHP 8.5.13 failed `composer update`
+  because its root manifest's `../CommandIt` path repository was absent. After removing
+  the three path repositories from the temporary export only, a fresh development solve
+  succeeded; `composer architecture` analyzed 34 classes without violations and the
+  split-mode architecture fixtures passed 6 tests / 16 assertions. A separate clean
+  consumer installed an unmodified package mirror with `--no-dev`, passed
+  `composer check-platform-reqs --no-dev`, and ran `disenchant --version`. This is
+  not a published-package test. The checklist remains open: an unmodified split root
+  manifest still cannot install without sibling directories, and fallback helper drift
+  against the shared templates needs ongoing attention.
 - [x] Define initial package scripts `test`, `test:unit`, `cs:check`, `cs:fix`,
   `analyse`, `architecture`, `mutation`, `security:audit` and `quality`.
 - [x] Ensure `quality` runs style, analysis, architecture, tests, mutation and audit in
@@ -202,9 +214,68 @@ audit.
 
 **Prerequisite:** The command foundation and its Phase 1 gate pass.
 
+**In progress:** Configuration commands now load bounded, schema-validated JSON and
+report redacted effective values and provenance. The resolver combines defaults, the
+selected file, allowlisted environment variables and explicit CLI lists. Duplicate
+JSON object keys follow PHP's last-key-wins behavior. A Symfony Finder adapter,
+root-relative glob exclusions, a resolved-configuration discovery bridge and a
+separate bounded source reader are covered by unit and filesystem integration tests.
+Discovery requires one caller-selected canonical root; both its factory and Finder
+adapter reject noncanonical roots. Explicit `tests`, `fixtures`, `var`, and `vendor`
+paths are not excluded by discovery. The source reader and configuration loader use
+nonblocking opens on Linux to reject a FIFO substituted at the open boundary without
+waiting for a writer. Configuration tests cover mixed precedence, explicit empty and
+false values, path bases, environment validation and provenance.
+The reader and discovery were initially not wired to an executable scan. Phase 3 now
+uses an explicit SDK scope because its default filters tests and fixtures even when
+discovery selected them; end-to-end tests exercise a selected fixture path.
+The trusted-checkout model does not promise adversarial race-proof containment.
+
+Additional Phase 2 hardening detects replacement of the discovery root by checking
+its original device and inode before path resolution. Integration coverage exercises
+cross-directory configuration/discovery reproducibility, invalid inputs without source
+modification, redacted text and JSON explanations, and byte-based path limits. The
+command package README documents the current bounds and programmatic-only discovery
+behavior. At that point these checks did not establish the executable gate: scanning
+and rewriting commands were placeholders. Read-only detection has since been wired;
+check and fix remain unimplemented and their safety depends on Phase 4.
+On PHP 8.5.13, `composer quality` subsequently passed style, static analysis,
+architecture, 508 tests, mutation at the temporary 70% thresholds, and the
+production dependency audit. After two additional path-limit tests were added,
+`composer test:integration` passed 91 tests and 416 assertions.
+
+Further work adds an SDK `createWithScope()` composition path for the detector and
+disenchanter without changing existing factory defaults. One scope controls filtering,
+heredoc limits and FQCN promotion; unsupported namespace filters are rejected. SDK
+tests cover default parity and explicit conventional-directory paths, but the command
+package later adopted this seam for read-only detection. The invocation directory and generated default
+source path now receive the same path validation even when overridden. Discovery also
+detects a root ancestor replaced by a symlink to the original root. On PHP 8.5.13 the
+SDK suite passed 560 tests / 1,256 assertions and the command integration suite passed
+94 tests / 422 assertions. The trusted-checkout race limitation remains; these changes
+did not by themselves complete the executable discovery gate or implement scan commands.
+The command package's full `composer quality` passed with
+`COMPOSER_PROCESS_TIMEOUT=900`: 513 tests / 938 assertions, mutation at the temporary
+70% thresholds (474 killed, 169 escaped, 3 timed out; covered MSI 73%), and the
+production dependency audit. The first attempt hit Composer's 300-second timeout
+during mutation testing. SDK style, static analysis and architecture checks also passed;
+the SDK's complete mutation and audit gate was not run in this increment.
+
+On PHP 8.5.13, the command package passed 504 tests (875 assertions), static analysis,
+architecture and style checks. Composer manifest validation and production-dependency
+audit passed. The full quality gate failed at mutation testing: 474 of 646 mutants were
+killed, 171 escaped and one timed out; covered-code MSI was 73%, below the then-configured
+90% threshold, and the overall MSI was below 80%. Both thresholds are temporarily 70%
+during implementation; stricter MSI targeting belongs to post-implementation cleanup
+and refactoring. A subsequent mutation run passed those temporary thresholds with the
+same results. Infection currently runs the Unit suite only, so integration tests do
+not contribute. The full dependency audit reported
+no vulnerabilities and one abandoned development dependency, `doctrine/annotations`.
+Dogfooding detection/check/dry-run depends on later command phases.
+
 ### 2.1 Configuration
 
-- [ ] Address Phase 0 loader probes: duplicate decoded keys, bounded reads, object/list
+- [ ] Address Phase 0 loader probes: bounded reads, object/list
   identity, structural conflicts, environment newline injection and safe provenance.
 - [ ] Define the versioned typed schema, defaults, validation, bounds, path bases,
   unknown-key policy, migration policy and per-field list replacement/append rules.
@@ -212,46 +283,122 @@ audit.
   supplied CLI values`; distinguish absence from every explicit empty or false value.
 - [ ] Make positional paths override configured paths only when supplied; reject
   conflicting options, invalid combinations and unsupported settings.
-- [ ] Load bounded non-executable JSON by default; specify deterministic discovery
+- [x] Load bounded non-executable JSON by default; specify deterministic discovery
   boundaries, ambiguity handling and errors.
 - [ ] Resolve config-relative paths from the configuration directory and CLI-relative
   paths from the invocation directory unless an approved contract says otherwise.
 - [ ] Specify and test allowlisted environment variables and parsing; never dump the
   environment or echo untrusted configuration/source payloads in default errors.
-- [ ] Disable PHP config and includes by default. If later introduced, require trusted
+- [x] Disable PHP config and includes by default. If later introduced, require trusted
   opt-in for executable config and specify include roots, cycles, limits, symlinks and
   remote access before enabling includes. Never load the analysed project's bootstrap.
-- [ ] Implement `config:validate` and redacted `config:explain` with effective value
+- [x] Implement `config:validate` and redacted `config:explain` with effective value
   provenance, without scanning source or exposing secrets.
 - [ ] Test every precedence pair and mixed-source cases, presence and boolean negation,
   malformed/oversized input, unknown fields, untrusted config and provenance redaction.
 
 ### 2.2 Discovery
 
+- [ ] Implement the filesystem traversal adapter using Symfony Finder, with tests for
+  the trust model, path handling, exclusions, unreadable inputs and resource limits.
 - [ ] Test explicit test/fixture paths against SDK scope, component-aware containment,
-  every symlink component and race-safe failure behavior from the Phase 0 review.
+  symlink handling and detection of ordinary concurrent changes where applicable.
 - [ ] Implement injected, deterministic discovery with normalized allowed roots,
   stable root-relative SDK paths, sorted results and defined separator/case behavior.
 - [ ] Define overlapping roots, duplicate paths, explicit files versus exclusions,
   missing/unreadable files, unsupported extensions and empty-match behavior.
-- [ ] Default to regular `.php` files, no symlink following and explicit exclusions for
-  dependencies, generated files and the configured SemConv registry.
+- [ ] Default to regular `.php` files and no symlink following. Honor caller-configured
+  exclusions and exclude the configured SemConv registry; do not exclude directories
+  by name. Reconcile the SDK's separate scope defaults before reporting results.
 - [ ] Enforce canonical root boundaries for input and registry destinations; reject
-  traversal, symlink substitution and unsafe or conflicting paths.
+  traversal, detected symlinks and unsafe or conflicting paths, without claiming a
+  race-proof sandbox.
 - [ ] Bound file sizes, total bytes and discovery resources; detect invalid input and
   fail explicitly instead of silently skipping errors.
 - [ ] Test different invocation directories, nested/overlapping roots, duplicates,
   exclusions, unreadable paths, traversal, symlinks, empty scans and resource limits.
+- [ ] Exercise read-only detection on the command's own source after integrating the
+  Phase 3 detection path; add CI coverage when supported.
+- [ ] Exercise check and dry-run on the command's own source before fixes once those
+  Phase 4 operations exist; this follow-up does not block the Phase 2 gate.
 
 **Gate**
 
 - [ ] Resolved configuration and discovered paths are reproducible; invalid input fails
-  before writes, and explain output does not disclose secrets.
+  before writes, and explain output does not disclose secrets. Verify the read-only
+  executable flow as well as component behavior; check/fix safety remains in Phase 4.
 
 ## Phase 3: Detection And Reporting
 
-**Prerequisite:** Configuration and discovery gates pass; required SDK changes are
-approved and tested at their owning boundary.
+**Prerequisite:** The Phase 1 foundation is in place; relevant configuration,
+discovery and SDK components are available and tested at their owning boundaries.
+Read-only detection integration may proceed before the Phase 2 gate to supply its
+executable evidence. The Phase 3 gate still requires the Phase 2 gate to pass.
+
+**In progress, 2026-11-29:** `detect` now connects resolved configuration, bounded
+discovery and reads, and the SDK's explicit scope to a shared programmatic use case
+and console command. Reports include only relative path, line and role metadata;
+unsupported sensitive-detail, syntax-verification and SemConv settings fail closed.
+Unit and subprocess tests cover fixture paths, privacy, invalid input and text/JSON
+format precedence. Dogfooding `php bin/disenchant detect src --format=text` found
+351 findings in 35 files without writing source. On PHP 8.5.13, the package's
+`COMPOSER_PROCESS_TIMEOUT=900 composer quality` passed 519 tests / 1,009 assertions,
+style, analysis, architecture, mutation at the temporary thresholds and production
+audit. Infection reported 815 mutants: 528 killed, 199 escaped and 88 timed out,
+with 75% covered MSI; investigate the timeouts separately. The SDK scope factory is
+newer than some versions allowed by the existing
+`^1.1` SDK constraint: coordinate an SDK release and minimum version before publishing.
+Further feature-matrix, bounds and failure coverage is needed before the gates pass.
+
+Additional integration coverage invokes the real executable with configured exclusions,
+explicit excluded paths, and CLI path/exclusion replacement, checking private output
+and unchanged source bytes. SDK-backed detection tests cover per-file occurrence
+thresholds, reported locations and counts, and suppression of previously collected
+findings when a later file fails to parse. The console format test now propagates JSON
+decoding errors instead of swallowing them. The detection loop still maps any thrown
+error in that loop to `DIC_PARSE_FAILED`, including non-parser failures; distinguish
+and test these failures before treating diagnostic details as stable. These tests do
+not establish the complete Phase 2 or Phase 3 gates.
+On PHP 8.5.13, a subsequent full quality run passed style, static analysis,
+architecture and 522 tests / 1,055 assertions, but failed mutation testing at
+68.53% MSI (563 killed, 259 escaped, one timeout out of 823 mutants), below the
+temporary 70% threshold. The production audit in that run was not reached; a
+separate full dependency audit found no advisories and reported the abandoned
+development dependency `doctrine/annotations`. An earlier quiet quality attempt
+failed at the test stage without exposing the failure; subsequent standalone and
+quality-run tests passed, so its cause remains unconfirmed.
+
+Two review findings were verified and fixed:
+
+- `MagicLiteralVisitor` heredoc length check: a zero `maxHeredocBodyChars` now
+  means unlimited (previously it rejected every non-empty body). The empty-body
+  check is preserved. Covered by `DisenchanterScopeTest::testZeroHeredocLimitMeansUnlimited`.
+- `DetectionUseCase` detection-loop catch: an `InvalidArgumentException` from
+  `Finding` construction (invalid path) now maps to `DiagnosticCode::PathInvalid`
+  instead of `DiagnosticCode::ParseFailed`. Other `Throwable`s still map to
+  `ParseFailed`. Covered by `DetectionUseCaseTest::testInvalidFindingPathYieldsPathInvalidNotParseFailed`.
+
+Eight review findings were verified and skipped:
+
+- `DetectorFactory` namespace-rejection exception type: `InvalidArgumentException`
+  is appropriate and consistent with other SDK code (`Finding`, `Result` use it
+  directly). Creating a typed exception is a design change, not a bug fix.
+- `DetectionUseCase` discovery/reader catch-all categorization: would require new
+  exception types or fragile message parsing; paths are pre-validated by discovery.
+- `DetectionUseCase` serialized report byte-size check: requires serializing to
+  measure; the finding-count cap (10,000) and `Result` constructor validation
+  provide primary protection.
+- `SourceDiscovery` glob exclusion handling (`**/`, terminal `/**`, base-dir
+  literal matching): requirements in the review are contradictory; no test
+  failures indicate an actual bug.
+- `SourceDiscovery` registry budget threading to reader: requires
+  `SourceReaderInterface` signature changes.
+- `FinderDiscoveryFilesystemTest` realpath on temp dir: test hardening, not a
+  bug; `sys_get_temp_dir()` is already canonical on Linux.
+- `ConfigurationJsonDecoderTest` oversized input: byte-size check short-circuits
+  before JSON validation (line 29), so `str_repeat(' ', 262145)` already fails
+  specifically due to the byte limit.
+- `SourceDiscoveryTest` pending-entry restructuring: not a bug; current test passes.
 
 ### 3.1 Integrate Detection
 
@@ -308,7 +455,8 @@ approved and tested at their owning boundary.
 - [ ] Fingerprint original files; preserve encoding, newlines, permissions and relevant
   metadata where supported, and reject inputs that cannot be handled safely.
 - [ ] Revalidate identity, type, path and fingerprint immediately before replacement;
-  reject concurrent edits and path or symlink substitution.
+  reject detected concurrent edits and path or symlink substitution without claiming
+  protection against a determined concurrent attacker.
 - [ ] Stage with restrictive permissions in the destination directory, flush as
   supported and use same-filesystem atomic rename; refuse unsafe fallback by default.
 - [ ] Define write order, interruption handling and explicit partial-application

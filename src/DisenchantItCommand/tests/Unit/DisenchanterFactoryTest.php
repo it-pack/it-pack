@@ -6,8 +6,10 @@ namespace Tests\Unit;
 
 use ItPack\DisenchantIt\Contract\Reporting\ExecutionRecorderInterface;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(DisenchanterFactory::class)]
 final class DisenchanterFactoryTest extends TestCase
 {
     public function testDefaultRecorderAllowsDetection(): void

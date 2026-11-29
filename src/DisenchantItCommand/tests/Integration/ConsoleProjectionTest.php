@@ -1,0 +1,574 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Integration;
+
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
+use ItPack\CommandIt\Adapter\Common\RandomIdentifierGenerator;
+use ItPack\CommandIt\Adapter\Common\SystemClock;
+use ItPack\CommandIt\Adapter\Context\AmbientContextStorage;
+use ItPack\CommandIt\Adapter\Memory\InMemoryCommandExecutionStorage;
+use ItPack\CommandIt\Adapter\Reporting\CollectingExecutionReporter;
+use ItPack\CommandIt\Application\CommandExecutionCoordinator;
+use ItPack\CommandIt\Application\CommandExecutor;
+use ItPack\CommandIt\Application\CommandRegistry;
+use ItPack\CommandIt\Application\HandlerResolver;
+use ItPack\CommandIt\Contract\Command\CommandBusInterface;
+use ItPack\CommandIt\Domain\Command;
+use ItPack\CommandIt\Domain\CommandInput;
+use ItPack\DisenchantItCommand\Command\Change;
+use ItPack\DisenchantItCommand\Command\CommandName;
+use ItPack\DisenchantItCommand\Command\Finding;
+use ItPack\DisenchantItCommand\Command\Registration;
+use ItPack\DisenchantItCommand\Command\Request;
+use ItPack\DisenchantItCommand\Command\Result;
+use ItPack\DisenchantItCommand\Command\Status;
+use ItPack\DisenchantItCommand\Console\Application;
+use ItPack\DisenchantItCommand\Console\ProjectedCommand;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\ConsoleOutputInterface;
+use Symfony\Component\Console\Tester\ApplicationTester;
+
+final class ConsoleProjectionTest extends TestCase
+{
+    /**
+     * @param array<string, mixed> $input
+     * @param ?list<string> $paths
+     * @param ?list<string> $excludes
+     */
+    #[DataProvider('presenceCases')]
+    #[CodeceptionDataProvider('presenceCases')]
+    public function testConsolePreservesConfigurationInputPresence(
+        array $input,
+        ?array $paths,
+        ?string $config,
+        ?bool $dryRun,
+        ?array $excludes,
+    ): void {
+        $seen = null;
+        $registry = new CommandRegistry();
+        new Registration()->register(
+            $registry,
+            CommandName::Fix,
+            static function (Request $request) use (&$seen): Result {
+                $seen = $request;
+
+                return new Result($request->command, Status::Success, true);
+            },
+        );
+        $tester = new ApplicationTester(new Application($registry, $this->bus($registry), 'test'));
+
+        self::assertSame(0, $tester->run(['command' => 'fix', ...$input], ['capture_stderr_separately' => true]));
+        self::assertInstanceOf(Request::class, $seen);
+        self::assertSame($paths, $seen->paths);
+        self::assertSame($config, $seen->config);
+        self::assertSame($dryRun, $seen->dryRun);
+        self::assertSame($excludes, $seen->excludes);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, ?list<string>, ?string, ?bool, ?list<string>}> */
+    public static function presenceCases(): iterable
+    {
+        yield 'omitted' => [[], null, null, null, null];
+        yield 'explicit false' => [['--dry-run' => false], null, null, false, null];
+        yield 'explicit true' => [['--dry-run' => true], null, null, true, null];
+        yield 'empty config' => [['--config' => ''], null, '', null, null];
+        yield 'paths and exclusions' => [
+            ['paths' => ['src', 'tests'], '--exclude' => ['vendor', 'generated']],
+            ['src', 'tests'], null, null, ['vendor', 'generated'],
+        ];
+    }
+
+    public function testConsoleAndProgrammaticDispatchShareUseCase(): void
+    {
+        $seen = [];
+        $registry = new CommandRegistry();
+        new Registration()->register(
+            $registry,
+            CommandName::Detect,
+            static function (Request $request) use (&$seen): Result {
+                $seen[] = $request;
+
+                return new Result($request->command, Status::Success, true);
+            },
+        );
+        $bus = $this->bus($registry);
+        $definition = $registry->definition('detect');
+        $direct = $bus->dispatch(new Command(
+            $definition->name(),
+            new CommandInput(),
+            new Request(CommandName::Detect, ['-source.php'], 'config.json', excludes: ['first', 'second']),
+        ));
+        $tester = new ApplicationTester(new Application($registry, $bus, 'test'));
+        self::assertSame(0, $tester->run(
+            [
+                'command' => 'detect', 'paths' => ['-source.php'], '--config' => 'config.json',
+                '--exclude' => ['first', 'second'],
+            ],
+            ['capture_stderr_separately' => true],
+        ));
+        self::assertEquals($seen[0], $seen[1]);
+        $result = $direct->payload();
+        self::assertInstanceOf(Result::class, $result);
+        $expected = $result->jsonSerialize();
+        unset($expected['diagnostics']);
+        self::assertSame($expected, json_decode($tester->getDisplay(), true, flags: JSON_THROW_ON_ERROR));
+        self::assertSame('', $tester->getErrorOutput());
+    }
+
+    public function testRealExecutableProvidesVersionWithoutConfiguration(): void
+    {
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', '--version'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        self::assertSame(0, proc_close($process));
+        self::assertStringContainsString('DisenchantIt', $stdout);
+        self::assertSame('', $stderr);
+    }
+
+    public function testRealExecutableDoesNotClaimUnimplementedWorkSucceeded(): void
+    {
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'check'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        self::assertSame(3, proc_close($process));
+        $payload = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($payload);
+        self::assertSame('failed', $payload['status']);
+        self::assertStringContainsString('DIC_INTERNAL', $stderr);
+    }
+
+    public function testRealConfigurationCommandsDoNotScanAndExplainRedactsPaths(): void
+    {
+        foreach (['config:validate', 'config:explain'] as $command) {
+            $process = proc_open(
+                [PHP_BINARY, __DIR__ . '/../../bin/disenchant', $command, '--format=json'],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                sys_get_temp_dir(),
+                [],
+            );
+            self::assertIsResource($process);
+            $stdout = stream_get_contents($pipes[1]);
+            $stderr = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            self::assertSame(0, proc_close($process));
+            self::assertSame('', $stderr);
+            $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($result);
+            self::assertSame('success', $result['status']);
+            if ($command === 'config:explain') {
+                self::assertIsArray($result['configuration']);
+                self::assertIsArray($result['configuration']['paths']);
+                self::assertSame('[redacted]', $result['configuration']['paths']['value']);
+                self::assertSame('default', $result['configuration']['paths']['origin']);
+                self::assertStringNotContainsString(sys_get_temp_dir(), $stdout);
+            } else {
+                self::assertArrayNotHasKey('configuration', $result);
+            }
+        }
+    }
+
+    public function testConfigurationFormatsAndPrecedence(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'disenchant-format-');
+        self::assertIsString($path);
+        $config = $path . '.json';
+        self::assertTrue(rename($path, $config));
+        try {
+            file_put_contents($config, '{"version":1,"output":{"format":"json"}}');
+            foreach ([[], ['--format=text'], ['--format=json']] as $options) {
+                $process = proc_open(
+                    [
+                        PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:explain',
+                        '--config=' . $config, ...$options,
+                    ],
+                    [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                    $pipes,
+                    sys_get_temp_dir(),
+                    [],
+                );
+                self::assertIsResource($process);
+                $stdout = stream_get_contents($pipes[1]);
+                $stderr = stream_get_contents($pipes[2]);
+                fclose($pipes[1]);
+                fclose($pipes[2]);
+                self::assertSame(0, proc_close($process));
+                self::assertSame('', $stderr);
+                if ($options === ['--format=text']) {
+                    self::assertStringContainsString('output.format: "text" (cli)', $stdout);
+                } else {
+                    $data = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+                    self::assertIsArray($data);
+                    self::assertIsArray($data['configuration']);
+                    self::assertIsArray($data['configuration']['output.format']);
+                    self::assertSame(
+                        $options === [] ? 'file' : 'cli',
+                        $data['configuration']['output.format']['origin'],
+                    );
+                }
+            }
+        } finally {
+            unlink($config);
+        }
+    }
+
+    public function testDefaultAndInvalidConfigurationFormats(): void
+    {
+        foreach ([['text', 0], ['invalid', 2], ['', 2]] as [$format, $exit]) {
+            $process = proc_open(
+                [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:validate', '--format=' . $format],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                sys_get_temp_dir(),
+                [],
+            );
+            self::assertIsResource($process);
+            $stdout = stream_get_contents($pipes[1]);
+            $stderr = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            self::assertSame($exit, proc_close($process));
+            self::assertSame($exit === 0 ? "config:validate: success\n" : '', $stdout);
+            self::assertSame($exit === 0 ? '' : "DIC_USAGE_INVALID\n", $stderr);
+        }
+    }
+
+    public function testRealConfigurationCommandRejectsInvalidFileWithoutLeakingContent(): void
+    {
+        $temporary = tempnam(sys_get_temp_dir(), 'disenchant-config-');
+        self::assertIsString($temporary);
+        $path = $temporary . '.json';
+        self::assertTrue(rename($temporary, $path));
+        try {
+            file_put_contents($path, '{"version":1,"secret":"sensitive-value"}');
+            $process = proc_open(
+                [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:explain', '--config=' . $path],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                sys_get_temp_dir(),
+                [],
+            );
+            self::assertIsResource($process);
+            $stdout = stream_get_contents($pipes[1]);
+            $stderr = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            self::assertSame(2, proc_close($process));
+            self::assertSame("DIC_CONFIG_INVALID\n", $stderr);
+            self::assertStringNotContainsString('sensitive-value', $stdout . $stderr);
+            self::assertStringNotContainsString($path, $stdout . $stderr);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testRealExecutableAcceptsNegationAndLeadingDashPath(): void
+    {
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'fix', '--no-dry-run', '--', '-source.php'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        self::assertSame(3, proc_close($process));
+        self::assertStringContainsString('"command":"fix"', $stdout);
+        self::assertStringContainsString('DIC_INTERNAL', $stderr);
+    }
+
+    public function testRealExecutableRejectsUnsupportedOptions(): void
+    {
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'detect', '--unsupported=a'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        self::assertSame(2, proc_close($process));
+        self::assertSame('', $stdout);
+        self::assertStringContainsString('DIC_USAGE_INVALID', $stderr);
+    }
+
+    public function testSubprocessPreservesRepeatedExcludesWithoutWritingTarget(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'disenchant-console-');
+        self::assertIsString($path);
+        try {
+            file_put_contents($path, '<?php // unchanged');
+            [$code, $stdout, $stderr] = $this->fixture('detect', '--exclude=first', '--exclude', 'second', $path);
+            self::assertSame(0, $code);
+            self::assertSame('', $stderr);
+            $data = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($data);
+            self::assertIsArray($data['counts']);
+            self::assertSame(1, $data['counts']['ordered']);
+            self::assertSame('<?php // unchanged', file_get_contents($path));
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testSubprocessPreservesAbsentExcludes(): void
+    {
+        [$code, $stdout, $stderr] = $this->fixture('detect');
+        self::assertSame(0, $code);
+        self::assertSame('', $stderr);
+        $data = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
+        self::assertIsArray($data['counts']);
+        self::assertSame(1, $data['counts']['absent']);
+    }
+
+    public function testDuplicateScalarOptionIsRejectedBeforeDispatch(): void
+    {
+        [$code, $stdout, $stderr] = $this->fixture('detect', '--config=first', '--config', 'second');
+        self::assertSame(2, $code);
+        self::assertSame('', $stdout);
+        self::assertSame("DIC_USAGE_INVALID\n", $stderr);
+    }
+
+    public function testConflictingBooleanOptionsAreRejectedBeforeDispatch(): void
+    {
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'fix', '--dry-run', '--no-dry-run'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        self::assertSame(2, proc_close($process));
+        self::assertSame('', $stdout);
+        self::assertSame("DIC_USAGE_INVALID\n", $stderr);
+    }
+
+    public function testOptionLikePathAfterTerminatorIsNotAConflict(): void
+    {
+        [$code, , $stderr] = $this->fixture('detect', '--config=first', '--', '--config=second');
+        self::assertSame(0, $code);
+        self::assertSame('', $stderr);
+    }
+
+    public function testEmptyInlineScalarDoesNotConsumeFollowingRepeatableOption(): void
+    {
+        [$code, $stdout, $stderr] = $this->fixture('detect', '--config=', '--exclude=first', '--exclude=second');
+        self::assertSame(0, $code);
+        self::assertSame('', $stderr);
+        $data = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
+        self::assertIsArray($data['counts']);
+        self::assertSame(1, $data['counts']['ordered']);
+    }
+
+    public function testInvalidResultExit(): void
+    {
+        self::assertSame(2, $this->statusExit(Status::Invalid));
+    }
+
+    public function testFailureResultExit(): void
+    {
+        self::assertSame(3, $this->statusExit(Status::Failed));
+    }
+
+    public function testInterruptedResultExit(): void
+    {
+        self::assertSame(130, $this->statusExit(Status::Interrupted));
+    }
+
+    public function testCheckWithChangesExitsOne(): void
+    {
+        self::assertSame(1, $this->statusExit(
+            Status::Success,
+            CommandName::Check,
+            [new Change('src/File.php', 'source')],
+        ));
+    }
+
+    public function testDetectionWithChangesRemainsSuccessful(): void
+    {
+        self::assertSame(0, $this->statusExit(
+            Status::Success,
+            CommandName::Detect,
+            [new Change('src/File.php', 'source')],
+        ));
+    }
+
+    public function testSuccessfulFixWithChangesExitsZero(): void
+    {
+        self::assertSame(0, $this->statusExit(
+            Status::Success,
+            CommandName::Fix,
+            [new Change('src/File.php', 'source')],
+        ));
+    }
+
+    public function testSuccessfulDryRunWithChangesExitsOne(): void
+    {
+        self::assertSame(1, $this->statusExit(
+            Status::Success,
+            CommandName::Fix,
+            [new Change('src/File.php', 'source')],
+            true,
+        ));
+    }
+
+    public function testSuccessfulResultBecomesFailureOnOutputError(): void
+    {
+        $registry = new CommandRegistry();
+        new Registration()->register(
+            $registry,
+            CommandName::Detect,
+            static fn (Request $request): Result => new Result($request->command, Status::Success, true),
+        );
+        $definition = $registry->definition('detect');
+        $command = new ProjectedCommand($definition, $this->bus($registry));
+        $output = $this->createMock(ConsoleOutputInterface::class);
+        $output->method('writeln')->willThrowException(new RuntimeException('unavailable'));
+        $output->method('getErrorOutput')->willReturn(new BufferedOutput());
+        self::assertSame(3, $command->run(new ArrayInput([]), $output));
+    }
+
+    public function testOutputFailureIsNotSuccess(): void
+    {
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'detect'],
+            [1 => ['file', '/dev/full', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        self::assertSame(3, proc_close($process));
+        self::assertStringContainsString('DIC_INTERNAL', $stderr);
+    }
+
+    public function testSerializedReportLimitBelowLimitExitsZero(): void
+    {
+        $registry = new CommandRegistry();
+        new Registration()->register(
+            $registry,
+            CommandName::Detect,
+            static fn (Request $request): Result => new Result(
+                $request->command,
+                Status::Success,
+                true,
+                findings: [new Finding('a')],
+            ),
+        );
+        $tester = new ApplicationTester(new Application($registry, $this->bus($registry), 'test'));
+        self::assertSame(0, $tester->run(['command' => 'detect'], ['capture_stderr_separately' => true]));
+        self::assertSame('', $tester->getErrorOutput());
+    }
+
+    public function testSerializedReportLimitAboveLimitExitsThree(): void
+    {
+        $finding = new Finding(str_repeat('a', 4096));
+        $findings = array_fill(0, 3000, $finding);
+        $registry = new CommandRegistry();
+        new Registration()->register(
+            $registry,
+            CommandName::Detect,
+            static fn (Request $request): Result => new Result(
+                $request->command,
+                Status::Success,
+                true,
+                findings: $findings,
+            ),
+        );
+        $tester = new ApplicationTester(new Application($registry, $this->bus($registry), 'test'));
+        self::assertSame(3, $tester->run(['command' => 'detect'], ['capture_stderr_separately' => true]));
+        self::assertSame('', $tester->getDisplay());
+        self::assertSame("DIC_REPORT_LIMIT\n", $tester->getErrorOutput());
+    }
+
+    /** @param list<Change> $changes */
+    private function statusExit(
+        Status $status,
+        CommandName $name = CommandName::Detect,
+        array $changes = [],
+        bool $dryRun = false,
+    ): int {
+        $registry = new CommandRegistry();
+        new Registration()->register(
+            $registry,
+            $name,
+            static fn (Request $request): Result => new Result(
+                $request->command,
+                $status,
+                $status === Status::Success,
+                changes: $changes,
+            ),
+        );
+        $bus = $this->bus($registry);
+        $tester = new ApplicationTester(new Application($registry, $bus, 'test'));
+
+        $input = ['command' => $name->value];
+        if ($dryRun) {
+            $input['--dry-run'] = true;
+        }
+
+        return $tester->run($input, ['capture_stderr_separately' => true]);
+    }
+
+    private function bus(CommandRegistry $registry): CommandBusInterface
+    {
+        return new CommandExecutor(
+            $registry,
+            new HandlerResolver($registry),
+            new CommandExecutionCoordinator(new CollectingExecutionReporter()),
+            new AmbientContextStorage(),
+            new InMemoryCommandExecutionStorage(),
+            new SystemClock(),
+            new RandomIdentifierGenerator(),
+        );
+    }
+
+    /** @return array{int, string, string} */
+    private function fixture(string ...$arguments): array
+    {
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../Support/Fixtures/console.php', ...array_values($arguments)],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        self::assertIsString($stdout);
+        self::assertIsString($stderr);
+
+        return [proc_close($process), $stdout, $stderr];
+    }
+}

@@ -1,0 +1,46 @@
+{
+    "$schema": "http://json-schema.org/draft-04/schema#",
+    "type": "object",
+    "required": ["version"],
+    "additionalProperties": false,
+    "properties": {
+        "version": {"type": "integer", "enum": [1]},
+        "paths": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {"type": "string", "minLength": 1, "maxLength": 4096, "not": {"pattern": "[\u0000-\u001f\u007f]|://"}}
+        },
+        "exclude": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {"type": "string", "minLength": 1, "maxLength": 4096, "not": {"pattern": "[\u0000-\u001f\u007f]|://"}}
+        },
+        "minOccurrences": {"type": "integer", "minimum": 1, "maximum": 999999},
+        "promotion": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {"fqcn": {"type": "boolean"}}
+        },
+        "output": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "format": {"type": "string", "enum": ["text", "json"]},
+                "includeSourceDetails": {"type": "boolean"}
+            }
+        },
+        "verification": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {"syntax": {"type": "boolean"}}
+        },
+        "semconv": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "enabled": {"type": "boolean"},
+                "path": {"anyOf": [{"type": "null"}, {"type": "string", "minLength": 1, "maxLength": 4096, "not": {"pattern": "[\u0000-\u001f\u007f]|://"}}]}
+            }
+        }
+    }
+}
