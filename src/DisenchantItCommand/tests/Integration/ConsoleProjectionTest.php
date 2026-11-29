@@ -15,15 +15,19 @@ use ItPack\CommandIt\Application\CommandExecutor;
 use ItPack\CommandIt\Application\CommandRegistry;
 use ItPack\CommandIt\Application\HandlerResolver;
 use ItPack\CommandIt\Contract\Command\CommandBusInterface;
+use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
 use ItPack\CommandIt\Domain\Command;
 use ItPack\CommandIt\Domain\CommandInput;
+use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
 use ItPack\DisenchantItCommand\Command\Change;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\Finding;
+use ItPack\DisenchantItCommand\Command\Handler;
 use ItPack\DisenchantItCommand\Command\Registration;
 use ItPack\DisenchantItCommand\Command\Request;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
+use ItPack\DisenchantItCommand\Command\UseCaseInterface;
 use ItPack\DisenchantItCommand\Console\Application;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -52,7 +56,7 @@ final class ConsoleProjectionTest extends TestCase
     ): void {
         $seen = null;
         $registry = new CommandRegistry();
-        new Registration()->register(
+        $this->registration()->register(
             $registry,
             CommandName::Fix,
             static function (Request $request) use (&$seen): Result {
@@ -61,7 +65,7 @@ final class ConsoleProjectionTest extends TestCase
                 return new Result($request->command, Status::Success, true);
             },
         );
-        $tester = new ApplicationTester(new Application($registry, $this->bus($registry), 'test'));
+        $tester = new ApplicationTester($this->application($registry, $this->bus($registry)));
 
         self::assertSame(0, $tester->run(['command' => 'fix', ...$input], ['capture_stderr_separately' => true]));
         self::assertInstanceOf(Request::class, $seen);
@@ -88,7 +92,7 @@ final class ConsoleProjectionTest extends TestCase
     {
         $seen = [];
         $registry = new CommandRegistry();
-        new Registration()->register(
+        $this->registration()->register(
             $registry,
             CommandName::Detect,
             static function (Request $request) use (&$seen): Result {
@@ -104,7 +108,7 @@ final class ConsoleProjectionTest extends TestCase
             new CommandInput(),
             new Request(CommandName::Detect, ['-source.php'], 'config.json', excludes: ['first', 'second']),
         ));
-        $tester = new ApplicationTester(new Application($registry, $bus, 'test'));
+        $tester = new ApplicationTester($this->application($registry, $bus));
         self::assertSame(0, $tester->run(
             [
                 'command' => 'detect', 'paths' => ['-source.php'], '--config' => 'config.json',
@@ -445,7 +449,7 @@ final class ConsoleProjectionTest extends TestCase
     public function testSuccessfulResultBecomesFailureOnOutputError(): void
     {
         $registry = new CommandRegistry();
-        new Registration()->register(
+        $this->registration()->register(
             $registry,
             CommandName::Detect,
             static fn (Request $request): Result => new Result($request->command, Status::Success, true),
@@ -475,7 +479,7 @@ final class ConsoleProjectionTest extends TestCase
     public function testSerializedReportLimitBelowLimitExitsZero(): void
     {
         $registry = new CommandRegistry();
-        new Registration()->register(
+        $this->registration()->register(
             $registry,
             CommandName::Detect,
             static fn (Request $request): Result => new Result(
@@ -485,7 +489,7 @@ final class ConsoleProjectionTest extends TestCase
                 findings: [new Finding('a')],
             ),
         );
-        $tester = new ApplicationTester(new Application($registry, $this->bus($registry), 'test'));
+        $tester = new ApplicationTester($this->application($registry, $this->bus($registry)));
         self::assertSame(0, $tester->run(['command' => 'detect'], ['capture_stderr_separately' => true]));
         self::assertSame('', $tester->getErrorOutput());
     }
@@ -495,7 +499,7 @@ final class ConsoleProjectionTest extends TestCase
         $finding = new Finding(str_repeat('a', 4096));
         $findings = array_fill(0, 3000, $finding);
         $registry = new CommandRegistry();
-        new Registration()->register(
+        $this->registration()->register(
             $registry,
             CommandName::Detect,
             static fn (Request $request): Result => new Result(
@@ -505,7 +509,7 @@ final class ConsoleProjectionTest extends TestCase
                 findings: $findings,
             ),
         );
-        $tester = new ApplicationTester(new Application($registry, $this->bus($registry), 'test'));
+        $tester = new ApplicationTester($this->application($registry, $this->bus($registry)));
         self::assertSame(3, $tester->run(['command' => 'detect'], ['capture_stderr_separately' => true]));
         self::assertSame('', $tester->getDisplay());
         self::assertSame("DIC_REPORT_LIMIT\n", $tester->getErrorOutput());
@@ -519,7 +523,7 @@ final class ConsoleProjectionTest extends TestCase
         bool $dryRun = false,
     ): int {
         $registry = new CommandRegistry();
-        new Registration()->register(
+        $this->registration()->register(
             $registry,
             $name,
             static fn (Request $request): Result => new Result(
@@ -530,7 +534,7 @@ final class ConsoleProjectionTest extends TestCase
             ),
         );
         $bus = $this->bus($registry);
-        $tester = new ApplicationTester(new Application($registry, $bus, 'test'));
+        $tester = new ApplicationTester($this->application($registry, $bus));
 
         $input = ['command' => $name->value];
         if ($dryRun) {
@@ -550,6 +554,25 @@ final class ConsoleProjectionTest extends TestCase
             new InMemoryCommandExecutionStorage(),
             new SystemClock(),
             new RandomIdentifierGenerator(),
+        );
+    }
+
+    private function registration(): Registration
+    {
+        return new Registration(
+            new CommandDefinitionBuilder(),
+            static fn (CommandName $name, \Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase),
+        );
+    }
+
+    private function application(CommandRegistry $registry, CommandBusInterface $bus): Application
+    {
+        return new Application(
+            $registry,
+            $bus,
+            'test',
+            static fn (CommandDefinitionInterface $definition, CommandBusInterface $bus): ProjectedCommand =>
+                new ProjectedCommand($definition, $bus),
         );
     }
 

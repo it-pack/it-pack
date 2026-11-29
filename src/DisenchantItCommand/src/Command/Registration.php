@@ -14,10 +14,17 @@ use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
 
 final readonly class Registration implements RegistrationInterface
 {
-    /** @param Closure(Request): Result $useCase */
-    public function register(CommandRegistryInterface $registry, CommandName $name, Closure $useCase): void
+    /** @param Closure(CommandName, (Closure(Request): Result)|UseCaseInterface): Handler $handlerFactory */
+    public function __construct(
+        private CommandDefinitionBuilder $builder,
+        private Closure $handlerFactory,
+    ) {
+    }
+
+    /** @param (Closure(Request): Result)|UseCaseInterface $useCase */
+    public function register(CommandRegistryInterface $registry, CommandName $name, Closure|UseCaseInterface $useCase): void
     {
-        $builder = new CommandDefinitionBuilder()
+        $builder = $this->builder
             ->name($name->value)
             ->option(
                 new Option(
@@ -66,7 +73,7 @@ final readonly class Registration implements RegistrationInterface
         $definition = $builder->build();
         $registry->register(
             $definition,
-            static fn (): Handler => new Handler($name, $useCase),
+            fn (): Handler => ($this->handlerFactory)($name, $useCase),
         );
     }
 }

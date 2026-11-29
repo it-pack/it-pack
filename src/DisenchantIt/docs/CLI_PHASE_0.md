@@ -405,10 +405,10 @@ vendor/bin/codecept run Unit ConfigureItExecutionsTest --no-colors --no-artifact
 ## Dependency Evidence
 
 A temporary consumer on PHP `8.5.13` and Composer `2.9.7` solved and installed stable
-constraints `php ^8.5`, `it-pack/disenchant-it ^1.1`, `it-pack/command-it ^1.1`,
+constraints `php ^8.5`, `it-pack/disenchant-it ^1.2`, `it-pack/command-it ^1.1`,
 `it-pack/configure-it ^1.1`, and `symfony/console ^8.0`; adding
 `it-pack/configure-it-runit ^1.1` and `it-pack/run-it ^1.1` also solved. Resolved:
-DisenchantIt `1.1.1`, CommandIt `1.1.1`, ConfigureIt `1.1.1`, ConfigureItRunit
+DisenchantIt `1.2.x`, CommandIt `1.1.1`, ConfigureIt `1.1.1`, ConfigureItRunit
 `1.1.1`, RunIt `1.3.1`, Symfony Console `8.2.0`, nikic/php-parser `5.10.0`, and
 OpenTelemetry sem-conv `1.45.1`. `composer check-platform-reqs --no-dev` passed;
 Composer reported no advisories during the solve. This is a published-package probe,

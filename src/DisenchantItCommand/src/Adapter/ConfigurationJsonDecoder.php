@@ -20,7 +20,7 @@ final readonly class ConfigurationJsonDecoder implements ConfigurationJsonDecode
     private const string SCHEMA_FILE = __DIR__ . '/../../schema/configuration.schema.json';
 
     public function __construct(
-        private Validator $validator = new Validator(),
+        private Validator $validator,
     ) {
     }
 

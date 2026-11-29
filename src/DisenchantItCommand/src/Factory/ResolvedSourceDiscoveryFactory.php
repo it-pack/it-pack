@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Factory;
 
-use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
-use ItPack\DisenchantItCommand\Adapter\RootBoundSourceDiscovery;
+use Closure;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryInterface;
-use ItPack\DisenchantItCommand\Core\ResolvedSourceDiscovery;
-use ItPack\DisenchantItCommand\Core\SourceDiscovery;
 use RuntimeException;
 
 final readonly class ResolvedSourceDiscoveryFactory implements ResolvedSourceDiscoveryFactoryInterface
 {
+    /** @param Closure(string, int, int, int, int): ResolvedSourceDiscoveryInterface $builder */
+    public function __construct(private Closure $builder)
+    {
+    }
+
     /**
      * Requires a stable, canonical root: path checks cannot prevent concurrent
      * filesystem replacement or authorize later reads of discovered files.
@@ -51,9 +53,6 @@ final readonly class ResolvedSourceDiscoveryFactory implements ResolvedSourceDis
             throw new RuntimeException('Discovery root must be a canonical readable directory.');
         }
 
-        $filesystem = new FinderDiscoveryFilesystem($canonical);
-        $discovery = new SourceDiscovery($filesystem, $maxFiles, $maxFileBytes, $maxTotalBytes, $maxEntries);
-
-        return new RootBoundSourceDiscovery($canonical, new ResolvedSourceDiscovery($discovery));
+        return ($this->builder)($canonical, $maxFiles, $maxFileBytes, $maxTotalBytes, $maxEntries);
     }
 }

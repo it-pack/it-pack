@@ -5,16 +5,21 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use FilesystemIterator;
+use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
+use ItPack\ConfigureIt\Core\ConfigurationPipeline;
+use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
 use ItPack\DisenchantItCommand\Core\ResolvedSourceDiscovery;
 use ItPack\DisenchantItCommand\Core\SourceDiscovery;
+use JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
 use SplFileInfo;
+use Symfony\Component\Finder\Finder;
 
 #[CoversClass(ResolvedSourceDiscovery::class)]
 final class ResolvedSourceDiscoveryTest extends TestCase
@@ -52,14 +57,14 @@ final class ResolvedSourceDiscoveryTest extends TestCase
     public function testFileExclusionsUseConfigurationBaseWithCliPathsAndOverlaps(): void
     {
         file_put_contents($this->root . '/config/settings.json', '{"version":1,"exclude":["src/skip"]}');
-        $configuration = new ConfigurationResolver()->resolve(
+        $configuration = $this->resolver()->resolve(
             $this->root,
             'config/settings.json',
             paths: ['other', 'config/src', 'config/src/a.php'],
         );
-        $integration = new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($this->root)));
+        $integration = $this->discovery($this->root);
         $first = $integration->discover($configuration, $this->root, $this->root, $this->root . '/config');
-        $reordered = new ConfigurationResolver()->resolve(
+        $reordered = $this->resolver()->resolve(
             $this->root,
             'config/settings.json',
             paths: ['config/src/a.php', 'config/src', 'other'],
@@ -71,12 +76,12 @@ final class ResolvedSourceDiscoveryTest extends TestCase
     public function testCliExclusionsUseInvocationBaseWithFilePaths(): void
     {
         file_put_contents($this->root . '/config/settings.json', '{"version":1,"paths":["src"]}');
-        $configuration = new ConfigurationResolver()->resolve(
+        $configuration = $this->resolver()->resolve(
             $this->root,
             'config/settings.json',
             excludes: ['config/src/skip'],
         );
-        $integration = new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($this->root)));
+        $integration = $this->discovery($this->root);
         self::assertSame(
             ['config/src/a.php'],
             $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'),
@@ -85,7 +90,7 @@ final class ResolvedSourceDiscoveryTest extends TestCase
 
     public function testRelativeExclusionsResolveFromFilesystemRoot(): void
     {
-        $integration = new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem('/')));
+        $integration = $this->discovery('/');
         $source = ltrim($this->root, '/') . '/config/src';
         $configuration = [
             'values' => ['paths' => [$this->root . '/config/src'], 'exclude' => [$source . '/skip'], 'semconv' => []],
@@ -107,12 +112,12 @@ final class ResolvedSourceDiscoveryTest extends TestCase
 
     public function testOutsideRootIsRejected(): void
     {
-        $configuration = new ConfigurationResolver()->resolve(
+        $configuration = $this->resolver()->resolve(
             $this->root,
             null,
             paths: [$this->root . '-sibling/a.php'],
         );
-        $integration = new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($this->root)));
+        $integration = $this->discovery($this->root);
         $this->expectException(RuntimeException::class);
         $integration->discover($configuration, $this->root, $this->root, $this->root);
     }
@@ -123,8 +128,8 @@ final class ResolvedSourceDiscoveryTest extends TestCase
             $this->root . '/config/settings.json',
             '{"version":1,"paths":["src"],"semconv":{"enabled":false,"path":"src/a.php"}}',
         );
-        $configuration = new ConfigurationResolver()->resolve($this->root, 'config/settings.json');
-        $integration = new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($this->root)));
+        $configuration = $this->resolver()->resolve($this->root, 'config/settings.json');
+        $integration = $this->discovery($this->root);
         self::assertSame(
             ['config/src/skip/b.php'],
             $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'),
@@ -137,14 +142,14 @@ final class ResolvedSourceDiscoveryTest extends TestCase
             $this->root . '/config/settings.json',
             '{"version":1,"paths":["./src"],"exclude":["./src/skip"]}',
         );
-        $integration = new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($this->root)));
-        $configuration = new ConfigurationResolver()->resolve($this->root, 'config/settings.json');
+        $integration = $this->discovery($this->root);
+        $configuration = $this->resolver()->resolve($this->root, 'config/settings.json');
         self::assertSame(
             ['config/src/a.php'],
             $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'),
         );
 
-        $configuration = new ConfigurationResolver()->resolve(
+        $configuration = $this->resolver()->resolve(
             $this->root,
             'config/settings.json',
             paths: ['.'],
@@ -154,7 +159,7 @@ final class ResolvedSourceDiscoveryTest extends TestCase
             ['config/src/a.php', 'other/c.php'],
             $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'),
         );
-        $configuration = new ConfigurationResolver()->resolve(
+        $configuration = $this->resolver()->resolve(
             $this->root,
             'config/settings.json',
             paths: ['./config/src'],
@@ -166,7 +171,7 @@ final class ResolvedSourceDiscoveryTest extends TestCase
         );
 
         file_put_contents($this->root . '/config/settings.json', '{"version":1,"exclude":["."]}');
-        $configuration = new ConfigurationResolver()->resolve($this->root, 'config/settings.json', paths: ['.']);
+        $configuration = $this->resolver()->resolve($this->root, 'config/settings.json', paths: ['.']);
         self::assertSame(
             ['other/c.php'],
             $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'),
@@ -175,10 +180,26 @@ final class ResolvedSourceDiscoveryTest extends TestCase
 
     public function testTraversalIsRejected(): void
     {
-        $configuration = new ConfigurationResolver()->resolve($this->root, null, paths: ['other']);
+        $configuration = $this->resolver()->resolve($this->root, null, paths: ['other']);
         $configuration['values']['paths'] = [$this->root . '/config/../other'];
-        $integration = new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($this->root)));
+        $integration = $this->discovery($this->root);
         $this->expectException(RuntimeException::class);
         $integration->discover($configuration, $this->root, $this->root, $this->root);
+    }
+    private function resolver(): ConfigurationResolver
+    {
+        return new ConfigurationResolver(
+            new ConfigurationJsonDecoder(new Validator()),
+            new ConfigurationDocumentFactory(),
+            new ConfigurationPipeline(),
+        );
+    }
+
+    private function discovery(string $root): ResolvedSourceDiscovery
+    {
+        return new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem(
+            $root,
+            static fn (): Finder => new Finder(),
+        )));
     }
 }

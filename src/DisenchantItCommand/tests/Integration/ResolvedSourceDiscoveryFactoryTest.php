@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
+use ItPack\DisenchantItCommand\Adapter\RootBoundSourceDiscovery;
+use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryInterface;
+use ItPack\DisenchantItCommand\Core\ResolvedSourceDiscovery;
+use ItPack\DisenchantItCommand\Core\SourceDiscovery;
 use ItPack\DisenchantItCommand\Factory\ResolvedSourceDiscoveryFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Component\Finder\Finder;
 
 #[CoversClass(ResolvedSourceDiscoveryFactory::class)]
 final class ResolvedSourceDiscoveryFactoryTest extends TestCase
@@ -31,7 +37,7 @@ final class ResolvedSourceDiscoveryFactoryTest extends TestCase
 
     public function testDiscoveryUsesPinnedRoot(): void
     {
-        $discovery = new ResolvedSourceDiscoveryFactory()->build($this->root);
+        $discovery = $this->factory()->build($this->root);
         $configuration = ['values' => ['paths' => [$this->root], 'exclude' => [], 'semconv' => []], 'origins' => []];
         self::assertSame(['a.php'], $discovery->discover($configuration, $this->root, $this->root, $this->root));
 
@@ -46,7 +52,7 @@ final class ResolvedSourceDiscoveryFactoryTest extends TestCase
         try {
             foreach ([$link, $link . '/subdir'] as $path) {
                 try {
-                    new ResolvedSourceDiscoveryFactory()->build($path);
+                    $this->factory()->build($path);
                     self::fail('Expected an unsafe root to be rejected.');
                 } catch (RuntimeException $exception) {
                     self::assertSame('Symlink in discovery root.', $exception->getMessage());
@@ -59,7 +65,7 @@ final class ResolvedSourceDiscoveryFactoryTest extends TestCase
 
     public function testLimitsArePassedToDiscovery(): void
     {
-        $discovery = new ResolvedSourceDiscoveryFactory()->build($this->root, maxFileBytes: 1);
+        $discovery = $this->factory()->build($this->root, maxFileBytes: 1);
         $configuration = ['values' => ['paths' => [$this->root], 'exclude' => [], 'semconv' => []], 'origins' => []];
         $this->expectException(RuntimeException::class);
         $discovery->discover($configuration, $this->root, $this->root, $this->root);
@@ -68,6 +74,35 @@ final class ResolvedSourceDiscoveryFactoryTest extends TestCase
     public function testInvalidLimitsAreRejected(): void
     {
         $this->expectException(RuntimeException::class);
-        new ResolvedSourceDiscoveryFactory()->build($this->root, maxEntries: 0);
+        $this->factory()->build($this->root, maxEntries: 0);
+    }
+
+    public function testBuilderReceivesValidatedRootAndLimits(): void
+    {
+        $expected = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $arguments = null;
+        $factory = new ResolvedSourceDiscoveryFactory(static function (string $root, int $files, int $bytes, int $total, int $entries) use (&$arguments, $expected): ResolvedSourceDiscoveryInterface {
+            $arguments = [$root, $files, $bytes, $total, $entries];
+            return $expected;
+        });
+        self::assertSame($expected, $factory->build($this->root, 1, 2, 3, 4));
+        self::assertSame([$this->root, 1, 2, 3, 4], $arguments);
+    }
+
+    public function testInvalidRootDoesNotReachBuilder(): void
+    {
+        $factory = new ResolvedSourceDiscoveryFactory(static function (): ResolvedSourceDiscoveryInterface {
+            self::fail('The builder must not receive an invalid root.');
+        });
+        $this->expectExceptionMessage('Invalid discovery root.');
+        $factory->build('relative');
+    }
+
+    private function factory(): ResolvedSourceDiscoveryFactory
+    {
+        return new ResolvedSourceDiscoveryFactory(static function (string $root, int $files, int $bytes, int $total, int $entries): ResolvedSourceDiscoveryInterface {
+            $filesystem = new FinderDiscoveryFilesystem($root, static fn (): Finder => new Finder());
+            return new RootBoundSourceDiscovery($root, new ResolvedSourceDiscovery(new SourceDiscovery($filesystem, $files, $bytes, $total, $entries)));
+        });
     }
 }

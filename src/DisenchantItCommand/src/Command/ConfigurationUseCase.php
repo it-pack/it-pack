@@ -9,7 +9,7 @@ use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use RuntimeException;
 use ValueError;
 
-final readonly class ConfigurationUseCase
+final readonly class ConfigurationUseCase implements UseCaseInterface
 {
     /** @param array<string, string> $environment */
     public function __construct(
@@ -19,7 +19,7 @@ final readonly class ConfigurationUseCase
     ) {
     }
 
-    public function __invoke(Request $request): Result
+    public function __invoke(RequestInterface $request): Result
     {
         if (!in_array($request->command, [CommandName::ConfigValidate, CommandName::ConfigExplain], true)) {
             throw new InvalidArgumentException('Unsupported configuration command.');
@@ -52,20 +52,28 @@ final readonly class ConfigurationUseCase
                 outputFormat: $format,
             );
         } catch (InvalidArgumentException | ValueError) {
+            $outputFormat = $request->format !== null
+                && in_array($request->format, ['text', 'json'], true)
+                ? $request->format
+                : 'json';
             return new Result(
                 $request->command,
                 Status::Invalid,
                 false,
                 diagnostics: [new Diagnostic(DiagnosticCode::ConfigInvalid)],
-                outputFormat: $request->format ?? 'json',
+                outputFormat: $outputFormat,
             );
         } catch (RuntimeException) {
+            $outputFormat = $request->format !== null
+                && in_array($request->format, ['text', 'json'], true)
+                ? $request->format
+                : 'json';
             return new Result(
                 $request->command,
                 Status::Failed,
                 false,
                 diagnostics: [new Diagnostic(DiagnosticCode::ConfigRead)],
-                outputFormat: $request->format ?? 'json',
+                outputFormat: $outputFormat,
             );
         }
     }

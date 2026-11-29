@@ -4,19 +4,23 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use Closure;
 use InvalidArgumentException;
 use ItPack\CommandIt\Bootstrap\CommandItFactory;
 use ItPack\CommandIt\SDK\CommandBuilder;
+use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
 use ItPack\DisenchantItCommand\Command\ApplicationStatus;
 use ItPack\DisenchantItCommand\Command\Change;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\Diagnostic;
 use ItPack\DisenchantItCommand\Command\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Finding;
+use ItPack\DisenchantItCommand\Command\Handler;
 use ItPack\DisenchantItCommand\Command\Registration;
 use ItPack\DisenchantItCommand\Command\Request;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
+use ItPack\DisenchantItCommand\Command\UseCaseInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -56,7 +60,13 @@ final class CommandContractsTest extends TestCase
         $request = new Request($name);
         $expected = new Result($name, Status::Success, true);
         $received = null;
-        new Registration()->register(
+        $factoryCalls = 0;
+        $registration = new Registration(new CommandDefinitionBuilder(), static function (CommandName $actual, Closure|UseCaseInterface $useCase) use ($name, &$factoryCalls): Handler {
+            self::assertSame($name, $actual);
+            ++$factoryCalls;
+            return new Handler($actual, $useCase);
+        });
+        $registration->register(
             $bus->registry(),
             $name,
             static function (Request $input) use (&$received, $expected): Result {
@@ -64,6 +74,7 @@ final class CommandContractsTest extends TestCase
                 return $expected;
             },
         );
+        self::assertSame(0, $factoryCalls);
         $command = new CommandBuilder()->definition($bus->registry()->definition($name->value))
             ->payload($request)->build();
 
@@ -71,6 +82,7 @@ final class CommandContractsTest extends TestCase
 
         self::assertSame($request, $received);
         self::assertSame($expected, $result->payload());
+        self::assertSame(1, $factoryCalls);
     }
 
     public function testExplicitEmptyAndFalseRemainDistinctFromAbsence(): void
@@ -156,7 +168,7 @@ final class CommandContractsTest extends TestCase
     public function testWrongRequestCannotReachUseCase(): void
     {
         $bus = CommandItFactory::create();
-        new Registration()->register(
+        new Registration(new CommandDefinitionBuilder(), static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase))->register(
             $bus->registry(),
             CommandName::Detect,
             static fn (Request $request): Result => new Result($request->command, Status::Success, true),

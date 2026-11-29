@@ -194,7 +194,7 @@ return static function (Config $config): void {
                 $reflectionClass = new ReflectionClass($theClass->getFQCN());
 
                 foreach ($classMethods as $classMethod) {
-                    if (str_starts_with($classMethod, '__')) {
+                    if (str_starts_with($classMethod, '__') && $classMethod !== '__invoke') {
                         continue;
                     }
 
@@ -254,6 +254,14 @@ return static function (Config $config): void {
         'ItPack\RunIt\*',
         'Console projection must not depend on RunIt',
     );
+    $applicationNotSdkFactoryRules = [];
+    foreach (['Core', 'Command'] as $layer) {
+        $applicationNotSdkFactoryRules[] = forbidSibling(
+            'ItPack\\DisenchantItCommand\\' . $layer,
+            'ItPack\DisenchantIt\Factory\DisenchanterFactory',
+            'application code must not depend on the concrete SDK factory',
+        );
+    }
     $rootBoundaryRule = Rule::allClasses()
         ->that(new ResideInOneOfTheseNamespacesExactly('ItPack\DisenchantItCommand'))
         ->should(new NotDependsOnTheseNamespaces([
@@ -275,6 +283,7 @@ return static function (Config $config): void {
             $coreNotRunItRule,
             $commandNotRunItRule,
             $consoleNotRunItRule,
+            ...$applicationNotSdkFactoryRules,
             $rootBoundaryRule,
         ],
     );
