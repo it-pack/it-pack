@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
-use ValueError;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use stdClass;
+use ValueError;
 
 #[CoversClass(ConfigurationJsonDecoder::class)]
 final class ConfigurationJsonDecoderTest extends TestCase
@@ -124,7 +124,7 @@ final class ConfigurationJsonDecoderTest extends TestCase
         $json = '{"version":1}';
         self::assertInstanceOf(
             stdClass::class,
-            new ConfigurationJsonDecoder()->decode($json . str_repeat(' ', 262144 - strlen($json)))
+            new ConfigurationJsonDecoder()->decode($json . str_repeat(' ', 262144 - strlen($json))),
         );
     }
 

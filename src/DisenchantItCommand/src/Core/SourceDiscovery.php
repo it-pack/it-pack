@@ -24,31 +24,11 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
 
     public function discover(array $paths, array $exclusions = [], ?string $registry = null): array
     {
-        if ($paths === [] || count($paths) > $this->maxEntries || count($exclusions) > $this->maxEntries) {
-            throw new RuntimeException('Invalid discovery selection.');
-        }
-        foreach ([...$paths, ...$exclusions, ...($registry === null ? [] : [$registry])] as $path) {
-            $this->validatePath($path);
-        }
-        foreach ($exclusions as $exclusion) {
-            if (strpbrk($exclusion, '*?[') !== false) {
-                throw new RuntimeException('Glob exclusions are not supported.');
-            }
-        }
-        if ($registry === '') {
-            throw new RuntimeException('Invalid registry destination.');
-        }
+        $this->validateSelection($paths, $exclusions, $registry);
         $excludedPaths = array_fill_keys($exclusions, true);
         $files = [];
         $seen = [];
-        $total = 0;
-        if ($registry !== null) {
-            $registrySize = $this->filesystem->registrySize($registry);
-            if ($registrySize !== null && ($registrySize < 0 || $registrySize > $this->maxTotalBytes)) {
-                throw new RuntimeException('Source input limit exceeded.');
-            }
-            $total = $registrySize ?? 0;
-        }
+        $total = $this->registryBytes($registry);
         $entries = 0;
         $stack = [];
         sort($paths, SORT_STRING);
@@ -60,72 +40,7 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
             if (++$entries > $this->maxEntries) {
                 throw new RuntimeException('Discovery entry limit exceeded.');
             }
-            $excluded = $path === $registry || isset($excludedPaths['']);
-            $prefix = '';
-            foreach (explode('/', $path) as $component) {
-                $prefix = $prefix === '' ? $component : $prefix . '/' . $component;
-                if (isset($excludedPaths[$prefix])) {
-                    $excluded = true;
-                    break;
-                }
-            }
-            if ($excluded) {
-                if ($explicit) {
-                    throw new RuntimeException('Explicit path is excluded.');
-                }
-                continue;
-            }
-            if (isset($seen[$path]) && !$explicit) {
-                continue;
-            }
-            $entry = $this->filesystem->inspect($path);
-            if ($entry['type'] === 'directory') {
-                if (isset($seen[$path])) {
-                    continue;
-                }
-                $seen[$path] = true;
-                $remaining = $this->maxEntries - $entries - count($stack);
-                if ($remaining < 0) {
-                    throw new RuntimeException('Discovery entry limit exceeded.');
-                }
-                $children = $this->filesystem->children($path, $remaining);
-                if (count($children) > $remaining) {
-                    throw new RuntimeException('Discovery entry limit exceeded.');
-                }
-                sort($children, SORT_STRING);
-                foreach ($children as $child) {
-                    if ($child === '' || str_contains($child, '/')) {
-                        throw new RuntimeException('Invalid directory entry.');
-                    }
-                    $next = $path === '' ? $child : $path . '/' . $child;
-                    $this->validatePath($next);
-                    $stack[] = [$next, false];
-                }
-                continue;
-            }
-            if ($entry['type'] !== 'file') {
-                throw new RuntimeException('Unsafe source entry.');
-            }
-            if (!str_ends_with($path, '.php')) {
-                if ($explicit) {
-                    throw new RuntimeException('Unsupported source extension.');
-                }
-                continue;
-            }
-            if (isset($seen[$path])) {
-                continue;
-            }
-            $seen[$path] = true;
-            if (
-                $entry['size'] < 0
-                || $entry['size'] > $this->maxFileBytes
-                || $entry['size'] > $this->maxTotalBytes - $total
-                || count($files) >= $this->maxFiles
-            ) {
-                throw new RuntimeException('Source input limit exceeded.');
-            }
-            $total += $entry['size'];
-            $files[] = $path;
+            $this->processEntry($path, $explicit, $registry, $excludedPaths, $seen, $stack, $entries, $files, $total);
         }
         if ($files === []) {
             throw new RuntimeException('No source files matched.');
@@ -133,6 +48,174 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
         sort($files, SORT_STRING);
 
         return $files;
+    }
+
+    /**
+     * @param list<string> $paths
+     * @param list<string> $exclusions
+     */
+    private function validateSelection(array $paths, array $exclusions, ?string $registry): void
+    {
+        $this->validateSelectionSize($paths, $exclusions);
+        foreach ([...$paths, ...$exclusions] as $path) {
+            $this->validatePath($path);
+        }
+        if ($registry !== null) {
+            $this->validatePath($registry);
+        }
+        $this->validateExclusions($exclusions);
+        if ($registry === '') {
+            throw new RuntimeException('Invalid registry destination.');
+        }
+    }
+
+    /**
+     * @param list<string> $paths
+     * @param list<string> $exclusions
+     */
+    private function validateSelectionSize(array $paths, array $exclusions): void
+    {
+        if ($paths === [] || count($paths) > $this->maxEntries || count($exclusions) > $this->maxEntries) {
+            throw new RuntimeException('Invalid discovery selection.');
+        }
+    }
+
+    /** @param list<string> $exclusions */
+    private function validateExclusions(array $exclusions): void
+    {
+        foreach ($exclusions as $exclusion) {
+            if (strpbrk($exclusion, '*?[') !== false) {
+                throw new RuntimeException('Glob exclusions are not supported.');
+            }
+        }
+    }
+
+    private function registryBytes(?string $registry): int
+    {
+        if ($registry === null) {
+            return 0;
+        }
+        $size = $this->filesystem->registrySize($registry);
+        if ($size !== null && ($size < 0 || $size > $this->maxTotalBytes)) {
+            throw new RuntimeException('Source input limit exceeded.');
+        }
+
+        return $size ?? 0;
+    }
+
+    /**
+     * @param array<string, bool> $excludedPaths
+     * @param array<string, bool> $seen
+     * @param list<array{string, bool}> $stack
+     * @param list<string> $files
+     */
+    private function processEntry(string $path, bool $explicit, ?string $registry, array $excludedPaths, array &$seen, array &$stack, int $entries, array &$files, int &$total): void
+    {
+        if ($this->isExcluded($path, $registry, $excludedPaths)) {
+            $this->rejectExplicitExclusion($explicit);
+            return;
+        }
+        if (isset($seen[$path]) && !$explicit) {
+            return;
+        }
+        $entry = $this->filesystem->inspect($path);
+        if ($entry['type'] === 'directory') {
+            $this->processDirectory($path, $seen, $stack, $entries);
+            return;
+        }
+        $this->processFile($path, $explicit, $entry, $seen, $files, $total);
+    }
+
+    private function rejectExplicitExclusion(bool $explicit): void
+    {
+        if ($explicit) {
+            throw new RuntimeException('Explicit path is excluded.');
+        }
+    }
+
+    /** @param array<string, bool> $excludedPaths */
+    private function isExcluded(string $path, ?string $registry, array $excludedPaths): bool
+    {
+        return $path === $registry || isset($excludedPaths['']) || $this->hasExcludedPrefix($path, $excludedPaths);
+    }
+
+    /** @param array<string, bool> $excludedPaths */
+    private function hasExcludedPrefix(string $path, array $excludedPaths): bool
+    {
+        $prefix = '';
+        foreach (explode('/', $path) as $component) {
+            $prefix = $prefix === '' ? $component : $prefix . '/' . $component;
+            if (isset($excludedPaths[$prefix])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param array<string, bool> $seen
+     * @param list<array{string, bool}> $stack
+     */
+    private function processDirectory(string $path, array &$seen, array &$stack, int $entries): void
+    {
+        if (isset($seen[$path])) {
+            return;
+        }
+        $seen[$path] = true;
+        $remaining = $this->maxEntries - $entries - count($stack);
+        if ($remaining < 0) {
+            throw new RuntimeException('Discovery entry limit exceeded.');
+        }
+        $children = $this->filesystem->children($path, $remaining);
+        if (count($children) > $remaining) {
+            throw new RuntimeException('Discovery entry limit exceeded.');
+        }
+        sort($children, SORT_STRING);
+        foreach ($children as $child) {
+            $stack[] = [$this->childPath($path, $child), false];
+        }
+    }
+
+    private function childPath(string $path, string $child): string
+    {
+        if ($child === '' || str_contains($child, '/')) {
+            throw new RuntimeException('Invalid directory entry.');
+        }
+        $next = $path === '' ? $child : $path . '/' . $child;
+        $this->validatePath($next);
+        return $next;
+    }
+
+    /**
+     * @param array{type: string, size: int} $entry
+     * @param array<string, bool> $seen
+     * @param list<string> $files
+     */
+    private function processFile(string $path, bool $explicit, array $entry, array &$seen, array &$files, int &$total): void
+    {
+        if ($entry['type'] !== 'file') {
+            throw new RuntimeException('Unsafe source entry.');
+        }
+        if (!str_ends_with($path, '.php')) {
+            if ($explicit) {
+                throw new RuntimeException('Unsupported source extension.');
+            }
+            return;
+        }
+        if (isset($seen[$path])) {
+            return;
+        }
+        $seen[$path] = true;
+        $this->validateFileLimits($entry['size'], $total, count($files));
+        $total += $entry['size'];
+        $files[] = $path;
+    }
+
+    private function validateFileLimits(int $size, int $total, int $count): void
+    {
+        if ($size < 0 || $size > $this->maxFileBytes || $size > $this->maxTotalBytes - $total || $count >= $this->maxFiles) {
+            throw new RuntimeException('Source input limit exceeded.');
+        }
     }
 
     private function validatePath(string $path): void

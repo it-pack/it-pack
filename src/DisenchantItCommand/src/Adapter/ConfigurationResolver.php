@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Adapter;
 
 use InvalidArgumentException;
+use ItPack\ConfigureIt\Contract\ConfigurationNodeInterface;
 use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
 use ItPack\ConfigureIt\ValueObject\Format;
@@ -67,9 +68,7 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
             $documents[] = $factory->build($data, Format::JSON, $origin);
         }
         $graph = new ConfigurationPipeline()->run($documents);
-        $origins = array_map(function ($node) {
-            return $node->source();
-        }, $graph->nodes());
+        $origins = array_map(fn (ConfigurationNodeInterface $node): string => $node->source(), $graph->nodes());
 
         return ['values' => $graph->toArray(), 'origins' => $origins];
     }

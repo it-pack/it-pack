@@ -158,18 +158,18 @@ final class SourceDiscoveryTest extends TestCase
         ]);
         $filesystem->method('children')
             ->willReturnCallback(static fn (string $path): array => match ($path) {
-            'src' => ['nested', 'a.php'],
-            'src/nested' => ['b.php'],
-            default => throw new RuntimeException('Unexpected directory.'),
-        });
+                'src' => ['nested', 'a.php'],
+                'src/nested' => ['b.php'],
+                default => throw new RuntimeException('Unexpected directory.'),
+            });
         $discovery = new SourceDiscovery($filesystem);
         self::assertSame(
             ['src/a.php', 'src/nested/b.php'],
-            $discovery->discover(['src/nested', 'src', 'src/nested/b.php'])
+            $discovery->discover(['src/nested', 'src', 'src/nested/b.php']),
         );
         self::assertSame(
             ['src/a.php', 'src/nested/b.php'],
-            $discovery->discover(['src', 'src/nested/b.php', 'src/nested'])
+            $discovery->discover(['src', 'src/nested/b.php', 'src/nested']),
         );
     }
 
@@ -188,7 +188,7 @@ final class SourceDiscoveryTest extends TestCase
         self::assertSame(
             ['a.php', 'b.php'],
             new SourceDiscovery($filesystem, maxFiles: 2, maxFileBytes: 5, maxTotalBytes: 10)
-                ->discover(['b.php', 'a.php'])
+                ->discover(['b.php', 'a.php']),
         );
     }
 
@@ -205,7 +205,7 @@ final class SourceDiscoveryTest extends TestCase
         $filesystem->method('inspect')->willReturn(['type' => 'file', 'size' => 1]);
         self::assertSame(
             ['src/vendorized.php'],
-            new SourceDiscovery($filesystem)->discover(['src/vendorized.php'], ['src/vendor'])
+            new SourceDiscovery($filesystem)->discover(['src/vendorized.php'], ['src/vendor']),
         );
     }
 

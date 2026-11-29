@@ -93,7 +93,7 @@ final readonly class Result implements JsonSerializable
             'verification' => $this->verification->value,
             'application' => $this->application->value,
         ];
-        if ($this->configuration !== null) {
+        if ($this->configuration instanceof ConfigurationExplanation) {
             $result['configuration'] = $this->configuration;
         }
 

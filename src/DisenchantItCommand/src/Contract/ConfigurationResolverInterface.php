@@ -17,6 +17,6 @@ interface ConfigurationResolverInterface
         ?string $file,
         array $environment = [],
         ?array $paths = null,
-        ?array $excludes = null
+        ?array $excludes = null,
     ): array;
 }

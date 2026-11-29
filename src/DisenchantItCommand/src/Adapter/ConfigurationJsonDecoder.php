@@ -7,9 +7,9 @@ namespace ItPack\DisenchantItCommand\Adapter;
 use ItPack\DisenchantItCommand\Contract\ConfigurationJsonDecoderInterface;
 use JsonException;
 use JsonSchema\Validator;
-use Throwable;
 use RuntimeException;
 use stdClass;
+use Throwable;
 use ValueError;
 
 /** Validates JSON before ConfigureIt can lose object identity. */
@@ -21,18 +21,19 @@ final readonly class ConfigurationJsonDecoder implements ConfigurationJsonDecode
 
     public function __construct(
         private Validator $validator = new Validator(),
-    ){}
+    ) {
+    }
 
     public function decode(string $json): stdClass
     {
         if (strlen($json) > self::MAX_BYTES || !json_validate($json)) {
-            self::throw('Invalid configuration.');
+            $this->throw('Invalid configuration.');
         }
 
         try {
             $decoded = json_decode($json, false, 33, JSON_THROW_ON_ERROR);
-        } catch (JsonException $exception) {
-            self::throw('Invalid configuration.', $exception);
+        } catch (JsonException $jsonException) {
+            $this->throw('Invalid configuration.', $jsonException);
         }
 
         try {
@@ -40,34 +41,32 @@ final readonly class ConfigurationJsonDecoder implements ConfigurationJsonDecode
                 file_get_contents(self::SCHEMA_FILE),
                 false,
                 512,
-                JSON_THROW_ON_ERROR
+                JSON_THROW_ON_ERROR,
             );
-        } catch (JsonException $exception) {
-            throw new RuntimeException('Configuration schema is invalid.', previous: $exception);
+        } catch (JsonException $jsonException) {
+            throw new RuntimeException('Configuration schema is invalid.', previous: $jsonException);
         }
         if (!$schema instanceof stdClass) {
             throw new RuntimeException('Configuration schema is invalid.');
         }
 
         if ($this->validator->validate($decoded, $schema) !== Validator::ERROR_NONE) {
-            self::throw(
-                sprintf(
-                    'Invalid configuration: %s',
-                    implode(
-                        ', ',
-                        array_map(
-                            fn (array $error): string => $error['message'],
-                            $this->validator->getErrors()
-                        )
-                    )
-                )
-            );
+            $this->throw(sprintf(
+                'Invalid configuration: %s',
+                implode(
+                    ', ',
+                    array_map(
+                        fn (array $error): string => $error['message'],
+                        $this->validator->getErrors(),
+                    ),
+                ),
+            ));
         }
 
         return $decoded;
     }
 
-    private static function throw(string $message, Throwable $previous = null): void
+    private function throw(string $message, ?Throwable $previous = null): never
     {
         throw new ValueError($message, previous: $previous);
     }
