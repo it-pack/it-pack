@@ -83,7 +83,7 @@ final class CommandContractsTest extends TestCase
         $request = new Request(CommandName::Fix, ['src'], 'config.php', false, ['vendor']);
 
         self::assertSame(
-            '{"command":"fix","paths":["src"],"config":"config.php","dryRun":false,"excludes":["vendor"]}',
+            '{"command":"fix","paths":["src"],"config":"config.php","dryRun":false,"excludes":["vendor"],"format":null}',
             json_encode($request, JSON_THROW_ON_ERROR),
         );
     }

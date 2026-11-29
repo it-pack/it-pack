@@ -36,9 +36,13 @@ final readonly class ConfigurationJsonDecoder implements ConfigurationJsonDecode
             $this->throw('Invalid configuration.', $jsonException);
         }
 
+        $schemaJson = @file_get_contents(self::SCHEMA_FILE);
+        if ($schemaJson === false) {
+            throw new RuntimeException('Configuration schema is unavailable.');
+        }
         try {
             $schema = json_decode(
-                file_get_contents(self::SCHEMA_FILE),
+                $schemaJson,
                 false,
                 512,
                 JSON_THROW_ON_ERROR,
@@ -50,17 +54,14 @@ final readonly class ConfigurationJsonDecoder implements ConfigurationJsonDecode
             throw new RuntimeException('Configuration schema is invalid.');
         }
 
+        if (!$decoded instanceof stdClass) {
+            $this->throw('Invalid configuration.');
+        }
         if ($this->validator->validate($decoded, $schema) !== Validator::ERROR_NONE) {
-            $this->throw(sprintf(
-                'Invalid configuration: %s',
-                implode(
-                    ', ',
-                    array_map(
-                        fn (array $error): string => $error['message'],
-                        $this->validator->getErrors(),
-                    ),
-                ),
-            ));
+            $this->throw('Invalid configuration.');
+        }
+        if (!$decoded instanceof stdClass) {
+            $this->throw('Invalid configuration.');
         }
 
         return $decoded;

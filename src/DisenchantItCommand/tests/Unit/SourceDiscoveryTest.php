@@ -237,12 +237,24 @@ final class SourceDiscoveryTest extends TestCase
         self::assertCount(1000, new SourceDiscovery($filesystem)->discover(['src'], $exclusions));
     }
 
-    public function testGlobExclusionsFailInsteadOfBeingIgnored(): void
+    public function testGlobExclusionsMatchRootRelativePaths(): void
+    {
+        $filesystem = $this->createMock(DiscoveryFilesystemInterface::class);
+        $filesystem->method('inspect')->willReturnCallback(static fn (string $path): array => [
+            'type' => $path === 'src' ? 'directory' : 'file', 'size' => 1,
+        ]);
+        $filesystem->method('children')->willReturn(['a.php', 'b.php', 'keep.php']);
+        self::assertSame(['src/keep.php'], new SourceDiscovery($filesystem)->discover(['src'], ['src/?.php']));
+        $this->expectExceptionMessage('Explicit path is excluded.');
+        new SourceDiscovery($filesystem)->discover(['vendor/nested/a.php'], ['vendor/**']);
+    }
+
+    public function testGlobstarMatchesZeroOrMoreDirectories(): void
     {
         $filesystem = $this->createMock(DiscoveryFilesystemInterface::class);
         $filesystem->expects($this->never())->method('inspect');
-        $this->expectException(RuntimeException::class);
-        new SourceDiscovery($filesystem)->discover(['src'], ['vendor/**']);
+        $this->expectExceptionMessage('Explicit path is excluded.');
+        new SourceDiscovery($filesystem)->discover(['src/nested/cache/a.php'], ['src/**/cache']);
     }
 
     public function testUnreadableSourceFailureIsPropagated(): void

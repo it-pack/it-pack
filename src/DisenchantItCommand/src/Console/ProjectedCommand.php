@@ -83,6 +83,12 @@ final class ProjectedCommand extends SymfonyCommand
             $config = $options['config'] ?? null;
             $dryRun = $options['dry-run'] ?? null;
             $excludes = $options['exclude'] ?? null;
+            $format = $options['format'] ?? null;
+            if ($format !== null && (!is_string($format) || !in_array($format, ['text', 'json'], true))) {
+                $this->write($this->errorOutput($output), 'DIC_USAGE_INVALID');
+
+                return 2;
+            }
             $excludes = $excludes === [] ? null : $excludes;
             if (
                 (
@@ -134,6 +140,7 @@ final class ProjectedCommand extends SymfonyCommand
                 $config,
                 $dryRun,
                 $validatedExcludes,
+                $format,
             );
             $result = $this
                 ->bus
@@ -153,7 +160,9 @@ final class ProjectedCommand extends SymfonyCommand
 
             $payload = $result->jsonSerialize();
             unset($payload['diagnostics']);
-            $json = $this->serializePayload($payload);
+            $json = $result->outputFormat === 'text'
+                ? $this->formatConfigurationText($result)
+                : $this->serializePayload($payload);
             if ($json === null) {
                 $this->writeReportLimit($output);
 
@@ -188,6 +197,18 @@ final class ProjectedCommand extends SymfonyCommand
 
             return 3;
         }
+    }
+
+    private function formatConfigurationText(Result $result): string
+    {
+        $lines = [$result->command->value . ': ' . $result->status->value];
+        if ($result->configuration !== null) {
+            foreach ($result->configuration->jsonSerialize() as $field => $entry) {
+                $value = json_encode($entry['value'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+                $lines[] = $field . ': ' . $value . ' (' . $entry['origin'] . ')';
+            }
+        }
+        return implode("\n", $lines);
     }
 
     /** @param array<string, mixed> $payload

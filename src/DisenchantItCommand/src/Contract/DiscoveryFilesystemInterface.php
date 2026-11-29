@@ -8,7 +8,8 @@ interface DiscoveryFilesystemInterface
 {
     /**
      * Inspect a root-relative path without following symlinks. Implementations must
-     * ensure every component remains beneath the same root during the operation.
+     * check every component beneath the same root. These checks do not provide
+     * race-proof containment against concurrent filesystem changes.
      * Missing, inaccessible or unreadable files and directories must fail explicitly.
      * These operations do not establish a snapshot across calls or later reads.
      *
@@ -25,7 +26,7 @@ interface DiscoveryFilesystemInterface
     public function registrySize(string $path): ?int;
 
     /**
-     * List names in a directory with the same no-follow and containment guarantees.
+     * List names in a directory with the same no-follow and containment checks.
      * Implementations must reject unreadable or substituted paths and enforce the
      * supplied maximum before retaining more entries.
      *

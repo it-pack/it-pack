@@ -25,6 +25,9 @@ final readonly class Registration implements RegistrationInterface
                     description: 'Configuration file',
                 ),
             );
+        if ($name === CommandName::ConfigValidate || $name === CommandName::ConfigExplain) {
+            $builder = $builder->option(new Option(OptionName::fromString('format'), description: 'Output format: text or json'));
+        }
         if (in_array(
             $name,
             [

@@ -1,0 +1,119 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ItPack\DisenchantItCommand\Adapter;
+
+use ItPack\DisenchantItCommand\Contract\DiscoveryFilesystemInterface;
+use RuntimeException;
+use Symfony\Component\Finder\Finder;
+use Throwable;
+
+final readonly class FinderDiscoveryFilesystem implements DiscoveryFilesystemInterface
+{
+    private string $root;
+
+    public function __construct(string $root)
+    {
+        $canonical = realpath($root);
+        if ($canonical === false || !is_dir($canonical) || is_link($root) || !is_readable($canonical)) {
+            throw new RuntimeException('Invalid discovery root.');
+        }
+        $this->root = $canonical;
+    }
+
+    public function inspect(string $path): array
+    {
+        $absolute = $this->resolve($path);
+        clearstatcache(true, $absolute);
+        if (is_link($absolute)) {
+            return ['type' => 'symlink', 'size' => 0];
+        }
+        if (!is_readable($absolute)) {
+            throw new RuntimeException('Source entry is unreadable.');
+        }
+        if (is_dir($absolute)) {
+            return ['type' => 'directory', 'size' => 0];
+        }
+        if (!is_file($absolute)) {
+            return ['type' => 'other', 'size' => 0];
+        }
+        $size = filesize($absolute);
+        if ($size === false) {
+            throw new RuntimeException('Cannot inspect source entry.');
+        }
+        return ['type' => 'file', 'size' => $size];
+    }
+
+    public function registrySize(string $path): ?int
+    {
+        $absolute = $this->resolve($path, true);
+        clearstatcache(true, $absolute);
+        if (!file_exists($absolute) && !is_link($absolute)) {
+            return null;
+        }
+        $entry = $this->inspect($path);
+        if ($entry['type'] !== 'file') {
+            throw new RuntimeException('Invalid registry destination.');
+        }
+        return $entry['size'];
+    }
+
+    public function children(string $path, int $maximum): array
+    {
+        if ($maximum < 0 || $this->inspect($path)['type'] !== 'directory') {
+            throw new RuntimeException('Invalid discovery directory.');
+        }
+        $absolute = $this->resolve($path);
+        $children = [];
+        try {
+            $finder = new Finder()->in($absolute)->depth('== 0')->ignoreDotFiles(false)->ignoreVCS(false);
+            foreach ($finder as $entry) {
+                if (count($children) >= $maximum) {
+                    throw new RuntimeException('Discovery entry limit exceeded.');
+                }
+                $children[] = $entry->getFilename();
+            }
+        } catch (Throwable $exception) {
+            throw new RuntimeException('Cannot enumerate discovery directory.', 0, $exception);
+        }
+        return $children;
+    }
+
+    private function resolve(string $path, bool $allowMissingFinal = false): string
+    {
+        if (strlen($path) > 4096 || str_contains($path, '\\') || str_contains($path, ':')
+            || preg_match('//u', $path) !== 1 || preg_match('/[\x00-\x1f\x7f]/', $path) === 1
+            || ($path !== '' && preg_match('~(?:^|/)(?:\.{1,2}|)(?:/|$)~', $path) === 1)) {
+            throw new RuntimeException('Invalid discovery path.');
+        }
+        $current = $this->root;
+        $components = $path === '' ? [] : explode('/', $path);
+        foreach ($components as $index => $component) {
+            $current .= '/' . $component;
+            clearstatcache(true, $current);
+            $final = $index === count($components) - 1;
+            if (is_link($current)) {
+                if ($final && !$allowMissingFinal) {
+                    return $current;
+                }
+                throw new RuntimeException('Symlink in discovery path.');
+            }
+            $canonical = realpath($current);
+            if ($canonical === false) {
+                if ($final && $allowMissingFinal && !file_exists($current)) {
+                    return $current;
+                }
+                throw new RuntimeException('Discovery path is missing or inaccessible.');
+            }
+            if ($canonical !== $this->root && !str_starts_with($canonical, rtrim($this->root, '/') . '/')) {
+                throw new RuntimeException('Discovery path escapes root.');
+            }
+            if (!$final && (!is_dir($canonical) || !is_readable($canonical))) {
+                throw new RuntimeException('Discovery directory is unreadable.');
+            }
+            $current = $canonical;
+        }
+        return $current;
+    }
+}

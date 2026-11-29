@@ -20,6 +20,7 @@ final readonly class Request implements JsonSerializable
         public ?string $config = null,
         public ?bool $dryRun = null,
         public ?array $excludes = null,
+        public ?string $format = null,
     ) {
         if ($paths !== null && (!array_is_list($paths) || array_any($paths, static fn (mixed $path): bool => !is_string($path)))) {
             throw new InvalidArgumentException('Paths must be a list of strings.');
@@ -36,9 +37,12 @@ final readonly class Request implements JsonSerializable
         if ($command !== CommandName::Fix && $dryRun !== null) {
             throw new InvalidArgumentException('Dry run is only supported by fix.');
         }
+        if ($format !== null && (!in_array($command, [CommandName::ConfigValidate, CommandName::ConfigExplain], true) || !in_array($format, ['text', 'json'], true))) {
+            throw new InvalidArgumentException('Invalid output format.');
+        }
     }
 
-    /** @return array{command: string, paths: ?list<string>, config: ?string, dryRun: ?bool, excludes: ?list<string>} */
+    /** @return array{command: string, paths: ?list<string>, config: ?string, dryRun: ?bool, excludes: ?list<string>, format: ?string} */
     public function jsonSerialize(): array
     {
         return [
@@ -47,6 +51,7 @@ final readonly class Request implements JsonSerializable
             'config' => $this->config,
             'dryRun' => $this->dryRun,
             'excludes' => $this->excludes,
+            'format' => $this->format,
         ];
     }
 }

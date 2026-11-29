@@ -29,7 +29,11 @@ final readonly class Result implements JsonSerializable
         public array $findings = [],
         public array $changes = [],
         public ?ConfigurationExplanation $configuration = null,
+        public string $outputFormat = 'json',
     ) {
+        if (!in_array($outputFormat, ['text', 'json'], true)) {
+            throw new InvalidArgumentException('Invalid output format.');
+        }
         if (
             count($diagnostics) > 1000
             || !array_is_list($diagnostics)

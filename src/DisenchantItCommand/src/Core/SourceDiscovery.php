@@ -26,6 +26,12 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
     {
         $this->validateSelection($paths, $exclusions, $registry);
         $excludedPaths = array_fill_keys($exclusions, true);
+        $patterns = [];
+        foreach ($exclusions as $exclusion) {
+            if (strpbrk($exclusion, '*?') !== false) {
+                $patterns[] = $this->globRegex($exclusion);
+            }
+        }
         $files = [];
         $seen = [];
         $total = $this->registryBytes($registry);
@@ -40,7 +46,7 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
             if (++$entries > $this->maxEntries) {
                 throw new RuntimeException('Discovery entry limit exceeded.');
             }
-            $this->processEntry($path, $explicit, $registry, $excludedPaths, $seen, $stack, $entries, $files, $total);
+            $this->processEntry($path, $explicit, $registry, $excludedPaths, $patterns, $seen, $stack, $entries, $files, $total);
         }
         if ($files === []) {
             throw new RuntimeException('No source files matched.');
@@ -84,8 +90,8 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
     private function validateExclusions(array $exclusions): void
     {
         foreach ($exclusions as $exclusion) {
-            if (strpbrk($exclusion, '*?[') !== false) {
-                throw new RuntimeException('Glob exclusions are not supported.');
+            if (strpbrk($exclusion, '[]') !== false) {
+                throw new RuntimeException('Unsupported exclusion pattern.');
             }
         }
     }
@@ -105,13 +111,14 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
 
     /**
      * @param array<string, bool> $excludedPaths
+     * @param list<string> $patterns
      * @param array<string, bool> $seen
      * @param list<array{string, bool}> $stack
      * @param list<string> $files
      */
-    private function processEntry(string $path, bool $explicit, ?string $registry, array $excludedPaths, array &$seen, array &$stack, int $entries, array &$files, int &$total): void
+    private function processEntry(string $path, bool $explicit, ?string $registry, array $excludedPaths, array $patterns, array &$seen, array &$stack, int $entries, array &$files, int &$total): void
     {
-        if ($this->isExcluded($path, $registry, $excludedPaths)) {
+        if ($this->isExcluded($path, $registry, $excludedPaths, $patterns)) {
             $this->rejectExplicitExclusion($explicit);
             return;
         }
@@ -133,14 +140,20 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
         }
     }
 
-    /** @param array<string, bool> $excludedPaths */
-    private function isExcluded(string $path, ?string $registry, array $excludedPaths): bool
+    /**
+     * @param array<string, bool> $excludedPaths
+     * @param list<string> $patterns
+     */
+    private function isExcluded(string $path, ?string $registry, array $excludedPaths, array $patterns): bool
     {
-        return $path === $registry || isset($excludedPaths['']) || $this->hasExcludedPrefix($path, $excludedPaths);
+        return $path === $registry || isset($excludedPaths['']) || $this->hasExcludedPrefix($path, $excludedPaths, $patterns);
     }
 
-    /** @param array<string, bool> $excludedPaths */
-    private function hasExcludedPrefix(string $path, array $excludedPaths): bool
+    /**
+     * @param array<string, bool> $excludedPaths
+     * @param list<string> $patterns
+     */
+    private function hasExcludedPrefix(string $path, array $excludedPaths, array $patterns): bool
     {
         $prefix = '';
         foreach (explode('/', $path) as $component) {
@@ -148,8 +161,42 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
             if (isset($excludedPaths[$prefix])) {
                 return true;
             }
+            foreach ($patterns as $pattern) {
+                $match = preg_match($pattern, $prefix);
+                if ($match === false) {
+                    throw new RuntimeException('Exclusion pattern matching failed.');
+                }
+                if ($match === 1) {
+                    return true;
+                }
+            }
         }
         return false;
+    }
+
+    private function globRegex(string $glob): string
+    {
+        $regex = '';
+        for ($i = 0, $length = strlen($glob); $i < $length; ++$i) {
+            if ($glob[$i] === '*') {
+                if (($glob[$i + 1] ?? '') === '*') {
+                    ++$i;
+                    if (($glob[$i + 1] ?? '') === '/') {
+                        ++$i;
+                        $regex .= '(?:.*/)?';
+                    } else {
+                        $regex .= '.*';
+                    }
+                } else {
+                    $regex .= '[^/]*';
+                }
+            } elseif ($glob[$i] === '?') {
+                $regex .= '[^/]';
+            } else {
+                $regex .= preg_quote($glob[$i], '~');
+            }
+        }
+        return '~^' . $regex . '$~D';
     }
 
     /**

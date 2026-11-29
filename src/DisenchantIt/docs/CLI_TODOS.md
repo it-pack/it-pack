@@ -202,27 +202,22 @@ audit.
 
 **Prerequisite:** The command foundation and its Phase 1 gate pass.
 
-**In progress:** The command package contains an injected discovery policy with
-deterministic, root-relative ordering, exclusions and resource limits, covered by
-unit tests using a filesystem double. A real filesystem adapter, bounded source reads,
-multiple-root handling, glob exclusions and integration with resolved configuration
-remain outstanding. Symfony Finder is an explicit command-package dependency and the
-chosen traversal implementation behind the discovery adapter for the trusted
-development-checkout model in [CLI_PLAN.md](CLI_PLAN.md#development-tool-trust-model);
-the adapter itself is not yet implemented.
-Race-proof containment against an adversarial concurrent process is not a Phase 2 gate;
-practical path and symlink checks and explicit limits remain required.
-An isolated JSON decoder enforces byte and depth limits and validates the decoded
-configuration against JSON Schema. Duplicate object keys follow PHP's last-key-wins
-behavior. A provisional resolver exercises ConfigureIt defaults, environment and CLI list
-precedence, but does not load or validate configuration files. Its pathname probe is not
-a secure discovery guarantee. The executable's configuration commands remain fail-closed;
-they must not report a complete validation or explanation until file selection,
-schema validation, provenance and end-to-end integration are implemented and verified.
-On PHP 8.5.13 the command package's tests (125 tests, 297 assertions), static analysis,
-architecture and style checks passed for this partial implementation. Mutation testing
-did not finish within Composer's 300-second process timeout, so the quality gate has
-not passed.
+**In progress:** Configuration commands now load bounded, schema-validated JSON and
+report redacted effective values and provenance. The resolver combines defaults, the
+selected file, allowlisted environment variables and explicit CLI lists. Duplicate
+JSON object keys follow PHP's last-key-wins behavior. A Symfony Finder adapter,
+root-relative glob exclusions, a resolved-configuration discovery bridge and a
+separate bounded source reader are covered by unit and filesystem integration tests.
+Discovery currently requires one caller-selected canonical root; its factory binds
+the injected filesystem to that same root. The reader and discovery are not yet
+wired to an executable scan, and SDK scope defaults still need reconciliation.
+The trusted-checkout model does not promise adversarial race-proof containment.
+
+On PHP 8.5.13, the command package passed 193 tests (523 assertions), static analysis,
+architecture and style checks. The production-dependency audit and Composer manifest
+validation passed. A quality run was stopped during mutation testing because the source
+changed concurrently; mutation testing and the full quality gate remain unverified for
+the final changes. Dogfooding detection/check/dry-run depends on later command phases.
 
 ### 2.1 Configuration
 
@@ -234,16 +229,16 @@ not passed.
   supplied CLI values`; distinguish absence from every explicit empty or false value.
 - [ ] Make positional paths override configured paths only when supplied; reject
   conflicting options, invalid combinations and unsupported settings.
-- [ ] Load bounded non-executable JSON by default; specify deterministic discovery
+- [x] Load bounded non-executable JSON by default; specify deterministic discovery
   boundaries, ambiguity handling and errors.
 - [ ] Resolve config-relative paths from the configuration directory and CLI-relative
   paths from the invocation directory unless an approved contract says otherwise.
 - [ ] Specify and test allowlisted environment variables and parsing; never dump the
   environment or echo untrusted configuration/source payloads in default errors.
-- [ ] Disable PHP config and includes by default. If later introduced, require trusted
+- [x] Disable PHP config and includes by default. If later introduced, require trusted
   opt-in for executable config and specify include roots, cycles, limits, symlinks and
   remote access before enabling includes. Never load the analysed project's bootstrap.
-- [ ] Implement `config:validate` and redacted `config:explain` with effective value
+- [x] Implement `config:validate` and redacted `config:explain` with effective value
   provenance, without scanning source or exposing secrets.
 - [ ] Test every precedence pair and mixed-source cases, presence and boolean negation,
   malformed/oversized input, unknown fields, untrusted config and provenance redaction.

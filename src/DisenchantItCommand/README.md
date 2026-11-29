@@ -2,19 +2,37 @@
 
 This package contains the in-progress command and console foundation for
 DisenchantIt. It is not yet a functioning scanner or fixer and is not ready for
-production use. The command names `detect`, `check`, `fix`, `config:validate` and
-`config:explain` currently dispatch placeholder handlers that return an error;
-they do not read, analyze or change target files. Configuration resolution,
-discovery, reporting, planning and rewriting are future implementation phases.
+production use. `detect`, `check`, and `fix` dispatch placeholder handlers that
+return an error; they do not analyze or change target files. `config:validate`
+resolves configuration without scanning source, and `config:explain` reports
+redacted effective values and their origins.
 
-Phase 2 currently provides an isolated bounded JSON decoder with JSON Schema validation
-and an injected discovery policy for testing. Duplicate JSON object keys use PHP's
-last-key-wins behavior. Symfony Finder is the selected traversal dependency; the filesystem
-adapter using it is not implemented yet. The provisional
-configuration resolver does not load configuration files, and its point-in-time pathname
-probe is not a secure discovery guarantee. All executable commands, including
-`config:validate` and `config:explain`, continue to fail closed. Filesystem integration
-and end-to-end validation are required before they can be enabled.
+Configuration commands accept `--config=FILE` and `--format=text|json`, with
+results on stdout and diagnostic codes on stderr. Without `--config`, only `disenchant.json` in the
+invocation directory is considered; no parent-directory search is performed. Files
+must be JSON, contain integer `version: 1`, and pass
+[`schema/configuration.schema.json`](schema/configuration.schema.json). The maximum
+file size is 256 KiB. Unknown fields and unsupported versions are rejected; there is
+no automatic migration. Duplicate JSON object keys use PHP's last-key-wins behavior.
+PHP configuration, includes, and project bootstraps are not executed.
+
+Resolution precedence is defaults, selected file, allowlisted environment, then
+explicitly supplied CLI paths and exclusions. Supplied lists replace lower-priority
+lists. File-relative source and registry paths are based on the file's directory;
+CLI paths are based on the invocation directory. The default source path is `src`
+under the invocation directory. `DISENCHANT_MIN_OCCURRENCES` accepts integers from
+1 through 999999; `DISENCHANT_VERIFY_SYNTAX` accepts exactly `true` or `false`.
+Explanation redacts paths and arbitrary strings. Configuration commands do not scan
+source. The format defaults to text and can be selected by `output.format` in the
+configuration file or overridden with `--format`; resolution errors default to JSON
+unless a format was explicitly supplied.
+
+Discovery components provide sorted root-relative paths, Symfony Finder traversal,
+case-sensitive `*`, `?`, and `**` exclusions, and bounded source reads. They are
+not yet wired into the executable scanning commands. The discovery factory binds the
+filesystem adapter and resolved-discovery component to one canonical root; all
+selections, exclusions and registry destinations must lie within it. Source snapshots
+support ordinary change detection but do not provide race-proof filesystem containment.
 
 The provisional programmatic contracts in `src/Command/` register individual
 handlers with CommandIt's registry and accept injected use cases without constructing

@@ -55,9 +55,100 @@ final class ConfigurationResolverTest extends TestCase
         new ConfigurationResolver()->resolve($this->directory, 'missing.json');
     }
 
-    public function testDiscoveredFileFailsWithoutParsing(): void
+    public function testDiscoveredFileIsResolved(): void
     {
-        file_put_contents($this->directory . '/disenchant.json', '{"version":1}');
+        file_put_contents($this->directory . '/disenchant.json', '{"version":1,"paths":["app"],"minOccurrences":2,"verification":{"syntax":true},"output":{},"exclude":["vendor/**"]}');
+        $result = new ConfigurationResolver()->resolve($this->directory, null, ['DISENCHANT_MIN_OCCURRENCES' => '4'], []);
+        self::assertSame([], $result['values']['paths']);
+        self::assertSame(['vendor/**'], $result['values']['exclude']);
+        self::assertSame(4, $result['values']['minOccurrences']);
+        self::assertIsArray($result['values']['verification']);
+        self::assertIsArray($result['values']['output']);
+        self::assertTrue($result['values']['verification']['syntax']);
+        self::assertSame('text', $result['values']['output']['format']);
+        self::assertSame('file', $result['origins']['verification.syntax']);
+        self::assertSame('environment', $result['origins']['minOccurrences']);
+        self::assertSame('cli', $result['origins']['paths']);
+    }
+
+    public function testExplicitFilePathsResolveFromFileDirectory(): void
+    {
+        mkdir($this->directory . '/nested');
+        try {
+            file_put_contents($this->directory . '/nested/settings.json', '{"version":1,"paths":["src"],"semconv":{"path":"registry.php"}}');
+            $result = new ConfigurationResolver()->resolve($this->directory, 'nested/settings.json');
+            self::assertSame([$this->directory . '/nested/src'], $result['values']['paths']);
+            self::assertIsArray($result['values']['semconv']);
+            self::assertSame($this->directory . '/nested/registry.php', $result['values']['semconv']['path']);
+            self::assertSame('file', $result['origins']['paths']);
+        } finally {
+            unlink($this->directory . '/nested/settings.json');
+            rmdir($this->directory . '/nested');
+        }
+    }
+
+    public function testInvalidFileDoesNotLeakPayload(): void
+    {
+        file_put_contents($this->directory . '/disenchant.json', '{"version":1,"secret-payload":42}');
+        try {
+            new ConfigurationResolver()->resolve($this->directory, null);
+            self::fail('Expected rejection.');
+        } catch (\ValueError $error) {
+            self::assertStringNotContainsString('secret-payload', $error->getMessage());
+        }
+    }
+
+    public function testNormalizesDotComponentsWithoutFilesystemResolution(): void
+    {
+        file_put_contents($this->directory . '/disenchant.json', '{"version":1,"paths":["./src/.","."],"exclude":["./vendor/**","."],"semconv":{"path":"./registry.php"}}');
+        $result = new ConfigurationResolver()->resolve($this->directory, null);
+        self::assertSame([$this->directory . '/src', $this->directory], $result['values']['paths']);
+        self::assertSame(['vendor/**', '.'], $result['values']['exclude']);
+        self::assertIsArray($result['values']['semconv']);
+        self::assertSame($this->directory . '/registry.php', $result['values']['semconv']['path']);
+        $result = new ConfigurationResolver()->resolve($this->directory, null, paths: ['./src', '.'], excludes: ['./tests/?oo']);
+        self::assertSame([$this->directory . '/src', $this->directory], $result['values']['paths']);
+        self::assertSame(['tests/?oo'], $result['values']['exclude']);
+    }
+
+    public function testRejectsUnsafeFilePathsBeforeCliOverrides(): void
+    {
+        foreach ([
+            ['paths' => ['../secret']],
+            ['paths' => ['src/../secret']],
+            ['paths' => ['src:secret']],
+            ['paths' => ['src\\secret']],
+            ['exclude' => ['vendor/[ab]']],
+            ['exclude' => ['../vendor']],
+            ['semconv' => ['path' => 'src/../registry.php']],
+        ] as $fields) {
+            file_put_contents($this->directory . '/disenchant.json', json_encode(['version' => 1] + $fields, JSON_THROW_ON_ERROR));
+            try {
+                new ConfigurationResolver()->resolve($this->directory, null, paths: ['src'], excludes: []);
+                self::fail('Expected invalid configuration.');
+            } catch (InvalidArgumentException $error) {
+                self::assertSame('Invalid configuration.', $error->getMessage());
+            }
+            [$exit] = $this->execute('config:validate');
+            self::assertSame(2, $exit);
+        }
+    }
+
+    public function testRejectsUnsafeCliPathsAndExclusions(): void
+    {
+        foreach ([['../secret', false], ['src:secret', false], ['src\\secret', false], ["\xff", false], ['vendor/[ab]', true]] as [$path, $exclusion]) {
+            try {
+                new ConfigurationResolver()->resolve($this->directory, null, paths: $exclusion ? null : [$path], excludes: $exclusion ? [$path] : null);
+                self::fail('Expected invalid configuration.');
+            } catch (InvalidArgumentException $error) {
+                self::assertSame('Invalid configuration.', $error->getMessage());
+            }
+        }
+    }
+
+    public function testOversizedFileIsRejected(): void
+    {
+        file_put_contents($this->directory . '/disenchant.json', str_repeat(' ', 262145));
         $this->expectException(RuntimeException::class);
         new ConfigurationResolver()->resolve($this->directory, null);
     }
@@ -96,12 +187,12 @@ final class ConfigurationResolverTest extends TestCase
         new ConfigurationResolver()->resolve($this->directory, null, ['DISENCHANT_VERIFY_SYNTAX' => "true\nOTHER=1"]);
     }
 
-    public function testExecutableExplainFailsClosedWithoutSecureDiscovery(): void
+    public function testExecutableExplainsDefaultsWithoutLeakingPaths(): void
     {
         [$exit, $output, $error] = $this->execute('config:explain');
-        self::assertSame(3, $exit);
-        self::assertStringContainsString('DIC_INTERNAL', $error);
-        self::assertStringContainsString('"complete":false', $output);
+        self::assertSame(0, $exit);
+        self::assertSame('', $error);
+        self::assertStringContainsString('output.format: "text" (default)', $output);
         self::assertStringNotContainsString($this->directory, $output);
     }
 
@@ -109,8 +200,7 @@ final class ConfigurationResolverTest extends TestCase
     {
         file_put_contents($this->directory . '/disenchant.json', '{"version":1,"secret-payload":42}');
         [$exit, $output, $error] = $this->execute('config:validate');
-        self::assertSame(3, $exit);
-        self::assertStringContainsString('DIC_INTERNAL', $error);
+        self::assertSame(2, $exit);
         self::assertStringNotContainsString('secret-payload', $output . $error);
     }
 

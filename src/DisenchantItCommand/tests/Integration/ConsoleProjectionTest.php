@@ -123,6 +123,102 @@ final class ConsoleProjectionTest extends TestCase
         self::assertStringContainsString('DIC_INTERNAL', $stderr);
     }
 
+    public function testRealConfigurationCommandsDoNotScanAndExplainRedactsPaths(): void
+    {
+        foreach (['config:validate', 'config:explain'] as $command) {
+            $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', $command, '--format=json'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, sys_get_temp_dir(), []);
+            self::assertIsResource($process);
+            $stdout = stream_get_contents($pipes[1]);
+            $stderr = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            self::assertSame(0, proc_close($process));
+            self::assertSame('', $stderr);
+            $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($result);
+            self::assertSame('success', $result['status']);
+            if ($command === 'config:explain') {
+                self::assertIsArray($result['configuration']);
+                self::assertIsArray($result['configuration']['paths']);
+                self::assertSame('[redacted]', $result['configuration']['paths']['value']);
+                self::assertSame('default', $result['configuration']['paths']['origin']);
+                self::assertStringNotContainsString(sys_get_temp_dir(), $stdout);
+            } else {
+                self::assertArrayNotHasKey('configuration', $result);
+            }
+        }
+    }
+
+    public function testConfigurationFormatsAndPrecedence(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'disenchant-format-');
+        self::assertIsString($path);
+        $config = $path . '.json';
+        self::assertTrue(rename($path, $config));
+        try {
+            file_put_contents($config, '{"version":1,"output":{"format":"json"}}');
+            foreach ([[], ['--format=text'], ['--format=json']] as $options) {
+                $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:explain', '--config=' . $config, ...$options], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, sys_get_temp_dir(), []);
+                self::assertIsResource($process);
+                $stdout = stream_get_contents($pipes[1]);
+                $stderr = stream_get_contents($pipes[2]);
+                fclose($pipes[1]);
+                fclose($pipes[2]);
+                self::assertSame(0, proc_close($process));
+                self::assertSame('', $stderr);
+                if ($options === ['--format=text']) {
+                    self::assertStringContainsString('output.format: "text" (cli)', $stdout);
+                } else {
+                    $data = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+                    self::assertIsArray($data);
+                    self::assertIsArray($data['configuration']);
+                    self::assertIsArray($data['configuration']['output.format']);
+                    self::assertSame($options === [] ? 'file' : 'cli', $data['configuration']['output.format']['origin']);
+                }
+            }
+        } finally {
+            unlink($config);
+        }
+    }
+
+    public function testDefaultAndInvalidConfigurationFormats(): void
+    {
+        foreach ([['text', 0], ['invalid', 2], ['', 2]] as [$format, $exit]) {
+            $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:validate', '--format=' . $format], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, sys_get_temp_dir(), []);
+            self::assertIsResource($process);
+            $stdout = stream_get_contents($pipes[1]);
+            $stderr = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            self::assertSame($exit, proc_close($process));
+            self::assertSame($exit === 0 ? "config:validate: success\n" : '', $stdout);
+            self::assertSame($exit === 0 ? '' : "DIC_USAGE_INVALID\n", $stderr);
+        }
+    }
+
+    public function testRealConfigurationCommandRejectsInvalidFileWithoutLeakingContent(): void
+    {
+        $temporary = tempnam(sys_get_temp_dir(), 'disenchant-config-');
+        self::assertIsString($temporary);
+        $path = $temporary . '.json';
+        self::assertTrue(rename($temporary, $path));
+        try {
+            file_put_contents($path, '{"version":1,"secret":"sensitive-value"}');
+            $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:explain', '--config=' . $path], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, sys_get_temp_dir(), []);
+            self::assertIsResource($process);
+            $stdout = stream_get_contents($pipes[1]);
+            $stderr = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            self::assertSame(2, proc_close($process));
+            self::assertSame("DIC_CONFIG_INVALID\n", $stderr);
+            self::assertStringNotContainsString('sensitive-value', $stdout . $stderr);
+            self::assertStringNotContainsString($path, $stdout . $stderr);
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function testRealExecutableAcceptsNegationAndLeadingDashPath(): void
     {
         $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'fix', '--no-dry-run', '--', '-source.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
