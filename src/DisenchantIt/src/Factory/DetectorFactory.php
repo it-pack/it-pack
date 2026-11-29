@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantIt\Factory;
 
+use InvalidArgumentException;
 use ItPack\DisenchantIt\Adapter\Detection\Detector;
 use ItPack\DisenchantIt\Adapter\Detection\ParsedSourceCache;
 use ItPack\DisenchantIt\Adapter\Detection\RoleClassifier;
@@ -21,6 +22,7 @@ use ItPack\DisenchantIt\Contract\Detection\TraverserFactoryInterface;
 use ItPack\DisenchantIt\Contract\Grouping\CandidateFilterInterface;
 use ItPack\DisenchantIt\Contract\Grouping\CandidateGrouperInterface;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
+use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
 
 /**
  * Composition root for the detection half. Builds the nikic/AST scanner and
@@ -41,8 +43,16 @@ final readonly class DetectorFactory implements DetectorFactoryInterface
 
     public static function create(bool $convertFqcnToClassConst = false): self
     {
+        return self::createWithScope(DisenchantScope::default()->withConvertFqcnToClassConst($convertFqcnToClassConst));
+    }
+
+    public static function createWithScope(DisenchantScopeInterface $scope): self
+    {
+        if ($scope->getIncludeNamespaces() !== [] || $scope->getExcludeNamespaces() !== []) {
+            throw new InvalidArgumentException('Namespace scope filtering is not supported.');
+        }
+
         $classifier = new RoleClassifier();
-        $scope = DisenchantScope::default()->withConvertFqcnToClassConst($convertFqcnToClassConst);
 
         return new self(
             $classifier,

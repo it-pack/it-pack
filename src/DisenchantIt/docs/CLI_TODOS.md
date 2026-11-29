@@ -157,6 +157,16 @@ audit.
   representative forbidden dependencies fail. Permit RunIt at its integration boundary.
 - [ ] Verify the QA helper strategy works in a split development checkout without
   requiring monorepo-relative files at runtime or breaking clean consumer installation.
+  Evidence, 2026-11-29: an isolated export on PHP 8.5.13 failed `composer update`
+  because its root manifest's `../CommandIt` path repository was absent. After removing
+  the three path repositories from the temporary export only, a fresh development solve
+  succeeded; `composer architecture` analyzed 34 classes without violations and the
+  split-mode architecture fixtures passed 6 tests / 16 assertions. A separate clean
+  consumer installed an unmodified package mirror with `--no-dev`, passed
+  `composer check-platform-reqs --no-dev`, and ran `disenchant --version`. This is
+  not a published-package test. The checklist remains open: an unmodified split root
+  manifest still cannot install without sibling directories, and fallback helper drift
+  against the shared templates needs ongoing attention.
 - [x] Define initial package scripts `test`, `test:unit`, `cs:check`, `cs:fix`,
   `analyse`, `architecture`, `mutation`, `security:audit` and `quality`.
 - [x] Ensure `quality` runs style, analysis, architecture, tests, mutation and audit in
@@ -232,6 +242,23 @@ On PHP 8.5.13, `composer quality` subsequently passed style, static analysis,
 architecture, 508 tests, mutation at the temporary 70% thresholds, and the
 production dependency audit. After two additional path-limit tests were added,
 `composer test:integration` passed 91 tests and 416 assertions.
+
+Further work adds an SDK `createWithScope()` composition path for the detector and
+disenchanter without changing existing factory defaults. One scope controls filtering,
+heredoc limits and FQCN promotion; unsupported namespace filters are rejected. SDK
+tests cover default parity and explicit conventional-directory paths, but the command
+package has not yet adopted this seam. The invocation directory and generated default
+source path now receive the same path validation even when overridden. Discovery also
+detects a root ancestor replaced by a symlink to the original root. On PHP 8.5.13 the
+SDK suite passed 560 tests / 1,256 assertions and the command integration suite passed
+94 tests / 422 assertions. The trusted-checkout race limitation remains; these changes
+do not complete the executable discovery gate or implement the scan commands.
+The command package's full `composer quality` passed with
+`COMPOSER_PROCESS_TIMEOUT=900`: 513 tests / 938 assertions, mutation at the temporary
+70% thresholds (474 killed, 169 escaped, 3 timed out; covered MSI 73%), and the
+production dependency audit. The first attempt hit Composer's 300-second timeout
+during mutation testing. SDK style, static analysis and architecture checks also passed;
+the SDK's complete mutation and audit gate was not run in this increment.
 
 On PHP 8.5.13, the command package passed 504 tests (875 assertions), static analysis,
 architecture and style checks. Composer manifest validation and production-dependency

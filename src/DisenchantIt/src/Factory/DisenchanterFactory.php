@@ -24,6 +24,8 @@ use ItPack\DisenchantIt\Contract\SemConv\SemConvCollectorInterface;
 use ItPack\DisenchantIt\Contract\SemConv\SemConvStoreInterface;
 use ItPack\DisenchantIt\Core\Disenchanter;
 use ItPack\DisenchantIt\ValueObject\Naming\NamePolicy;
+use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
+use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
 use ItPack\DisenchantIt\ValueObject\SemConv\SemConvConfig;
 
 /**
@@ -63,11 +65,29 @@ final readonly class DisenchanterFactory implements DisenchanterFactoryInterface
         ?SemConvStoreInterface $semconvStore = null,
         ?VerificationObserverInterface $observer = null,
     ): self {
+        return self::createWithScope(
+            DisenchantScope::default()->withConvertFqcnToClassConst($convertFqcnToClassConst),
+            $recorder,
+            $namePolicy,
+            $dictionary,
+            $semconvStore,
+            $observer,
+        );
+    }
+
+    public static function createWithScope(
+        DisenchantScopeInterface $scope,
+        ?ExecutionRecorderInterface $recorder = null,
+        ?NamePolicy $namePolicy = null,
+        ?DictionaryNameResolverInterface $dictionary = null,
+        ?SemConvStoreInterface $semconvStore = null,
+        ?VerificationObserverInterface $observer = null,
+    ): self {
         $semconvConfig = new SemConvConfig();
 
         return new self(
-            DetectorFactory::create($convertFqcnToClassConst),
-            PromotionTargetFactory::create($convertFqcnToClassConst, $namePolicy, $dictionary),
+            DetectorFactory::createWithScope($scope),
+            PromotionTargetFactory::create($scope->isConvertFqcnToClassConst(), $namePolicy, $dictionary),
             new LineBasedRewriter(),
             new SemConvCollector($semconvConfig, $semconvStore),
             new SemConvAliasRewriter($semconvConfig),
