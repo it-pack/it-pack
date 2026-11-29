@@ -202,6 +202,27 @@ audit.
 
 **Prerequisite:** The command foundation and its Phase 1 gate pass.
 
+**In progress:** The command package contains an injected discovery policy with
+deterministic, root-relative ordering, exclusions and resource limits, covered by
+unit tests using a filesystem double. A real filesystem adapter, bounded source reads,
+multiple-root handling, glob exclusions and integration with resolved configuration
+remain outstanding. Symfony Finder is an explicit command-package dependency and the
+chosen traversal implementation behind the discovery adapter for the trusted
+development-checkout model in [CLI_PLAN.md](CLI_PLAN.md#development-tool-trust-model);
+the adapter itself is not yet implemented.
+Race-proof containment against an adversarial concurrent process is not a Phase 2 gate;
+practical path and symlink checks and explicit limits remain required.
+An isolated JSON decoder now rejects duplicate decoded keys and enforces byte and depth
+limits. A provisional resolver exercises ConfigureIt defaults, environment and CLI list
+precedence, but does not load or validate configuration files. Its pathname probe is not
+a secure discovery guarantee. The executable's configuration commands remain fail-closed;
+they must not report a complete validation or explanation until file selection,
+schema validation, provenance and end-to-end integration are implemented and verified.
+On PHP 8.5.13 the command package's tests (125 tests, 297 assertions), static analysis,
+architecture and style checks passed for this partial implementation. Mutation testing
+did not finish within Composer's 300-second process timeout, so the quality gate has
+not passed.
+
 ### 2.1 Configuration
 
 - [ ] Address Phase 0 loader probes: duplicate decoded keys, bounded reads, object/list
@@ -228,8 +249,10 @@ audit.
 
 ### 2.2 Discovery
 
+- [ ] Implement the filesystem traversal adapter using Symfony Finder, with tests for
+  the trust model, path handling, exclusions, unreadable inputs and resource limits.
 - [ ] Test explicit test/fixture paths against SDK scope, component-aware containment,
-  every symlink component and race-safe failure behavior from the Phase 0 review.
+  symlink handling and detection of ordinary concurrent changes where applicable.
 - [ ] Implement injected, deterministic discovery with normalized allowed roots,
   stable root-relative SDK paths, sorted results and defined separator/case behavior.
 - [ ] Define overlapping roots, duplicate paths, explicit files versus exclusions,
@@ -237,11 +260,14 @@ audit.
 - [ ] Default to regular `.php` files, no symlink following and explicit exclusions for
   dependencies, generated files and the configured SemConv registry.
 - [ ] Enforce canonical root boundaries for input and registry destinations; reject
-  traversal, symlink substitution and unsafe or conflicting paths.
+  traversal, detected symlinks and unsafe or conflicting paths, without claiming a
+  race-proof sandbox.
 - [ ] Bound file sizes, total bytes and discovery resources; detect invalid input and
   fail explicitly instead of silently skipping errors.
 - [ ] Test different invocation directories, nested/overlapping roots, duplicates,
   exclusions, unreadable paths, traversal, symlinks, empty scans and resource limits.
+- [ ] Exercise the command on its own source, starting with read-only detection and
+  progressing through check and dry-run before fixes; add CI coverage when supported.
 
 **Gate**
 
@@ -308,7 +334,8 @@ approved and tested at their owning boundary.
 - [ ] Fingerprint original files; preserve encoding, newlines, permissions and relevant
   metadata where supported, and reject inputs that cannot be handled safely.
 - [ ] Revalidate identity, type, path and fingerprint immediately before replacement;
-  reject concurrent edits and path or symlink substitution.
+  reject detected concurrent edits and path or symlink substitution without claiming
+  protection against a determined concurrent attacker.
 - [ ] Stage with restrictive permissions in the destination directory, flush as
   supported and use same-filesystem atomic rename; refuse unsafe fallback by default.
 - [ ] Define write order, interruption handling and explicit partial-application

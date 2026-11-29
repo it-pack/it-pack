@@ -17,8 +17,12 @@ use ItPack\DisenchantItCommand\Command\Registration;
 use ItPack\DisenchantItCommand\Command\Request;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(Registration::class)]
+#[CoversClass(Request::class)]
+#[CoversClass(Result::class)]
 final class CommandContractsTest extends TestCase
 {
     public function testDetectDispatches(): void

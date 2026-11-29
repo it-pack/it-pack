@@ -12,8 +12,12 @@ use ItPack\DisenchantItCommand\Command\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Finding;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(Change::class)]
+#[CoversClass(Finding::class)]
+#[CoversClass(Result::class)]
 final class ReportMetadataTest extends TestCase
 {
     public function testSuccessfulResultRejectsFailureDiagnostic(): void

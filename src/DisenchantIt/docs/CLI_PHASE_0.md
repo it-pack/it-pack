@@ -6,6 +6,11 @@ exists or that implementation/release tests pass. See [CLI_PLAN.md](CLI_PLAN.md)
 [CLI_TODOS.md](CLI_TODOS.md) for gates. Revalidate these observations against the
 checkout and dependencies used for implementation.
 
+**Later decision:** The Phase 0 race-safe platform-mechanism requirement is superseded
+by the trusted development-checkout model in [CLI_PLAN.md](CLI_PLAN.md#development-tool-trust-model).
+The probes below remain historical evidence of what pathname checks do and do not
+guarantee; they do not make a native race-proof adapter a Phase 2 prerequisite.
+
 ## Confirmed Direction
 
 - Package: `it-pack/disenchant-it-command`, in `src/DisenchantItCommand` at the
@@ -168,7 +173,8 @@ the implementation's contract review rather than silently invented here.
 - Root containment must use canonical path components, not string prefix matching;
   reject path escapes, symlinks, explicit excluded/non-PHP files and ambiguous mappings.
   Keep the registry within allowed boundaries and out of input discovery. Exact root
-  selection and race-safe platform mechanisms require implementation/security tests.
+  selection and practical path handling require implementation/security tests; see the
+  later trust-model decision above for the limits of the guarantee.
 - The versioned result distinguishes success, changes, invalid input, processing
   failure and interruption, with completeness, observed counts, bounded findings,
   diagnostics, verification and application/partial-write state. Missing metadata is
@@ -511,9 +517,10 @@ decoded keys before information is lost and enforce bounded reads and typed sche
 `FileReader` follows symlinks and reads without a bound; `FileSource` discovered a
 symlinked file. A simple canonical string-prefix check allowed a sibling directory
 with the same prefix, while leaf-only symlink checks missed a symlinked parent.
-Component-aware checks alone do not prove race safety. Enforce the approved root and
-no-follow policy with reviewed platform mechanisms or fail closed; verify substitution
-and concurrent changes in phases 2 and 4.
+Component-aware checks alone do not prove race safety. The original Phase 0 direction
+was to require reviewed platform mechanisms or fail closed. The later trust-model
+decision supersedes that prerequisite: enforce practical root and no-follow policies,
+test detected substitution and concurrent changes, and do not claim race-proof safety.
 
 An allowlisted ConfigureIt `EnvReader` value containing a newline produced an extra key
 when passed through `EnvLoader`. The CLI must use a strictly typed direct mapping or

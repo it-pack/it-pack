@@ -19,6 +19,31 @@ trust boundaries; no accidental writes; actionable diagnostics; bounded resource
 use; compatible independent installation; and tests that demonstrate those properties.
 Do not introduce a dependency from DisenchantIt core to RunIt or a console framework.
 
+### Development Tool Trust Model
+
+The command package is intended for `require-dev`, local development and CI, not
+deployment to production. Its Composer keywords include `dev` and `static analysis`
+to prompt users toward a development dependency; this is a safeguard, not an access
+control. It processes a trusted project checkout and is not a filesystem sandbox.
+Run untrusted contributions in isolated CI with restricted credentials and permissions.
+
+Use Symfony Finder, an explicit runtime dependency of the command package, for filesystem
+traversal behind the discovery adapter rather than maintaining a custom traversal engine.
+The adapter and its integration tests remain to be implemented. Finder can select and filter files and provide
+relative paths, but does not itself guarantee protection against an adversary changing
+paths concurrently. In particular, file symlinks can appear in results without
+`followLinks()`, and its sorting methods collect results. Explicitly handle symlinks,
+unreadable paths, supported roots, exclusions and bounded resources; do not silently
+skip errors or mistake a metadata size check for a bounded content read. Keep analysed
+PHP non-executable. Do not claim adversarial race-proof containment.
+
+This decision supersedes the Phase 0 requirement for a reviewed race-safe native
+filesystem mechanism as a prerequisite for Phase 2. Normal path validation and
+pre-write revalidation remain required to catch unsafe input and ordinary concurrent
+edits, but they are not a guarantee against a determined concurrent attacker.
+Dogfood the command on its own source: begin with read-only detection, then check and
+dry-run before enabling fixes; use it in CI once the corresponding behavior is verified.
+
 ### Non-goals
 
 - Executing, requiring or autoloading analysed PHP files, including during discovery,
@@ -229,9 +254,10 @@ Proposed JSON configuration, subject to the final schema and adapter capabilitie
 5. Optionally syntax-check staged output through an isolated subprocess with an
    argument vector, timeout and bounded output. The process must not run source. A
    parse, lint, SemConv or planning failure prevents all writes in the default mode.
-6. Before each commit, revalidate file identity, type and content fingerprint; reject
-   concurrent modification or path/symlink substitution. Stage temporary files in the
-   destination directory with restrictive permissions, flush as supported, preserve
+6. Before each replacement, revalidate file identity, type and content fingerprint;
+   reject detected concurrent modification or path/symlink substitution. These checks
+   reduce accidental overwrites but do not guarantee race-proof containment. Stage
+   temporary files in the destination directory with restrictive permissions, flush as supported, preserve
    relevant metadata and use same-filesystem atomic rename where supported. Define
    platform-specific behavior and refuse unsafe fallbacks by default.
 7. Multi-file replacement is not atomic. Define write ordering and report detected

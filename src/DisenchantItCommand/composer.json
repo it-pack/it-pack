@@ -3,6 +3,20 @@
     "description": "command package for disenchant-it",
     "license": "MIT",
     "type": "library",
+    "keywords": [
+        "it-pack",
+        "disenchant",
+        "cli",
+        "command",
+        "magic number",
+        "magic string",
+        "magic literal",
+        "DRY",
+        "fixer",
+        "dev",
+        "static analysis",
+        "static code analysis"
+    ],
     "authors": [
         {
             "name": "tidal",
@@ -14,7 +28,8 @@
         "it-pack/command-it": "^1.1",
         "it-pack/configure-it": "^1.1",
         "it-pack/disenchant-it": "^1.1",
-        "symfony/console": "^8.0"
+        "symfony/console": "^8.0",
+        "symfony/finder": "^8.0"
     },
     "require-dev": {
         "codeception/codeception": "^5.1",

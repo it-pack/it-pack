@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Tests\Unit;
+namespace Tests\Integration;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use ItPack\CommandIt\Adapter\Common\RandomIdentifierGenerator;
 use ItPack\CommandIt\Adapter\Common\SystemClock;
 use ItPack\CommandIt\Adapter\Context\AmbientContextStorage;
@@ -25,6 +26,7 @@ use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Console\Application;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -34,6 +36,42 @@ use Symfony\Component\Console\Tester\ApplicationTester;
 
 final class ConsoleProjectionTest extends TestCase
 {
+    /**
+     * @param array<string, mixed> $input
+     * @param ?list<string> $paths
+     * @param ?list<string> $excludes
+     */
+    #[DataProvider('presenceCases')]
+    #[CodeceptionDataProvider('presenceCases')]
+    public function testConsolePreservesConfigurationInputPresence(array $input, ?array $paths, ?string $config, ?bool $dryRun, ?array $excludes): void
+    {
+        $seen = null;
+        $registry = new CommandRegistry();
+        new Registration()->register($registry, CommandName::Fix, static function (Request $request) use (&$seen): Result {
+            $seen = $request;
+
+            return new Result($request->command, Status::Success, true);
+        });
+        $tester = new ApplicationTester(new Application($registry, $this->bus($registry), 'test'));
+
+        self::assertSame(0, $tester->run(['command' => 'fix', ...$input], ['capture_stderr_separately' => true]));
+        self::assertInstanceOf(Request::class, $seen);
+        self::assertSame($paths, $seen->paths);
+        self::assertSame($config, $seen->config);
+        self::assertSame($dryRun, $seen->dryRun);
+        self::assertSame($excludes, $seen->excludes);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, ?list<string>, ?string, ?bool, ?list<string>}> */
+    public static function presenceCases(): iterable
+    {
+        yield 'omitted' => [[], null, null, null, null];
+        yield 'explicit false' => [['--dry-run' => false], null, null, false, null];
+        yield 'explicit true' => [['--dry-run' => true], null, null, true, null];
+        yield 'empty config' => [['--config' => ''], null, '', null, null];
+        yield 'paths and exclusions' => [['paths' => ['src', 'tests'], '--exclude' => ['vendor', 'generated']], ['src', 'tests'], null, null, ['vendor', 'generated']];
+    }
+
     public function testConsoleAndProgrammaticDispatchShareUseCase(): void
     {
         $seen = [];
