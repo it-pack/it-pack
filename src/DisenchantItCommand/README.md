@@ -38,6 +38,8 @@ characters, backslashes and colons are rejected. Empty lists replace lower-prior
 lists; an omitted list leaves the lower-priority value intact. Schema acceptance of
 promotion, verification or SemConv settings does not mean the placeholder scan
 commands implement those settings.
+The invocation directory and generated default `src` path are subject to the same
+path validation and byte limit even when an explicit path list replaces the default.
 
 Discovery components provide sorted root-relative paths, Symfony Finder traversal,
 case-sensitive `*`, `?`, and `**` exclusions, and bounded source reads. They are
@@ -59,9 +61,10 @@ An explicitly selected excluded path, a missing or unreadable path, or a selecti
 with no matching source files is an error. Explicit non-`.php` files fail; other
 non-`.php` files encountered during traversal are skipped. The defaults allow up to 10,000 files,
 1,000,000 bytes per source file, 100 MiB total input (including an existing registry),
-and 100,000 visited entries. The discovery adapter checks the root's device and inode
-on each path resolution to detect ordinary root replacement; this does not make it a
-race-proof sandbox.
+and 100,000 visited entries. On each path resolution, the discovery adapter checks the
+root's canonical path, device and inode to detect ordinary root or ancestor replacement,
+including an ancestor replaced by a symlink. These checks do not make it a race-proof
+sandbox.
 
 The provisional programmatic contracts in `src/Command/` register individual
 handlers with CommandIt's registry and accept injected use cases without constructing
@@ -82,6 +85,15 @@ with appropriately restricted credentials.
 
 The package requires PHP 8.5 or later and Symfony Console. Local monorepo development
 uses Composer path repositories; those are not a publication or release strategy.
+In a standalone development checkout, the root manifest's three sibling path
+repositories prevent Composer from resolving dependencies when those directories are
+absent. As a temporary local-only workaround, remove the `repositories` array from the
+checkout's `composer.json` before installing dev dependencies; do not commit that
+checkout-specific edit. Composer can then resolve published sibling packages. The
+architecture configuration falls back to `tools/phparkitect.php` when the monorepo QA
+helpers are absent; keep that fallback in sync with the shared helpers. This workaround
+is for developing this package as the Composer root, not for consumers, whose Composer
+installation ignores dependency repository declarations.
 The command package has not yet been published; the installation command applies once
 it is available from a configured Composer repository.
 After installing development dependencies, the executable can display help and version:

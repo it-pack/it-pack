@@ -98,7 +98,7 @@ final readonly class FinderDiscoveryFilesystem implements DiscoveryFilesystemInt
         }
         clearstatcache(true, $this->root);
         $root = @lstat($this->root);
-        if ($root === false || ($root['mode'] & 0o170000) !== 0o040000
+        if (realpath($this->root) !== $this->root || $root === false || ($root['mode'] & 0o170000) !== 0o040000
             || $root['dev'] !== $this->rootDevice || $root['ino'] !== $this->rootInode) {
             throw new RuntimeException('Unsafe discovery root.');
         }

@@ -115,6 +115,24 @@ final class FinderDiscoveryFilesystemTest extends TestCase
         }
     }
 
+    public function testRootAncestorReplacedBySymlinkIsRejected(): void
+    {
+        mkdir($this->root . '/parent');
+        mkdir($this->root . '/parent/root');
+        file_put_contents($this->root . '/parent/root/example.php', '<?php');
+        $filesystem = new FinderDiscoveryFilesystem($this->root . '/parent/root');
+        rename($this->root . '/parent', $this->root . '/moved');
+        symlink($this->root . '/moved', $this->root . '/parent');
+
+        try {
+            $this->expectExceptionMessage('Unsafe discovery root.');
+            $filesystem->inspect('example.php');
+        } finally {
+            unlink($this->root . '/parent');
+            rename($this->root . '/moved', $this->root . '/parent');
+        }
+    }
+
     public function testExplicitUnsupportedExtensionAndCaseAreRejected(): void
     {
         file_put_contents($this->root . '/src/upper.PHP', '<?php');

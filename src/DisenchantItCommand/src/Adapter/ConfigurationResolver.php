@@ -27,12 +27,13 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
         ?array $paths = null,
         ?array $excludes = null,
     ): array {
-        if (!str_starts_with($directory, '/') || str_contains($directory, "\0")) {
+        if (!str_starts_with($directory, '/')) {
             throw new InvalidArgumentException('Invalid configuration.');
         }
+        $directory = $this->pathList([$directory], '/', true)[0];
         $defaults = [
             'version' => 1,
-            'paths' => [rtrim($directory, '/') . '/src'],
+            'paths' => $this->pathList(['src'], $directory, true),
             'exclude' => [],
             'minOccurrences' => 1,
             'promotion' => ['fqcn' => false],

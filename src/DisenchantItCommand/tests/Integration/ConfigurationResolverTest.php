@@ -53,6 +53,25 @@ final class ConfigurationResolverTest extends TestCase
         self::assertSame('default', $result['origins']['paths']);
     }
 
+    public function testInvocationDirectoryMustBeSafeEvenWhenPathsAreOverridden(): void
+    {
+        foreach (["\n", ':', '\\', "\xff"] as $suffix) {
+            try {
+                new ConfigurationResolver()->resolve($this->directory . $suffix, null, paths: []);
+                self::fail('Expected invalid configuration.');
+            } catch (InvalidArgumentException $error) {
+                self::assertSame('Invalid configuration.', $error->getMessage());
+            }
+        }
+    }
+
+    public function testDefaultPathLengthIncludesInvocationDirectory(): void
+    {
+        $directory = '/' . str_repeat('a', 4092);
+        $this->expectException(InvalidArgumentException::class);
+        new ConfigurationResolver()->resolve($directory, null, paths: []);
+    }
+
     public function testExplanationRedactsPaths(): void
     {
         $result = new ConfigurationResolver()->resolve($this->directory, null, paths: ['secret-value']);
