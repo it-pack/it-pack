@@ -1,0 +1,51 @@
+name: MeasureIt
+
+on:
+  push:
+    branches: [measure-it/main]
+  pull_request:
+    branches: [measure-it/main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: MeasureIt (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.experimental }}
+    defaults:
+      run:
+        working-directory: src/MeasureIt
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.5'
+            experimental: false
+          - php: '8.6'
+            experimental: true
+    steps:
+      - name: Checkout monorepo
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install catalog generator dependency
+        run: python3 -m pip install 'rdflib==7.6.0'
+
+      - name: Check generated catalog
+        run: python3 tools/generate-time-catalog.py --check
+
+      - name: Run tests
+        run: php tests/run.php
