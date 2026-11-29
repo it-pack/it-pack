@@ -47,7 +47,7 @@ final class ApplicationFailureTest extends TestCase
             CommandName::Fix,
             static fn (Request $request): Result => new Result($request->command, Status::Success, true),
         );
-        $bus->expects(self::never())->method('dispatch');
+        $bus->expects($this->never())->method('dispatch');
         $application = $this->application($registry, $bus);
 
         self::assertSame(2, $application->doRun(new ArgvInput(['disenchant', 'fix', ...$arguments]), $output));
