@@ -19,7 +19,9 @@ configuration files are opened nonblocking to avoid waiting on a FIFO substitute
 between validation and open; filesystem races are not otherwise eliminated.
 
 Resolution precedence is defaults, selected file, allowlisted environment, then
-explicitly supplied CLI paths and exclusions. Supplied lists replace lower-priority
+explicitly supplied paths and exclusions passed to the resolver. Configuration
+commands expose `--config` and `--format`, not path or exclusion options; the scan
+commands that will use those options are still placeholders. Supplied lists replace lower-priority
 lists. File-relative source and registry paths are based on the file's directory;
 CLI paths are based on the invocation directory. The default source path is `src`
 under the invocation directory. `DISENCHANT_MIN_OCCURRENCES` accepts integers from
@@ -29,18 +31,37 @@ source. The format defaults to text and can be selected by `output.format` in th
 configuration file or overridden with `--format`; resolution errors default to JSON
 unless a format was explicitly supplied.
 
+Path and exclusion lists contain at most 1,000 entries. Paths must be valid UTF-8,
+and the resolver limits both supplied and normalized paths to 4,096 bytes, even when
+the JSON Schema validator counts Unicode characters. Parent traversal, control
+characters, backslashes and colons are rejected. Empty lists replace lower-priority
+lists; an omitted list leaves the lower-priority value intact. Schema acceptance of
+promotion, verification or SemConv settings does not mean the placeholder scan
+commands implement those settings.
+
 Discovery components provide sorted root-relative paths, Symfony Finder traversal,
 case-sensitive `*`, `?`, and `**` exclusions, and bounded source reads. They are
 not yet wired into the executable scanning commands. The discovery factory binds the
 filesystem adapter and resolved-discovery component to one canonical root; all
 selections, exclusions and registry destinations must lie within it. Source snapshots
 support ordinary change detection but do not provide race-proof filesystem containment.
+File-origin exclusions are based on the configuration directory, and supplied
+exclusions on the invocation directory; bracket expressions are not supported.
 On Linux, source files are opened nonblocking so that a FIFO substituted after the type
 check can be rejected without waiting for a writer. Use an isolated, stable checkout;
 other concurrent filesystem changes are not guaranteed to be detected safely.
 Discovery does not exclude directories by name, including `tests`, `fixtures`, `var`,
 or `vendor`. The SDK's default detector has separate scope filters; future scan wiring
 must configure those filters to honor explicitly discovered paths.
+
+Discovery deduplicates overlapping selections and sorts the resulting relative paths.
+An explicitly selected excluded path, a missing or unreadable path, or a selection
+with no matching source files is an error. Explicit non-`.php` files fail; other
+non-`.php` files encountered during traversal are skipped. The defaults allow up to 10,000 files,
+1,000,000 bytes per source file, 100 MiB total input (including an existing registry),
+and 100,000 visited entries. The discovery adapter checks the root's device and inode
+on each path resolution to detect ordinary root replacement; this does not make it a
+race-proof sandbox.
 
 The provisional programmatic contracts in `src/Command/` register individual
 handlers with CommandIt's registry and accept injected use cases without constructing

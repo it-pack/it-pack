@@ -220,6 +220,19 @@ use the SDK's default detector unchanged: its default scope filters tests and fi
 even when discovery selected them. Compose an appropriate scope and test end-to-end.
 The trusted-checkout model does not promise adversarial race-proof containment.
 
+Additional Phase 2 hardening detects replacement of the discovery root by checking
+its original device and inode before path resolution. Integration coverage exercises
+cross-directory configuration/discovery reproducibility, invalid inputs without source
+modification, redacted text and JSON explanations, and byte-based path limits. The
+command package README documents the current bounds and programmatic-only discovery
+behavior. These checks do not establish the full executable pre-write gate: scanning
+and rewriting commands remain placeholders, and SDK scope reconciliation and
+dogfooding still depend on Phases 3 and 4.
+On PHP 8.5.13, `composer quality` subsequently passed style, static analysis,
+architecture, 508 tests, mutation at the temporary 70% thresholds, and the
+production dependency audit. After two additional path-limit tests were added,
+`composer test:integration` passed 91 tests and 416 assertions.
+
 On PHP 8.5.13, the command package passed 504 tests (875 assertions), static analysis,
 architecture and style checks. Composer manifest validation and production-dependency
 audit passed. The full quality gate failed at mutation testing: 474 of 646 mutants were

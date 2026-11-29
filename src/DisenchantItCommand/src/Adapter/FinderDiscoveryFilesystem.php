@@ -12,6 +12,8 @@ use Throwable;
 final readonly class FinderDiscoveryFilesystem implements DiscoveryFilesystemInterface
 {
     private string $root;
+    private int $rootDevice;
+    private int $rootInode;
 
     public function __construct(string $root)
     {
@@ -19,7 +21,14 @@ final readonly class FinderDiscoveryFilesystem implements DiscoveryFilesystemInt
         if ($canonical === false || $canonical !== $root || !is_dir($canonical) || !is_readable($canonical)) {
             throw new RuntimeException('Invalid discovery root.');
         }
+        clearstatcache(true, $canonical);
+        $stat = @lstat($canonical);
+        if ($stat === false || ($stat['mode'] & 0o170000) !== 0o040000) {
+            throw new RuntimeException('Invalid discovery root.');
+        }
         $this->root = $canonical;
+        $this->rootDevice = $stat['dev'];
+        $this->rootInode = $stat['ino'];
     }
 
     public function inspect(string $path): array
@@ -86,6 +95,12 @@ final readonly class FinderDiscoveryFilesystem implements DiscoveryFilesystemInt
             || preg_match('//u', $path) !== 1 || preg_match('/[\x00-\x1f\x7f]/', $path) === 1
             || ($path !== '' && preg_match('~(?:^|/)(?:\.{1,2}|)(?:/|$)~', $path) === 1)) {
             throw new RuntimeException('Invalid discovery path.');
+        }
+        clearstatcache(true, $this->root);
+        $root = @lstat($this->root);
+        if ($root === false || ($root['mode'] & 0o170000) !== 0o040000
+            || $root['dev'] !== $this->rootDevice || $root['ino'] !== $this->rootInode) {
+            throw new RuntimeException('Unsafe discovery root.');
         }
         $current = $this->root;
         $components = $path === '' ? [] : explode('/', $path);

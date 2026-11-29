@@ -100,6 +100,21 @@ final class FinderDiscoveryFilesystemTest extends TestCase
         new FinderDiscoveryFilesystem($this->root . '/src/..');
     }
 
+    public function testReplacedRootIsRejected(): void
+    {
+        $filesystem = new FinderDiscoveryFilesystem($this->root);
+        $original = $this->root . '-original';
+        rename($this->root, $original);
+        mkdir($this->root);
+        try {
+            $this->expectExceptionMessage('Unsafe discovery root.');
+            $filesystem->inspect('');
+        } finally {
+            rmdir($this->root);
+            rename($original, $this->root);
+        }
+    }
+
     public function testExplicitUnsupportedExtensionAndCaseAreRejected(): void
     {
         file_put_contents($this->root . '/src/upper.PHP', '<?php');

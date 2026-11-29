@@ -266,6 +266,33 @@ final class ConfigurationResolverTest extends TestCase
         }
     }
 
+    public function testPathLimitsUseBytesEvenWhenMultibyteFileValueIsOverridden(): void
+    {
+        $multibyte = str_repeat("\xc3\xa9", 2048);
+        $resolver = new ConfigurationResolver();
+        $result = $resolver->resolve($this->directory, null, excludes: [$multibyte]);
+        self::assertSame([$multibyte], $result['values']['exclude']);
+        self::assertSame('cli', $result['origins']['exclude']);
+
+        file_put_contents(
+            $this->directory . '/disenchant.json',
+            json_encode(['version' => 1, 'exclude' => [$multibyte . 'a']], JSON_THROW_ON_ERROR),
+        );
+        $this->expectException(InvalidArgumentException::class);
+        $resolver->resolve($this->directory, null, excludes: []);
+    }
+
+    public function testResolvedPathLengthIncludesInvocationDirectory(): void
+    {
+        $resolver = new ConfigurationResolver();
+        $path = str_repeat('a', 4096 - strlen($this->directory) - 1);
+        $result = $resolver->resolve($this->directory, null, paths: [$path]);
+        self::assertSame([$this->directory . '/' . $path], $result['values']['paths']);
+
+        $this->expectException(InvalidArgumentException::class);
+        $resolver->resolve($this->directory, null, paths: [$path . 'a']);
+    }
+
     public function testOversizedFileIsRejected(): void
     {
         file_put_contents($this->directory . '/disenchant.json', str_repeat(' ', 262145));
