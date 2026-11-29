@@ -55,6 +55,41 @@ final class SourceReaderTest extends TestCase
         $reader->assertUnchanged('source.php', $snapshot, 3);
     }
 
+    public function testRejectsRootReplacedBySymlink(): void
+    {
+        file_put_contents($this->root . '/source.php', 'abc');
+        $reader = new SourceReader($this->root);
+        $original = $this->root . '-original';
+        rename($this->root, $original);
+        symlink($original, $this->root);
+        try {
+            $this->expectException(RuntimeException::class);
+            $reader->read(['source.php'], 3, 3);
+        } finally {
+            unlink($this->root);
+            rename($original, $this->root);
+        }
+    }
+
+    public function testRejectsRootReplacedByDirectoryWithSameFile(): void
+    {
+        file_put_contents($this->root . '/source.php', 'abc');
+        $reader = new SourceReader($this->root);
+        $snapshot = $reader->read(['source.php'], 3, 3)['source.php'];
+        $original = $this->root . '-original';
+        rename($this->root, $original);
+        mkdir($this->root);
+        link($original . '/source.php', $this->root . '/source.php');
+        try {
+            $this->expectException(RuntimeException::class);
+            $reader->assertUnchanged('source.php', $snapshot, 3);
+        } finally {
+            unlink($this->root . '/source.php');
+            rmdir($this->root);
+            rename($original, $this->root);
+        }
+    }
+
     public function testRejectsActualPerFileLimit(): void
     {
         file_put_contents($this->root . '/source.php', 'abcd');

@@ -8,12 +8,12 @@
         "paths": {
             "type": "array",
             "maxItems": 1000,
-            "items": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^[^\u0000-\u001f\u007f]+$", "not": {"pattern": "://"}}
+            "items": {"type": "string", "minLength": 1, "maxLength": 4096, "not": {"pattern": "[\u0000-\u001f\u007f]|://"}}
         },
         "exclude": {
             "type": "array",
             "maxItems": 1000,
-            "items": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^[^\u0000-\u001f\u007f]+$", "not": {"pattern": "://"}}
+            "items": {"type": "string", "minLength": 1, "maxLength": 4096, "not": {"pattern": "[\u0000-\u001f\u007f]|://"}}
         },
         "minOccurrences": {"type": "integer", "minimum": 1, "maximum": 999999},
         "promotion": {
@@ -39,7 +39,7 @@
             "additionalProperties": false,
             "properties": {
                 "enabled": {"type": "boolean"},
-                "path": {"anyOf": [{"type": "null"}, {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^[^\u0000-\u001f\u007f]+$", "not": {"pattern": "://"}}]}
+                "path": {"anyOf": [{"type": "null"}, {"type": "string", "minLength": 1, "maxLength": 4096, "not": {"pattern": "[\u0000-\u001f\u007f]|://"}}]}
             }
         }
     }

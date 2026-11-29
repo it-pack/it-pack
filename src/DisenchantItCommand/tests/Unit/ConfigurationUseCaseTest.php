@@ -23,7 +23,10 @@ final class ConfigurationUseCaseTest extends TestCase
         $resolver->expects(self::once())->method('resolve')
             ->with('/project', 'private.json', ['DISENCHANT_MIN_OCCURRENCES' => '2'])
             ->willReturn([
-                'values' => ['paths' => ['secret-path'], 'minOccurrences' => 2, 'semconv' => ['path' => 'secret-token'], 'output' => ['format' => 'text']],
+                'values' => [
+                    'paths' => ['secret-path'], 'minOccurrences' => 2,
+                    'semconv' => ['path' => 'secret-token'], 'output' => ['format' => 'text'],
+                ],
                 'origins' => ['paths' => 'file', 'minOccurrences' => 'environment', 'semconv.path' => 'file'],
             ]);
         $result = new ConfigurationUseCase($resolver, '/project', ['DISENCHANT_MIN_OCCURRENCES' => '2'])(
@@ -41,7 +44,9 @@ final class ConfigurationUseCaseTest extends TestCase
     public function testValidateDoesNotExposeConfiguration(): void
     {
         $resolver = $this->createMock(ConfigurationResolverInterface::class);
-        $resolver->method('resolve')->willReturn(['values' => ['paths' => ['secret'], 'output' => ['format' => 'text']], 'origins' => []]);
+        $resolver->method('resolve')->willReturn([
+            'values' => ['paths' => ['secret'], 'output' => ['format' => 'text']], 'origins' => [],
+        ]);
         $result = new ConfigurationUseCase($resolver, '/project')(new Request(CommandName::ConfigValidate));
         self::assertSame(Status::Success, $result->status);
         self::assertNull($result->configuration);
@@ -51,14 +56,19 @@ final class ConfigurationUseCaseTest extends TestCase
     public function testExplicitFormatOverridesConfigurationAndOrigin(): void
     {
         $resolver = $this->createMock(ConfigurationResolverInterface::class);
-        $resolver->method('resolve')->willReturn(['values' => ['output' => ['format' => 'text']], 'origins' => ['output.format' => 'file']]);
+        $resolver->method('resolve')->willReturn([
+            'values' => ['output' => ['format' => 'text']], 'origins' => ['output.format' => 'file'],
+        ]);
         $case = new ConfigurationUseCase($resolver, '/project');
         $configured = $case(new Request(CommandName::ConfigExplain));
         self::assertSame('text', $configured->outputFormat);
         $overridden = $case(new Request(CommandName::ConfigExplain, format: 'json'));
         self::assertSame('json', $overridden->outputFormat);
         self::assertNotNull($overridden->configuration);
-        self::assertSame(['value' => 'json', 'origin' => 'cli'], $overridden->configuration->jsonSerialize()['output.format']);
+        self::assertSame(
+            ['value' => 'json', 'origin' => 'cli'],
+            $overridden->configuration->jsonSerialize()['output.format'],
+        );
     }
 
     public function testErrorsAreCategorizedWithoutExceptionMessages(): void

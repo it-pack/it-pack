@@ -36,7 +36,10 @@ final class ResolvedSourceDiscoveryTest extends TestCase
 
     protected function tearDown(): void
     {
-        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($this->root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($this->root, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST,
+        );
         foreach ($iterator as $entry) {
             if (!$entry instanceof SplFileInfo) {
                 throw new RuntimeException('Invalid temporary directory entry.');
@@ -49,10 +52,18 @@ final class ResolvedSourceDiscoveryTest extends TestCase
     public function testFileExclusionsUseConfigurationBaseWithCliPathsAndOverlaps(): void
     {
         file_put_contents($this->root . '/config/settings.json', '{"version":1,"exclude":["src/skip"]}');
-        $configuration = new ConfigurationResolver()->resolve($this->root, 'config/settings.json', paths: ['other', 'config/src', 'config/src/a.php']);
+        $configuration = new ConfigurationResolver()->resolve(
+            $this->root,
+            'config/settings.json',
+            paths: ['other', 'config/src', 'config/src/a.php'],
+        );
         $integration = new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($this->root)));
         $first = $integration->discover($configuration, $this->root, $this->root, $this->root . '/config');
-        $reordered = new ConfigurationResolver()->resolve($this->root, 'config/settings.json', paths: ['config/src/a.php', 'config/src', 'other']);
+        $reordered = new ConfigurationResolver()->resolve(
+            $this->root,
+            'config/settings.json',
+            paths: ['config/src/a.php', 'config/src', 'other'],
+        );
         self::assertSame($first, $integration->discover($reordered, $this->root, $this->root, $this->root . '/config'));
         self::assertSame(['config/src/a.php', 'other/c.php'], $first);
     }
@@ -60,14 +71,47 @@ final class ResolvedSourceDiscoveryTest extends TestCase
     public function testCliExclusionsUseInvocationBaseWithFilePaths(): void
     {
         file_put_contents($this->root . '/config/settings.json', '{"version":1,"paths":["src"]}');
-        $configuration = new ConfigurationResolver()->resolve($this->root, 'config/settings.json', excludes: ['config/src/skip']);
+        $configuration = new ConfigurationResolver()->resolve(
+            $this->root,
+            'config/settings.json',
+            excludes: ['config/src/skip'],
+        );
         $integration = new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($this->root)));
-        self::assertSame(['config/src/a.php'], $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'));
+        self::assertSame(
+            ['config/src/a.php'],
+            $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'),
+        );
+    }
+
+    public function testRelativeExclusionsResolveFromFilesystemRoot(): void
+    {
+        $integration = new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem('/')));
+        $source = ltrim($this->root, '/') . '/config/src';
+        $configuration = [
+            'values' => ['paths' => [$this->root . '/config/src'], 'exclude' => [$source . '/skip'], 'semconv' => []],
+            'origins' => [],
+        ];
+
+        foreach (['default', 'cli', 'file'] as $origin) {
+            $configuration['origins']['exclude'] = $origin;
+            self::assertSame([$source . '/a.php'], $integration->discover($configuration, '/', '/', '/'));
+        }
+
+        $configuration['values']['exclude'] = ['./' . $source . '/skip'];
+        self::assertSame([$source . '/a.php'], $integration->discover($configuration, '/', '/', '/'));
+        $configuration['values']['exclude'] = ['.'];
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Explicit path is excluded.');
+        $integration->discover($configuration, '/', '/', '/');
     }
 
     public function testOutsideRootIsRejected(): void
     {
-        $configuration = new ConfigurationResolver()->resolve($this->root, null, paths: [$this->root . '-sibling/a.php']);
+        $configuration = new ConfigurationResolver()->resolve(
+            $this->root,
+            null,
+            paths: [$this->root . '-sibling/a.php'],
+        );
         $integration = new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($this->root)));
         $this->expectException(RuntimeException::class);
         $integration->discover($configuration, $this->root, $this->root, $this->root);
@@ -75,27 +119,58 @@ final class ResolvedSourceDiscoveryTest extends TestCase
 
     public function testConfiguredRegistryIsExcludedEvenWhenSemconvIsDisabled(): void
     {
-        file_put_contents($this->root . '/config/settings.json', '{"version":1,"paths":["src"],"semconv":{"enabled":false,"path":"src/a.php"}}');
+        file_put_contents(
+            $this->root . '/config/settings.json',
+            '{"version":1,"paths":["src"],"semconv":{"enabled":false,"path":"src/a.php"}}',
+        );
         $configuration = new ConfigurationResolver()->resolve($this->root, 'config/settings.json');
         $integration = new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($this->root)));
-        self::assertSame(['config/src/skip/b.php'], $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'));
+        self::assertSame(
+            ['config/src/skip/b.php'],
+            $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'),
+        );
     }
 
     public function testDotPathsAndExclusionsResolveAgainstTheirRespectiveBases(): void
     {
-        file_put_contents($this->root . '/config/settings.json', '{"version":1,"paths":["./src"],"exclude":["./src/skip"]}');
+        file_put_contents(
+            $this->root . '/config/settings.json',
+            '{"version":1,"paths":["./src"],"exclude":["./src/skip"]}',
+        );
         $integration = new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($this->root)));
         $configuration = new ConfigurationResolver()->resolve($this->root, 'config/settings.json');
-        self::assertSame(['config/src/a.php'], $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'));
+        self::assertSame(
+            ['config/src/a.php'],
+            $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'),
+        );
 
-        $configuration = new ConfigurationResolver()->resolve($this->root, 'config/settings.json', paths: ['.'], excludes: ['./config/src/skip']);
-        self::assertSame(['config/src/a.php', 'other/c.php'], $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'));
-        $configuration = new ConfigurationResolver()->resolve($this->root, 'config/settings.json', paths: ['./config/src'], excludes: ['./config/src/skip']);
-        self::assertSame(['config/src/a.php'], $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'));
+        $configuration = new ConfigurationResolver()->resolve(
+            $this->root,
+            'config/settings.json',
+            paths: ['.'],
+            excludes: ['./config/src/skip'],
+        );
+        self::assertSame(
+            ['config/src/a.php', 'other/c.php'],
+            $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'),
+        );
+        $configuration = new ConfigurationResolver()->resolve(
+            $this->root,
+            'config/settings.json',
+            paths: ['./config/src'],
+            excludes: ['./config/src/skip'],
+        );
+        self::assertSame(
+            ['config/src/a.php'],
+            $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'),
+        );
 
         file_put_contents($this->root . '/config/settings.json', '{"version":1,"exclude":["."]}');
         $configuration = new ConfigurationResolver()->resolve($this->root, 'config/settings.json', paths: ['.']);
-        self::assertSame(['other/c.php'], $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'));
+        self::assertSame(
+            ['other/c.php'],
+            $integration->discover($configuration, $this->root, $this->root, $this->root . '/config'),
+        );
     }
 
     public function testTraversalIsRejected(): void

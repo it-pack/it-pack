@@ -43,15 +43,24 @@ final class ConsoleProjectionTest extends TestCase
      */
     #[DataProvider('presenceCases')]
     #[CodeceptionDataProvider('presenceCases')]
-    public function testConsolePreservesConfigurationInputPresence(array $input, ?array $paths, ?string $config, ?bool $dryRun, ?array $excludes): void
-    {
+    public function testConsolePreservesConfigurationInputPresence(
+        array $input,
+        ?array $paths,
+        ?string $config,
+        ?bool $dryRun,
+        ?array $excludes,
+    ): void {
         $seen = null;
         $registry = new CommandRegistry();
-        new Registration()->register($registry, CommandName::Fix, static function (Request $request) use (&$seen): Result {
-            $seen = $request;
+        new Registration()->register(
+            $registry,
+            CommandName::Fix,
+            static function (Request $request) use (&$seen): Result {
+                $seen = $request;
 
-            return new Result($request->command, Status::Success, true);
-        });
+                return new Result($request->command, Status::Success, true);
+            },
+        );
         $tester = new ApplicationTester(new Application($registry, $this->bus($registry), 'test'));
 
         self::assertSame(0, $tester->run(['command' => 'fix', ...$input], ['capture_stderr_separately' => true]));
@@ -69,23 +78,40 @@ final class ConsoleProjectionTest extends TestCase
         yield 'explicit false' => [['--dry-run' => false], null, null, false, null];
         yield 'explicit true' => [['--dry-run' => true], null, null, true, null];
         yield 'empty config' => [['--config' => ''], null, '', null, null];
-        yield 'paths and exclusions' => [['paths' => ['src', 'tests'], '--exclude' => ['vendor', 'generated']], ['src', 'tests'], null, null, ['vendor', 'generated']];
+        yield 'paths and exclusions' => [
+            ['paths' => ['src', 'tests'], '--exclude' => ['vendor', 'generated']],
+            ['src', 'tests'], null, null, ['vendor', 'generated'],
+        ];
     }
 
     public function testConsoleAndProgrammaticDispatchShareUseCase(): void
     {
         $seen = [];
         $registry = new CommandRegistry();
-        new Registration()->register($registry, CommandName::Detect, static function (Request $request) use (&$seen): Result {
-            $seen[] = $request;
+        new Registration()->register(
+            $registry,
+            CommandName::Detect,
+            static function (Request $request) use (&$seen): Result {
+                $seen[] = $request;
 
-            return new Result($request->command, Status::Success, true);
-        });
+                return new Result($request->command, Status::Success, true);
+            },
+        );
         $bus = $this->bus($registry);
         $definition = $registry->definition('detect');
-        $direct = $bus->dispatch(new Command($definition->name(), new CommandInput(), new Request(CommandName::Detect, ['-source.php'], 'config.json', excludes: ['first', 'second'])));
+        $direct = $bus->dispatch(new Command(
+            $definition->name(),
+            new CommandInput(),
+            new Request(CommandName::Detect, ['-source.php'], 'config.json', excludes: ['first', 'second']),
+        ));
         $tester = new ApplicationTester(new Application($registry, $bus, 'test'));
-        self::assertSame(0, $tester->run(['command' => 'detect', 'paths' => ['-source.php'], '--config' => 'config.json', '--exclude' => ['first', 'second']], ['capture_stderr_separately' => true]));
+        self::assertSame(0, $tester->run(
+            [
+                'command' => 'detect', 'paths' => ['-source.php'], '--config' => 'config.json',
+                '--exclude' => ['first', 'second'],
+            ],
+            ['capture_stderr_separately' => true],
+        ));
         self::assertEquals($seen[0], $seen[1]);
         $result = $direct->payload();
         self::assertInstanceOf(Result::class, $result);
@@ -97,7 +123,11 @@ final class ConsoleProjectionTest extends TestCase
 
     public function testRealExecutableProvidesVersionWithoutConfiguration(): void
     {
-        $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', '--version'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', '--version'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
         self::assertIsResource($process);
         $stdout = stream_get_contents($pipes[1]);
         $stderr = stream_get_contents($pipes[2]);
@@ -110,7 +140,11 @@ final class ConsoleProjectionTest extends TestCase
 
     public function testRealExecutableDoesNotClaimUnimplementedWorkSucceeded(): void
     {
-        $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'detect'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'detect'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
         self::assertIsResource($process);
         $stdout = stream_get_contents($pipes[1]);
         $stderr = stream_get_contents($pipes[2]);
@@ -126,7 +160,13 @@ final class ConsoleProjectionTest extends TestCase
     public function testRealConfigurationCommandsDoNotScanAndExplainRedactsPaths(): void
     {
         foreach (['config:validate', 'config:explain'] as $command) {
-            $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', $command, '--format=json'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, sys_get_temp_dir(), []);
+            $process = proc_open(
+                [PHP_BINARY, __DIR__ . '/../../bin/disenchant', $command, '--format=json'],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                sys_get_temp_dir(),
+                [],
+            );
             self::assertIsResource($process);
             $stdout = stream_get_contents($pipes[1]);
             $stderr = stream_get_contents($pipes[2]);
@@ -158,7 +198,16 @@ final class ConsoleProjectionTest extends TestCase
         try {
             file_put_contents($config, '{"version":1,"output":{"format":"json"}}');
             foreach ([[], ['--format=text'], ['--format=json']] as $options) {
-                $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:explain', '--config=' . $config, ...$options], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, sys_get_temp_dir(), []);
+                $process = proc_open(
+                    [
+                        PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:explain',
+                        '--config=' . $config, ...$options,
+                    ],
+                    [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                    $pipes,
+                    sys_get_temp_dir(),
+                    [],
+                );
                 self::assertIsResource($process);
                 $stdout = stream_get_contents($pipes[1]);
                 $stderr = stream_get_contents($pipes[2]);
@@ -173,7 +222,10 @@ final class ConsoleProjectionTest extends TestCase
                     self::assertIsArray($data);
                     self::assertIsArray($data['configuration']);
                     self::assertIsArray($data['configuration']['output.format']);
-                    self::assertSame($options === [] ? 'file' : 'cli', $data['configuration']['output.format']['origin']);
+                    self::assertSame(
+                        $options === [] ? 'file' : 'cli',
+                        $data['configuration']['output.format']['origin'],
+                    );
                 }
             }
         } finally {
@@ -184,7 +236,13 @@ final class ConsoleProjectionTest extends TestCase
     public function testDefaultAndInvalidConfigurationFormats(): void
     {
         foreach ([['text', 0], ['invalid', 2], ['', 2]] as [$format, $exit]) {
-            $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:validate', '--format=' . $format], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, sys_get_temp_dir(), []);
+            $process = proc_open(
+                [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:validate', '--format=' . $format],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                sys_get_temp_dir(),
+                [],
+            );
             self::assertIsResource($process);
             $stdout = stream_get_contents($pipes[1]);
             $stderr = stream_get_contents($pipes[2]);
@@ -204,7 +262,13 @@ final class ConsoleProjectionTest extends TestCase
         self::assertTrue(rename($temporary, $path));
         try {
             file_put_contents($path, '{"version":1,"secret":"sensitive-value"}');
-            $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:explain', '--config=' . $path], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, sys_get_temp_dir(), []);
+            $process = proc_open(
+                [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:explain', '--config=' . $path],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                sys_get_temp_dir(),
+                [],
+            );
             self::assertIsResource($process);
             $stdout = stream_get_contents($pipes[1]);
             $stderr = stream_get_contents($pipes[2]);
@@ -221,7 +285,11 @@ final class ConsoleProjectionTest extends TestCase
 
     public function testRealExecutableAcceptsNegationAndLeadingDashPath(): void
     {
-        $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'fix', '--no-dry-run', '--', '-source.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'fix', '--no-dry-run', '--', '-source.php'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
         self::assertIsResource($process);
         $stdout = stream_get_contents($pipes[1]);
         $stderr = stream_get_contents($pipes[2]);
@@ -234,7 +302,11 @@ final class ConsoleProjectionTest extends TestCase
 
     public function testRealExecutableRejectsUnsupportedOptions(): void
     {
-        $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'detect', '--unsupported=a'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'detect', '--unsupported=a'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
         self::assertIsResource($process);
         $stdout = stream_get_contents($pipes[1]);
         $stderr = stream_get_contents($pipes[2]);
@@ -285,7 +357,11 @@ final class ConsoleProjectionTest extends TestCase
 
     public function testConflictingBooleanOptionsAreRejectedBeforeDispatch(): void
     {
-        $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'fix', '--dry-run', '--no-dry-run'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'fix', '--dry-run', '--no-dry-run'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
         self::assertIsResource($process);
         $stdout = stream_get_contents($pipes[1]);
         $stderr = stream_get_contents($pipes[2]);
@@ -331,28 +407,49 @@ final class ConsoleProjectionTest extends TestCase
 
     public function testCheckWithChangesExitsOne(): void
     {
-        self::assertSame(1, $this->statusExit(Status::Success, CommandName::Check, [new Change('src/File.php', 'source')]));
+        self::assertSame(1, $this->statusExit(
+            Status::Success,
+            CommandName::Check,
+            [new Change('src/File.php', 'source')],
+        ));
     }
 
     public function testDetectionWithChangesRemainsSuccessful(): void
     {
-        self::assertSame(0, $this->statusExit(Status::Success, CommandName::Detect, [new Change('src/File.php', 'source')]));
+        self::assertSame(0, $this->statusExit(
+            Status::Success,
+            CommandName::Detect,
+            [new Change('src/File.php', 'source')],
+        ));
     }
 
     public function testSuccessfulFixWithChangesExitsZero(): void
     {
-        self::assertSame(0, $this->statusExit(Status::Success, CommandName::Fix, [new Change('src/File.php', 'source')]));
+        self::assertSame(0, $this->statusExit(
+            Status::Success,
+            CommandName::Fix,
+            [new Change('src/File.php', 'source')],
+        ));
     }
 
     public function testSuccessfulDryRunWithChangesExitsOne(): void
     {
-        self::assertSame(1, $this->statusExit(Status::Success, CommandName::Fix, [new Change('src/File.php', 'source')], true));
+        self::assertSame(1, $this->statusExit(
+            Status::Success,
+            CommandName::Fix,
+            [new Change('src/File.php', 'source')],
+            true,
+        ));
     }
 
     public function testSuccessfulResultBecomesFailureOnOutputError(): void
     {
         $registry = new CommandRegistry();
-        new Registration()->register($registry, CommandName::Detect, static fn (Request $request): Result => new Result($request->command, Status::Success, true));
+        new Registration()->register(
+            $registry,
+            CommandName::Detect,
+            static fn (Request $request): Result => new Result($request->command, Status::Success, true),
+        );
         $definition = $registry->definition('detect');
         $command = new ProjectedCommand($definition, $this->bus($registry));
         $output = $this->createMock(ConsoleOutputInterface::class);
@@ -363,7 +460,11 @@ final class ConsoleProjectionTest extends TestCase
 
     public function testOutputFailureIsNotSuccess(): void
     {
-        $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'detect'], [1 => ['file', '/dev/full', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'detect'],
+            [1 => ['file', '/dev/full', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
         self::assertIsResource($process);
         $stderr = stream_get_contents($pipes[2]);
         fclose($pipes[2]);
@@ -374,7 +475,16 @@ final class ConsoleProjectionTest extends TestCase
     public function testSerializedReportLimitBelowLimitExitsZero(): void
     {
         $registry = new CommandRegistry();
-        new Registration()->register($registry, CommandName::Detect, static fn (Request $request): Result => new Result($request->command, Status::Success, true, findings: [new Finding('a')]));
+        new Registration()->register(
+            $registry,
+            CommandName::Detect,
+            static fn (Request $request): Result => new Result(
+                $request->command,
+                Status::Success,
+                true,
+                findings: [new Finding('a')],
+            ),
+        );
         $tester = new ApplicationTester(new Application($registry, $this->bus($registry), 'test'));
         self::assertSame(0, $tester->run(['command' => 'detect'], ['capture_stderr_separately' => true]));
         self::assertSame('', $tester->getErrorOutput());
@@ -385,7 +495,16 @@ final class ConsoleProjectionTest extends TestCase
         $finding = new Finding(str_repeat('a', 4096));
         $findings = array_fill(0, 3000, $finding);
         $registry = new CommandRegistry();
-        new Registration()->register($registry, CommandName::Detect, static fn (Request $request): Result => new Result($request->command, Status::Success, true, findings: $findings));
+        new Registration()->register(
+            $registry,
+            CommandName::Detect,
+            static fn (Request $request): Result => new Result(
+                $request->command,
+                Status::Success,
+                true,
+                findings: $findings,
+            ),
+        );
         $tester = new ApplicationTester(new Application($registry, $this->bus($registry), 'test'));
         self::assertSame(3, $tester->run(['command' => 'detect'], ['capture_stderr_separately' => true]));
         self::assertSame('', $tester->getDisplay());
@@ -393,10 +512,23 @@ final class ConsoleProjectionTest extends TestCase
     }
 
     /** @param list<Change> $changes */
-    private function statusExit(Status $status, CommandName $name = CommandName::Detect, array $changes = [], bool $dryRun = false): int
-    {
+    private function statusExit(
+        Status $status,
+        CommandName $name = CommandName::Detect,
+        array $changes = [],
+        bool $dryRun = false,
+    ): int {
         $registry = new CommandRegistry();
-        new Registration()->register($registry, $name, static fn (Request $request): Result => new Result($request->command, $status, $status === Status::Success, changes: $changes));
+        new Registration()->register(
+            $registry,
+            $name,
+            static fn (Request $request): Result => new Result(
+                $request->command,
+                $status,
+                $status === Status::Success,
+                changes: $changes,
+            ),
+        );
         $bus = $this->bus($registry);
         $tester = new ApplicationTester(new Application($registry, $bus, 'test'));
 
@@ -424,7 +556,11 @@ final class ConsoleProjectionTest extends TestCase
     /** @return array{int, string, string} */
     private function fixture(string ...$arguments): array
     {
-        $process = proc_open([PHP_BINARY, __DIR__ . '/../Support/Fixtures/console.php', ...array_values($arguments)], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../Support/Fixtures/console.php', ...array_values($arguments)],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
         self::assertIsResource($process);
         $stdout = stream_get_contents($pipes[1]);
         $stderr = stream_get_contents($pipes[2]);

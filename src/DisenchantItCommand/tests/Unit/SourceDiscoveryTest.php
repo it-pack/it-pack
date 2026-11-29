@@ -72,7 +72,10 @@ final class SourceDiscoveryTest extends TestCase
             default => ['Example.php'],
         });
         self::assertSame(
-            ['fixtures/Example.php', 'generated/Example.php', 'tests/Example.php', 'var/Example.php', 'vendor/Example.php'],
+            [
+                'fixtures/Example.php', 'generated/Example.php', 'tests/Example.php', 'var/Example.php',
+                'vendor/Example.php',
+            ],
             new SourceDiscovery($filesystem)->discover(['']),
         );
     }

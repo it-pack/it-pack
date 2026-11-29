@@ -31,7 +31,13 @@ final class ConfigurationResolverTest extends TestCase
 
     public function testDefaultsEnvironmentAndExplicitCli(): void
     {
-        $result = new ConfigurationResolver()->resolve($this->directory, null, ['DISENCHANT_MIN_OCCURRENCES' => '3', 'DISENCHANT_VERIFY_SYNTAX' => 'false'], [], []);
+        $result = new ConfigurationResolver()->resolve(
+            $this->directory,
+            null,
+            ['DISENCHANT_MIN_OCCURRENCES' => '3', 'DISENCHANT_VERIFY_SYNTAX' => 'false'],
+            [],
+            [],
+        );
         self::assertSame([], $result['values']['paths']);
         self::assertSame([], $result['values']['exclude']);
         self::assertSame(3, $result['values']['minOccurrences']);
@@ -57,8 +63,17 @@ final class ConfigurationResolverTest extends TestCase
 
     public function testDiscoveredFileIsResolved(): void
     {
-        file_put_contents($this->directory . '/disenchant.json', '{"version":1,"paths":["app"],"minOccurrences":2,"verification":{"syntax":true},"output":{},"exclude":["vendor/**"]}');
-        $result = new ConfigurationResolver()->resolve($this->directory, null, ['DISENCHANT_MIN_OCCURRENCES' => '4'], []);
+        file_put_contents(
+            $this->directory . '/disenchant.json',
+            '{"version":1,"paths":["app"],"minOccurrences":2,"verification":{"syntax":true},'
+                . '"output":{},"exclude":["vendor/**"]}',
+        );
+        $result = new ConfigurationResolver()->resolve(
+            $this->directory,
+            null,
+            ['DISENCHANT_MIN_OCCURRENCES' => '4'],
+            [],
+        );
         self::assertSame([], $result['values']['paths']);
         self::assertSame(['vendor/**'], $result['values']['exclude']);
         self::assertSame(4, $result['values']['minOccurrences']);
@@ -75,7 +90,10 @@ final class ConfigurationResolverTest extends TestCase
     {
         mkdir($this->directory . '/nested');
         try {
-            file_put_contents($this->directory . '/nested/settings.json', '{"version":1,"paths":["src"],"semconv":{"path":"registry.php"}}');
+            file_put_contents(
+                $this->directory . '/nested/settings.json',
+                '{"version":1,"paths":["src"],"semconv":{"path":"registry.php"}}',
+            );
             $result = new ConfigurationResolver()->resolve($this->directory, 'nested/settings.json');
             self::assertSame([$this->directory . '/nested/src'], $result['values']['paths']);
             self::assertIsArray($result['values']['semconv']);
@@ -100,13 +118,22 @@ final class ConfigurationResolverTest extends TestCase
 
     public function testNormalizesDotComponentsWithoutFilesystemResolution(): void
     {
-        file_put_contents($this->directory . '/disenchant.json', '{"version":1,"paths":["./src/.","."],"exclude":["./vendor/**","."],"semconv":{"path":"./registry.php"}}');
+        file_put_contents(
+            $this->directory . '/disenchant.json',
+            '{"version":1,"paths":["./src/.","."],"exclude":["./vendor/**","."],'
+                . '"semconv":{"path":"./registry.php"}}',
+        );
         $result = new ConfigurationResolver()->resolve($this->directory, null);
         self::assertSame([$this->directory . '/src', $this->directory], $result['values']['paths']);
         self::assertSame(['vendor/**', '.'], $result['values']['exclude']);
         self::assertIsArray($result['values']['semconv']);
         self::assertSame($this->directory . '/registry.php', $result['values']['semconv']['path']);
-        $result = new ConfigurationResolver()->resolve($this->directory, null, paths: ['./src', '.'], excludes: ['./tests/?oo']);
+        $result = new ConfigurationResolver()->resolve(
+            $this->directory,
+            null,
+            paths: ['./src', '.'],
+            excludes: ['./tests/?oo'],
+        );
         self::assertSame([$this->directory . '/src', $this->directory], $result['values']['paths']);
         self::assertSame(['tests/?oo'], $result['values']['exclude']);
     }
@@ -122,7 +149,10 @@ final class ConfigurationResolverTest extends TestCase
             ['exclude' => ['../vendor']],
             ['semconv' => ['path' => 'src/../registry.php']],
         ] as $fields) {
-            file_put_contents($this->directory . '/disenchant.json', json_encode(['version' => 1] + $fields, JSON_THROW_ON_ERROR));
+            file_put_contents(
+                $this->directory . '/disenchant.json',
+                json_encode(['version' => 1] + $fields, JSON_THROW_ON_ERROR),
+            );
             try {
                 new ConfigurationResolver()->resolve($this->directory, null, paths: ['src'], excludes: []);
                 self::fail('Expected invalid configuration.');
@@ -136,9 +166,16 @@ final class ConfigurationResolverTest extends TestCase
 
     public function testRejectsUnsafeCliPathsAndExclusions(): void
     {
-        foreach ([['../secret', false], ['src:secret', false], ['src\\secret', false], ["\xff", false], ['vendor/[ab]', true]] as [$path, $exclusion]) {
+        foreach ([
+            ['../secret', false], ['src:secret', false], ['src\\secret', false], ["\xff", false], ['vendor/[ab]', true],
+        ] as [$path, $exclusion]) {
             try {
-                new ConfigurationResolver()->resolve($this->directory, null, paths: $exclusion ? null : [$path], excludes: $exclusion ? [$path] : null);
+                new ConfigurationResolver()->resolve(
+                    $this->directory,
+                    null,
+                    paths: $exclusion ? null : [$path],
+                    excludes: $exclusion ? [$path] : null,
+                );
                 self::fail('Expected invalid configuration.');
             } catch (InvalidArgumentException $error) {
                 self::assertSame('Invalid configuration.', $error->getMessage());
@@ -172,7 +209,10 @@ final class ConfigurationResolverTest extends TestCase
 
     public function testPhpConfigurationIsNeverExecuted(): void
     {
-        file_put_contents($this->directory . '/config.php', '<?php file_put_contents("' . $this->directory . '/executed", "bad");');
+        file_put_contents(
+            $this->directory . '/config.php',
+            '<?php file_put_contents("' . $this->directory . '/executed", "bad");',
+        );
         try {
             new ConfigurationResolver()->resolve($this->directory, 'config.php');
             self::fail('Expected rejection.');
@@ -207,7 +247,13 @@ final class ConfigurationResolverTest extends TestCase
     /** @return array{int, string, string} */
     private function execute(string $command): array
     {
-        $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/disenchant', $command], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $this->directory, []);
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', $command],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+            $this->directory,
+            [],
+        );
         self::assertIsResource($process);
         $output = stream_get_contents($pipes[1]);
         $error = stream_get_contents($pipes[2]);

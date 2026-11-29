@@ -18,9 +18,18 @@ final readonly class ResolvedSourceDiscoveryFactory implements ResolvedSourceDis
      * Requires a stable, canonical root: path checks cannot prevent concurrent
      * filesystem replacement or authorize later reads of discovered files.
      */
-    public function build(string $root, int $maxFiles = 10000, int $maxFileBytes = 1000000, int $maxTotalBytes = 104857600, int $maxEntries = 100000): ResolvedSourceDiscoveryInterface
-    {
-        if ($root === '' || $root[0] !== '/' || strlen($root) > 4096 || str_contains($root, '\\') || str_contains($root, ':') || preg_match('//u', $root) !== 1 || preg_match('/[\x00-\x1f\x7f]/', $root) === 1) {
+    public function build(
+        string $root,
+        int $maxFiles = 10000,
+        int $maxFileBytes = 1000000,
+        int $maxTotalBytes = 104857600,
+        int $maxEntries = 100000,
+    ): ResolvedSourceDiscoveryInterface {
+        if (
+            $root === '' || $root[0] !== '/' || strlen($root) > 4096
+            || str_contains($root, '\\') || str_contains($root, ':')
+            || preg_match('//u', $root) !== 1 || preg_match('/[\x00-\x1f\x7f]/', $root) === 1
+        ) {
             throw new RuntimeException('Invalid discovery root.');
         }
         $current = '';

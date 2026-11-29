@@ -10,6 +10,8 @@ use RuntimeException;
 final readonly class SourceReader implements SourceReaderInterface
 {
     private string $root;
+    private int $rootDevice;
+    private int $rootInode;
 
     public function __construct(string $root)
     {
@@ -17,7 +19,14 @@ final readonly class SourceReader implements SourceReaderInterface
         if ($resolved === false || !is_dir($resolved) || is_link($root)) {
             throw new RuntimeException('Invalid source root.');
         }
+        clearstatcache(true, $resolved);
+        $stat = @lstat($resolved);
+        if ($stat === false || ($stat['mode'] & 0o170000) !== 0o040000) {
+            throw new RuntimeException('Invalid source root.');
+        }
         $this->root = rtrim($resolved, '/') . '/';
+        $this->rootDevice = $stat['dev'];
+        $this->rootInode = $stat['ino'];
     }
 
     public function read(array $paths, int $maxFileBytes, int $maxTotalBytes): array
@@ -44,8 +53,10 @@ final readonly class SourceReader implements SourceReaderInterface
             throw new RuntimeException('Invalid source input limits.');
         }
         $current = $this->readOne($path, $maxFileBytes);
-        if ($current['device'] !== $snapshot['device'] || $current['inode'] !== $snapshot['inode']
-            || $current['mode'] !== $snapshot['mode'] || !hash_equals($snapshot['fingerprint'], $current['fingerprint'])) {
+        if (
+            $current['device'] !== $snapshot['device'] || $current['inode'] !== $snapshot['inode']
+            || $current['mode'] !== $snapshot['mode'] || !hash_equals($snapshot['fingerprint'], $current['fingerprint'])
+        ) {
             throw new RuntimeException('Source file changed.');
         }
     }
@@ -85,12 +96,22 @@ final readonly class SourceReader implements SourceReaderInterface
             $this->validatePath($path);
             clearstatcache(true, $absolute);
             $named = @lstat($absolute);
-            if ($after === false || $named === false || $after['dev'] !== $before['dev'] || $after['ino'] !== $before['ino']
-                || $named['dev'] !== $before['dev'] || $named['ino'] !== $before['ino'] || $named['mode'] !== $before['mode']
-                || $after['size'] !== $before['size'] || $after['mtime'] !== $before['mtime'] || $after['ctime'] !== $before['ctime']) {
+            if (
+                $after === false || $named === false || $after['dev'] !== $before['dev']
+                || $after['ino'] !== $before['ino'] || $named['dev'] !== $before['dev']
+                || $named['ino'] !== $before['ino'] || $named['mode'] !== $before['mode']
+                || $after['size'] !== $before['size'] || $after['mtime'] !== $before['mtime']
+                || $after['ctime'] !== $before['ctime']
+            ) {
                 throw new RuntimeException('Source file changed.');
             }
-            return ['content' => $content, 'fingerprint' => hash('sha256', $content), 'device' => $before['dev'], 'inode' => $before['ino'], 'mode' => $before['mode']];
+            return [
+                'content' => $content,
+                'fingerprint' => hash('sha256', $content),
+                'device' => $before['dev'],
+                'inode' => $before['ino'],
+                'mode' => $before['mode'],
+            ];
         } finally {
             fclose($stream);
         }
@@ -103,7 +124,13 @@ final readonly class SourceReader implements SourceReaderInterface
             || preg_match('~(?:^|/)(?:\.{1,2}|)(?:/|$)~', $path) === 1) {
             throw new RuntimeException('Invalid source path.');
         }
-        $current = rtrim($this->root, '/');
+        $current = $this->root === '/' ? '/' : rtrim($this->root, '/');
+        clearstatcache(true, $current);
+        $root = @lstat($current);
+        if ($root === false || ($root['mode'] & 0o170000) !== 0o040000
+            || $root['dev'] !== $this->rootDevice || $root['ino'] !== $this->rootInode) {
+            throw new RuntimeException('Unsafe source root.');
+        }
         foreach (explode('/', $path) as $component) {
             $current .= '/' . $component;
             clearstatcache(true, $current);

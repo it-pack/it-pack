@@ -20,8 +20,13 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
     {
     }
 
-    public function resolve(string $directory, ?string $file, array $environment = [], ?array $paths = null, ?array $excludes = null): array
-    {
+    public function resolve(
+        string $directory,
+        ?string $file,
+        array $environment = [],
+        ?array $paths = null,
+        ?array $excludes = null,
+    ): array {
         if (!str_starts_with($directory, '/') || str_contains($directory, "\0")) {
             throw new InvalidArgumentException('Invalid configuration.');
         }
@@ -61,7 +66,9 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
         }
         $factory = new ConfigurationDocumentFactory();
         $documents = [];
-        foreach (['default' => $defaults, 'file' => $config, 'environment' => $env, 'cli' => $cli] as $origin => $data) {
+        foreach (
+            ['default' => $defaults, 'file' => $config, 'environment' => $env, 'cli' => $cli] as $origin => $data
+        ) {
             $documents[] = $factory->build($data, Format::JSON, $origin);
         }
         $graph = new ConfigurationPipeline()->run($documents);
@@ -77,7 +84,8 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
             throw new RuntimeException('Unable to read configuration.');
         }
         $path = $file ?? 'disenchant.json';
-        if ($path === '' || strlen($path) > 4096 || preg_match('/[\x00-\x1f\x7f]/', $path) !== 0 || str_contains($path, '://') || !str_ends_with($path, '.json')) {
+        if ($path === '' || strlen($path) > 4096 || preg_match('/[\x00-\x1f\x7f]/', $path) !== 0
+            || str_contains($path, '://') || !str_ends_with($path, '.json')) {
             throw new RuntimeException('Unable to read configuration.');
         }
         $path = str_starts_with($path, '/') ? $path : $directory . '/' . $path;
@@ -95,7 +103,8 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
         }
         try {
             $opened = fstat($handle);
-            if ($opened === false || ($opened['mode'] & 0o170000) !== 0o100000 || $opened['dev'] !== $stat['dev'] || $opened['ino'] !== $stat['ino']) {
+            if ($opened === false || ($opened['mode'] & 0o170000) !== 0o100000
+                || $opened['dev'] !== $stat['dev'] || $opened['ino'] !== $stat['ino']) {
                 throw new RuntimeException('Unable to read configuration.');
             }
             $json = stream_get_contents($handle, 262145);
@@ -141,7 +150,9 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
         }
         $result = [];
         foreach ($value as $path) {
-            if (!is_string($path) || $path === '' || strlen($path) > 4096 || preg_match('//u', $path) !== 1 || preg_match('/[\x00-\x1f\x7f]/', $path) !== 0 || strpbrk($path, '\\:') !== false || ($exclusion && strpbrk($path, '[]') !== false)) {
+            if (!is_string($path) || $path === '' || strlen($path) > 4096 || preg_match('//u', $path) !== 1
+                || preg_match('/[\x00-\x1f\x7f]/', $path) !== 0 || strpbrk($path, '\\:') !== false
+                || ($exclusion && strpbrk($path, '[]') !== false)) {
                 throw new InvalidArgumentException('Invalid configuration.');
             }
             $path = $absolute && !str_starts_with($path, '/') ? $base . '/' . $path : $path;

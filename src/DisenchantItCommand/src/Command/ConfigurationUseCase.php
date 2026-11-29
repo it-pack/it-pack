@@ -44,11 +44,29 @@ final readonly class ConfigurationUseCase
                 ? new ConfigurationExplanation($resolved['values'], $resolved['origins'])
                 : null;
 
-            return new Result($request->command, Status::Success, true, configuration: $explanation, outputFormat: $format);
+            return new Result(
+                $request->command,
+                Status::Success,
+                true,
+                configuration: $explanation,
+                outputFormat: $format,
+            );
         } catch (InvalidArgumentException | ValueError) {
-            return new Result($request->command, Status::Invalid, false, diagnostics: [new Diagnostic(DiagnosticCode::ConfigInvalid)], outputFormat: $request->format ?? 'json');
+            return new Result(
+                $request->command,
+                Status::Invalid,
+                false,
+                diagnostics: [new Diagnostic(DiagnosticCode::ConfigInvalid)],
+                outputFormat: $request->format ?? 'json',
+            );
         } catch (RuntimeException) {
-            return new Result($request->command, Status::Failed, false, diagnostics: [new Diagnostic(DiagnosticCode::ConfigRead)], outputFormat: $request->format ?? 'json');
+            return new Result(
+                $request->command,
+                Status::Failed,
+                false,
+                diagnostics: [new Diagnostic(DiagnosticCode::ConfigRead)],
+                outputFormat: $request->format ?? 'json',
+            );
         }
     }
 }

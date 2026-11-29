@@ -14,5 +14,10 @@ interface ResolvedSourceDiscoveryInterface
      * @param array{values: array<string, mixed>, origins: array<string, string>} $configuration
      * @return list<string>
      */
-    public function discover(array $configuration, string $root, string $invocationDirectory, string $configurationDirectory): array;
+    public function discover(
+        array $configuration,
+        string $root,
+        string $invocationDirectory,
+        string $configurationDirectory,
+    ): array;
 }

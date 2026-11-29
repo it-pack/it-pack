@@ -13,8 +13,12 @@ final readonly class RootBoundSourceDiscovery implements ResolvedSourceDiscovery
     {
     }
 
-    public function discover(array $configuration, string $root, string $invocationDirectory, string $configurationDirectory): array
-    {
+    public function discover(
+        array $configuration,
+        string $root,
+        string $invocationDirectory,
+        string $configurationDirectory,
+    ): array {
         if ($root !== $this->root) {
             throw new RuntimeException('Discovery root does not match the pinned root.');
         }

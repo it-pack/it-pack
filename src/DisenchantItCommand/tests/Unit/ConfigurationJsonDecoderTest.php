@@ -44,7 +44,12 @@ final class ConfigurationJsonDecoderTest extends TestCase
 
     public function testAcceptsFieldLimits(): void
     {
-        $json = json_encode(['version' => 1, 'minOccurrences' => 999999, 'paths' => array_fill(0, 1000, 'src'), 'exclude' => [str_repeat('a', 4096)]], JSON_THROW_ON_ERROR);
+        $json = json_encode([
+            'version' => 1,
+            'minOccurrences' => 999999,
+            'paths' => array_fill(0, 1000, 'src'),
+            'exclude' => [str_repeat('a', 4096)],
+        ], JSON_THROW_ON_ERROR);
         $decoded = new ConfigurationJsonDecoder()->decode($json);
         self::assertIsArray($decoded->paths);
         self::assertIsArray($decoded->exclude);
@@ -100,8 +105,12 @@ final class ConfigurationJsonDecoderTest extends TestCase
         yield 'minimum occurrences must be an integer' => ['{"version":1,"minOccurrences":"2"}'];
         yield 'minimum occurrences must be positive' => ['{"version":1,"minOccurrences":0}'];
         yield 'minimum occurrences maximum' => ['{"version":1,"minOccurrences":1000000}'];
-        yield 'too many paths' => [json_encode(['version' => 1, 'paths' => array_fill(0, 1001, 'src')], JSON_THROW_ON_ERROR)];
-        yield 'path too long' => [json_encode(['version' => 1, 'paths' => [str_repeat('a', 4097)]], JSON_THROW_ON_ERROR)];
+        yield 'too many paths' => [
+            json_encode(['version' => 1, 'paths' => array_fill(0, 1001, 'src')], JSON_THROW_ON_ERROR),
+        ];
+        yield 'path too long' => [
+            json_encode(['version' => 1, 'paths' => [str_repeat('a', 4097)]], JSON_THROW_ON_ERROR),
+        ];
         yield 'empty path' => ['{"version":1,"paths":[""]}'];
         yield 'path control character' => ['{"version":1,"paths":["a\\nb"]}'];
         yield 'stream wrapper path' => ['{"version":1,"paths":["file://src"]}'];
@@ -112,6 +121,35 @@ final class ConfigurationJsonDecoderTest extends TestCase
         yield 'semconv path must be nullable string' => ['{"version":1,"semconv":{"path":42}}'];
         yield 'last duplicate is invalid' => ['{"version":1,"version":2}'];
         yield 'last escaped duplicate is invalid' => ['{"version":1,"\\u0076ersion":"1"}'];
+    }
+
+    #[DataProvider('forbiddenPathCharacters')]
+    #[CodeceptionDataProvider('forbiddenPathCharacters')]
+    public function testRejectsForbiddenCharactersInPaths(string $json): void
+    {
+        $this->assertInvalid($json);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function forbiddenPathCharacters(): iterable
+    {
+        foreach (array_merge(range(0, 31), [127]) as $code) {
+            foreach ([
+                'start' => chr($code) . 'src',
+                'middle' => 's' . chr($code) . 'rc',
+                'end' => 'src' . chr($code),
+            ] as $position => $path) {
+                foreach ([
+                    'paths' => ['paths' => [$path]],
+                    'exclude' => ['exclude' => [$path]],
+                    'semconv.path' => ['semconv' => ['path' => $path]],
+                ] as $field => $configuration) {
+                    yield sprintf('%s control %02x at %s', $field, $code, $position) => [
+                        json_encode(['version' => 1] + $configuration, JSON_THROW_ON_ERROR),
+                    ];
+                }
+            }
+        }
     }
 
     public function testRejectsOversizedInput(): void

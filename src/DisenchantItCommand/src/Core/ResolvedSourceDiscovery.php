@@ -14,8 +14,12 @@ final readonly class ResolvedSourceDiscovery implements ResolvedSourceDiscoveryI
     {
     }
 
-    public function discover(array $configuration, string $root, string $invocationDirectory, string $configurationDirectory): array
-    {
+    public function discover(
+        array $configuration,
+        string $root,
+        string $invocationDirectory,
+        string $configurationDirectory,
+    ): array {
         $root = $this->absolute($root);
         $invocationDirectory = $this->absolute($invocationDirectory);
         $configurationDirectory = $this->absolute($configurationDirectory);
@@ -42,7 +46,10 @@ final readonly class ResolvedSourceDiscovery implements ResolvedSourceDiscoveryI
             if (!is_string($exclusion) || $exclusion === '') {
                 throw new RuntimeException('Invalid discovery configuration.');
             }
-            $relativeExclusions[] = $this->relative($root, str_starts_with($exclusion, '/') ? $exclusion : $base . '/' . $exclusion);
+            $relativeExclusions[] = $this->relative(
+                $root,
+                str_starts_with($exclusion, '/') ? $exclusion : rtrim($base, '/') . '/' . $exclusion,
+            );
         }
         $semconv = $values['semconv'] ?? null;
         if (!is_array($semconv)) {
@@ -53,7 +60,11 @@ final readonly class ResolvedSourceDiscovery implements ResolvedSourceDiscoveryI
             throw new RuntimeException('Invalid discovery configuration.');
         }
 
-        return $this->discovery->discover($relativePaths, $relativeExclusions, $registry === null ? null : $this->relative($root, $registry));
+        return $this->discovery->discover(
+            $relativePaths,
+            $relativeExclusions,
+            $registry === null ? null : $this->relative($root, $registry),
+        );
     }
 
     private function relative(string $root, string $path): string
@@ -72,7 +83,11 @@ final readonly class ResolvedSourceDiscovery implements ResolvedSourceDiscoveryI
 
     private function absolute(string $path): string
     {
-        if ($path === '' || !str_starts_with($path, '/') || strlen($path) > 4096 || str_contains($path, '\\') || str_contains($path, ':') || preg_match('//u', $path) !== 1 || preg_match('/[\x00-\x1f\x7f]/', $path) === 1) {
+        if (
+            $path === '' || !str_starts_with($path, '/') || strlen($path) > 4096
+            || str_contains($path, '\\') || str_contains($path, ':')
+            || preg_match('//u', $path) !== 1 || preg_match('/[\x00-\x1f\x7f]/', $path) === 1
+        ) {
             throw new RuntimeException('Invalid discovery path.');
         }
         $path = rtrim($path, '/');

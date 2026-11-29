@@ -46,7 +46,18 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
             if (++$entries > $this->maxEntries) {
                 throw new RuntimeException('Discovery entry limit exceeded.');
             }
-            $this->processEntry($path, $explicit, $registry, $excludedPaths, $patterns, $seen, $stack, $entries, $files, $total);
+            $this->processEntry(
+                $path,
+                $explicit,
+                $registry,
+                $excludedPaths,
+                $patterns,
+                $seen,
+                $stack,
+                $entries,
+                $files,
+                $total,
+            );
         }
         if ($files === []) {
             throw new RuntimeException('No source files matched.');
@@ -116,8 +127,18 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
      * @param list<array{string, bool}> $stack
      * @param list<string> $files
      */
-    private function processEntry(string $path, bool $explicit, ?string $registry, array $excludedPaths, array $patterns, array &$seen, array &$stack, int $entries, array &$files, int &$total): void
-    {
+    private function processEntry(
+        string $path,
+        bool $explicit,
+        ?string $registry,
+        array $excludedPaths,
+        array $patterns,
+        array &$seen,
+        array &$stack,
+        int $entries,
+        array &$files,
+        int &$total,
+    ): void {
         if ($this->isExcluded($path, $registry, $excludedPaths, $patterns)) {
             $this->rejectExplicitExclusion($explicit);
             return;
@@ -146,7 +167,9 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
      */
     private function isExcluded(string $path, ?string $registry, array $excludedPaths, array $patterns): bool
     {
-        return $path === $registry || isset($excludedPaths['']) || $this->hasExcludedPrefix($path, $excludedPaths, $patterns);
+        return $path === $registry
+            || isset($excludedPaths[''])
+            || $this->hasExcludedPrefix($path, $excludedPaths, $patterns);
     }
 
     /**
@@ -238,8 +261,14 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
      * @param array<string, bool> $seen
      * @param list<string> $files
      */
-    private function processFile(string $path, bool $explicit, array $entry, array &$seen, array &$files, int &$total): void
-    {
+    private function processFile(
+        string $path,
+        bool $explicit,
+        array $entry,
+        array &$seen,
+        array &$files,
+        int &$total,
+    ): void {
         if ($entry['type'] !== 'file') {
             throw new RuntimeException('Unsafe source entry.');
         }
@@ -260,7 +289,10 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
 
     private function validateFileLimits(int $size, int $total, int $count): void
     {
-        if ($size < 0 || $size > $this->maxFileBytes || $size > $this->maxTotalBytes - $total || $count >= $this->maxFiles) {
+        if (
+            $size < 0 || $size > $this->maxFileBytes
+            || $size > $this->maxTotalBytes - $total || $count >= $this->maxFiles
+        ) {
             throw new RuntimeException('Source input limit exceeded.');
         }
     }

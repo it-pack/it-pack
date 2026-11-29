@@ -33,6 +33,8 @@ not yet wired into the executable scanning commands. The discovery factory binds
 filesystem adapter and resolved-discovery component to one canonical root; all
 selections, exclusions and registry destinations must lie within it. Source snapshots
 support ordinary change detection but do not provide race-proof filesystem containment.
+In particular, a file replaced by a FIFO between its type check and `fopen()` can block
+the reader; use an isolated, stable checkout where concurrent replacement is not possible.
 
 The provisional programmatic contracts in `src/Command/` register individual
 handlers with CommandIt's registry and accept injected use cases without constructing
