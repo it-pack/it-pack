@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
-use InvalidArgumentException;
+use ValueError;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -122,7 +122,10 @@ final class ConfigurationJsonDecoderTest extends TestCase
     public function testAcceptsExactByteLimit(): void
     {
         $json = '{"version":1}';
-        self::assertInstanceOf(stdClass::class, new ConfigurationJsonDecoder()->decode($json . str_repeat(' ', 262144 - strlen($json))));
+        self::assertInstanceOf(
+            stdClass::class,
+            new ConfigurationJsonDecoder()->decode($json . str_repeat(' ', 262144 - strlen($json)))
+        );
     }
 
     public function testRejectsExcessiveDepth(): void
@@ -138,11 +141,7 @@ final class ConfigurationJsonDecoderTest extends TestCase
 
     private function assertInvalid(string $json): void
     {
-        try {
-            new ConfigurationJsonDecoder()->decode($json);
-            self::fail('Expected invalid configuration.');
-        } catch (InvalidArgumentException $exception) {
-            self::assertSame('Invalid configuration.', $exception->getMessage());
-        }
+        $this->expectException(ValueError::class);
+        new ConfigurationJsonDecoder()->decode($json);
     }
 }

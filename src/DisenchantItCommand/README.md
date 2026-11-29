@@ -7,8 +7,9 @@ production use. The command names `detect`, `check`, `fix`, `config:validate` an
 they do not read, analyze or change target files. Configuration resolution,
 discovery, reporting, planning and rewriting are future implementation phases.
 
-Phase 2 currently provides an isolated bounded JSON decoder and an injected discovery
-policy for testing. Symfony Finder is the selected traversal dependency; the filesystem
+Phase 2 currently provides an isolated bounded JSON decoder with JSON Schema validation
+and an injected discovery policy for testing. Duplicate JSON object keys use PHP's
+last-key-wins behavior. Symfony Finder is the selected traversal dependency; the filesystem
 adapter using it is not implemented yet. The provisional
 configuration resolver does not load configuration files, and its point-in-time pathname
 probe is not a secure discovery guarantee. All executable commands, including

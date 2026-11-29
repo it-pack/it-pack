@@ -191,6 +191,25 @@ factory. Unsupported options must fail validation, never silently do nothing.
 
 ## 6. Configuration Contract
 
+Decode configuration with PHP's JSON decoder and validate the resulting object against
+JSON Schema using `justinrainbow/json-schema`. JSON objects remain distinct from arrays
+for validation. Duplicate object keys follow PHP's last-key-wins behavior, including
+equivalent escaped keys; schema validation cannot detect keys already discarded by the
+decoder. Keep bounded input and depth limits, reject invalid structures and unsupported
+fields, and avoid maintaining a second custom JSON parser. This replaces the earlier
+Phase 0 duplicate-key rejection decision.
+
+The provisional schema is shipped as
+`src/DisenchantItCommand/schema/configuration.schema.json`. It requires `version: 1`
+and defines `paths`, `exclude`, `minOccurrences`, `promotion`, `output`, `verification`
+and `semconv`, rejecting unknown properties. Path lists are capped at 1,000 entries;
+individual path strings at 4,096 characters when `mbstring` is available, otherwise
+4,096 bytes; `minOccurrences` is 1–999,999.
+The JSON input limit remains 256 KiB and nesting is limited to 32 containers. These are
+schema-validation rules, not a claim that file loading or every setting is implemented.
+Before file-loading integration, reconcile the schema's environment-dependent path
+length limit with the resolver's existing byte-based limit.
+
 Use ConfigureIt for resolution and validation, with one explicit layer strategy:
 defaults < selected config file < documented environment variables < explicitly
 supplied CLI arguments/options. Track absence separately from `false`, zero, empty
@@ -239,8 +258,10 @@ Proposed JSON configuration, subject to the final schema and adapter capabilitie
    separator behavior. Pass a stable root-relative path to the SDK. Sort discovered
    files deterministically. Define overlapping roots, duplicate paths, unreadable
    files, unsupported extensions and empty matches; do not silently skip errors.
-2. Default to regular `.php` files, no symlink following, and explicit exclusions for
-   dependencies, generated files and the configured registry. Enforce root boundaries
+2. Default to regular `.php` files and no symlink following. Do not exclude directories
+   based on their names; honor caller-configured exclusions and exclude the configured
+   registry. Reconcile the SDK's separate default scope before reporting any discovered
+   file as analyzed. Enforce root boundaries
    after canonicalization, including registry destinations. Define explicit-file
    versus excluded-path behavior and test both. Avoid scanning the registry as input.
 3. Read each file as bytes with configured per-file and total limits; fingerprint the

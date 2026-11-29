@@ -10,6 +10,11 @@ checkout and dependencies used for implementation.
 by the trusted development-checkout model in [CLI_PLAN.md](CLI_PLAN.md#development-tool-trust-model).
 The probes below remain historical evidence of what pathname checks do and do not
 guarantee; they do not make a native race-proof adapter a Phase 2 prerequisite.
+The earlier directory-exclusion defaults below are also superseded: discovery must not
+exclude directories by name, and must honor explicit exclusions and the registry rule.
+The earlier duplicate-key rejection requirement is superseded as well. Configuration
+uses PHP's JSON decoding behavior, where the last duplicate object key wins, followed by
+JSON Schema validation. The decoder does not maintain a separate JSON parser.
 
 ## Confirmed Direction
 

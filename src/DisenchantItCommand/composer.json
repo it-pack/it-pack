@@ -28,6 +28,7 @@
         "it-pack/command-it": "^1.1",
         "it-pack/configure-it": "^1.1",
         "it-pack/disenchant-it": "^1.1",
+        "justinrainbow/json-schema": "^6.16",
         "symfony/console": "^8.0",
         "symfony/finder": "^8.0"
     },

@@ -212,8 +212,9 @@ development-checkout model in [CLI_PLAN.md](CLI_PLAN.md#development-tool-trust-m
 the adapter itself is not yet implemented.
 Race-proof containment against an adversarial concurrent process is not a Phase 2 gate;
 practical path and symlink checks and explicit limits remain required.
-An isolated JSON decoder now rejects duplicate decoded keys and enforces byte and depth
-limits. A provisional resolver exercises ConfigureIt defaults, environment and CLI list
+An isolated JSON decoder enforces byte and depth limits and validates the decoded
+configuration against JSON Schema. Duplicate object keys follow PHP's last-key-wins
+behavior. A provisional resolver exercises ConfigureIt defaults, environment and CLI list
 precedence, but does not load or validate configuration files. Its pathname probe is not
 a secure discovery guarantee. The executable's configuration commands remain fail-closed;
 they must not report a complete validation or explanation until file selection,
@@ -225,7 +226,7 @@ not passed.
 
 ### 2.1 Configuration
 
-- [ ] Address Phase 0 loader probes: duplicate decoded keys, bounded reads, object/list
+- [ ] Address Phase 0 loader probes: bounded reads, object/list
   identity, structural conflicts, environment newline injection and safe provenance.
 - [ ] Define the versioned typed schema, defaults, validation, bounds, path bases,
   unknown-key policy, migration policy and per-field list replacement/append rules.
@@ -257,8 +258,9 @@ not passed.
   stable root-relative SDK paths, sorted results and defined separator/case behavior.
 - [ ] Define overlapping roots, duplicate paths, explicit files versus exclusions,
   missing/unreadable files, unsupported extensions and empty-match behavior.
-- [ ] Default to regular `.php` files, no symlink following and explicit exclusions for
-  dependencies, generated files and the configured SemConv registry.
+- [ ] Default to regular `.php` files and no symlink following. Honor caller-configured
+  exclusions and exclude the configured SemConv registry; do not exclude directories
+  by name. Reconcile the SDK's separate scope defaults before reporting results.
 - [ ] Enforce canonical root boundaries for input and registry destinations; reject
   traversal, detected symlinks and unsafe or conflicting paths, without claiming a
   race-proof sandbox.
