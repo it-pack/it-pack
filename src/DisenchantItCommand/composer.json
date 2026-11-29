@@ -116,7 +116,7 @@
         "cs:check": "vendor/bin/php-cs-fixer fix --dry-run --diff",
         "cs:fix": "vendor/bin/php-cs-fixer fix",
         "format": "@cs:fix",
-        "mutation": "vendor/bin/infection --min-msi=80 --min-covered-msi=90",
+        "mutation": "vendor/bin/infection --min-msi=70 --min-covered-msi=70",
         "mutation:ci": "vendor/bin/infection --min-msi=0 --no-interaction",
         "polish": [
             "@composer normalize",

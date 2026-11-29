@@ -29,7 +29,8 @@ Run untrusted contributions in isolated CI with restricted credentials and permi
 
 Use Symfony Finder, an explicit runtime dependency of the command package, for filesystem
 traversal behind the discovery adapter rather than maintaining a custom traversal engine.
-The adapter and its integration tests remain to be implemented. Finder can select and filter files and provide
+The adapter and its integration tests are implemented; see the checklist for remaining
+work and verification. Finder can select and filter files and provide
 relative paths, but does not itself guarantee protection against an adversary changing
 paths concurrently. In particular, file symlinks can appear in results without
 `followLinks()`, and its sorting methods collect results. Explicitly handle symlinks,
