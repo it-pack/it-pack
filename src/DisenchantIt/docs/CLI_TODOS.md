@@ -350,6 +350,24 @@ newer than some versions allowed by the existing
 `^1.1` SDK constraint: coordinate an SDK release and minimum version before publishing.
 Further feature-matrix, bounds and failure coverage is needed before the gates pass.
 
+Additional integration coverage invokes the real executable with configured exclusions,
+explicit excluded paths, and CLI path/exclusion replacement, checking private output
+and unchanged source bytes. SDK-backed detection tests cover per-file occurrence
+thresholds, reported locations and counts, and suppression of previously collected
+findings when a later file fails to parse. The console format test now propagates JSON
+decoding errors instead of swallowing them. The detection loop still maps any thrown
+error in that loop to `DIC_PARSE_FAILED`, including non-parser failures; distinguish
+and test these failures before treating diagnostic details as stable. These tests do
+not establish the complete Phase 2 or Phase 3 gates.
+On PHP 8.5.13, a subsequent full quality run passed style, static analysis,
+architecture and 522 tests / 1,055 assertions, but failed mutation testing at
+68.53% MSI (563 killed, 259 escaped, one timeout out of 823 mutants), below the
+temporary 70% threshold. The production audit in that run was not reached; a
+separate full dependency audit found no advisories and reported the abandoned
+development dependency `doctrine/annotations`. An earlier quiet quality attempt
+failed at the test stage without exposing the failure; subsequent standalone and
+quality-run tests passed, so its cause remains unconfirmed.
+
 ### 3.1 Integrate Detection
 
 - [ ] Pass source bytes and stable relative paths to the SDK; preserve its classification,

@@ -68,4 +68,73 @@ final class DetectionUseCaseTest extends TestCase
         self::assertSame(DiagnosticCode::ReportLimit, $result->diagnostics[0]->code);
         self::assertStringNotContainsString('secret_token', json_encode($result, JSON_THROW_ON_ERROR));
     }
+
+    public function testDetectionReportsOnlyOccurrencesMeetingPerFileThreshold(): void
+    {
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willReturn(['values' => [
+            'output' => ['format' => 'json', 'includeSourceDetails' => false],
+            'promotion' => ['fqcn' => false],
+            'verification' => ['syntax' => false],
+            'semconv' => ['enabled' => false],
+            'minOccurrences' => 2,
+        ], 'origins' => []]);
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['first.php', 'second.php']);
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([
+            'first.php' => [
+                'content' => "<?php class Example {\nfunction a() { return 'secret_token'; }\nfunction b() { return 'secret_token'; }\n}",
+                'fingerprint' => '', 'device' => 0, 'inode' => 0, 'mode' => 0,
+            ],
+            'second.php' => [
+                'content' => "<?php class Other { function a() { return 'secret_token'; } }",
+                'fingerprint' => '', 'device' => 0, 'inode' => 0, 'mode' => 0,
+            ],
+        ]);
+
+        $result = new DetectionUseCase($resolver, $factory, $reader, '/root', '/root')(
+            new Request(CommandName::Detect),
+        );
+
+        self::assertSame(Status::Success, $result->status);
+        self::assertTrue($result->complete);
+        self::assertSame(['files' => 2, 'findings' => 2], $result->counts);
+        self::assertSame(['first.php', 'first.php'], array_column($result->findings, 'path'));
+        self::assertSame([2, 3], array_column($result->findings, 'line'));
+        self::assertSame([], $result->changes);
+        self::assertStringNotContainsString('secret_token', json_encode($result, JSON_THROW_ON_ERROR));
+    }
+
+    public function testParseFailureDiscardsEarlierFindings(): void
+    {
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['first.php', 'broken.php']);
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([
+            'first.php' => [
+                'content' => "<?php class Example { function a() { return 'secret_token'; } }",
+                'fingerprint' => '', 'device' => 0, 'inode' => 0, 'mode' => 0,
+            ],
+            'broken.php' => [
+                'content' => '<?php class Broken {',
+                'fingerprint' => '', 'device' => 0, 'inode' => 0, 'mode' => 0,
+            ],
+        ]);
+        $root = sys_get_temp_dir();
+        $result = new DetectionUseCase(new ConfigurationResolver(), $factory, $reader, $root, $root)(
+            new Request(CommandName::Detect),
+        );
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertFalse($result->complete);
+        self::assertSame([], $result->findings);
+        self::assertSame([], $result->changes);
+        self::assertSame(DiagnosticCode::ParseFailed, $result->diagnostics[0]->code);
+        self::assertStringNotContainsString('secret_token', json_encode($result, JSON_THROW_ON_ERROR));
+    }
 }

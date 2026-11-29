@@ -205,11 +205,12 @@ The provisional schema is shipped as
 and defines `paths`, `exclude`, `minOccurrences`, `promotion`, `output`, `verification`
 and `semconv`, rejecting unknown properties. Path lists are capped at 1,000 entries;
 individual path strings at 4,096 characters when `mbstring` is available, otherwise
-4,096 bytes; `minOccurrences` is 1–999,999.
-The JSON input limit remains 256 KiB and nesting is limited to 32 containers. These are
-schema-validation rules, not a claim that file loading or every setting is implemented.
-Before file-loading integration, reconcile the schema's environment-dependent path
-length limit with the resolver's existing byte-based limit.
+4,096 bytes; `minOccurrences` is 1–999,999. The resolver additionally enforces a
+4,096-byte limit on supplied and normalized paths, regardless of schema acceptance.
+The JSON input limit remains 256 KiB and nesting is limited to 32 containers. File
+loading enforces these limits, but schema acceptance does not imply that every
+setting is supported by detection. The schema and resolver limits differ; consumers
+must not treat schema validation alone as full path validation.
 
 Use ConfigureIt for resolution and validation, with one explicit layer strategy:
 defaults < selected config file < documented environment variables < explicitly
