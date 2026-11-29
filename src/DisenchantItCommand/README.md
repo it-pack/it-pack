@@ -14,7 +14,9 @@ must be JSON, contain integer `version: 1`, and pass
 [`schema/configuration.schema.json`](schema/configuration.schema.json). The maximum
 file size is 256 KiB. Unknown fields and unsupported versions are rejected; there is
 no automatic migration. Duplicate JSON object keys use PHP's last-key-wins behavior.
-PHP configuration, includes, and project bootstraps are not executed.
+PHP configuration, includes, and project bootstraps are not executed. On Linux,
+configuration files are opened nonblocking to avoid waiting on a FIFO substituted
+between validation and open; filesystem races are not otherwise eliminated.
 
 Resolution precedence is defaults, selected file, allowlisted environment, then
 explicitly supplied CLI paths and exclusions. Supplied lists replace lower-priority
@@ -33,8 +35,12 @@ not yet wired into the executable scanning commands. The discovery factory binds
 filesystem adapter and resolved-discovery component to one canonical root; all
 selections, exclusions and registry destinations must lie within it. Source snapshots
 support ordinary change detection but do not provide race-proof filesystem containment.
-In particular, a file replaced by a FIFO between its type check and `fopen()` can block
-the reader; use an isolated, stable checkout where concurrent replacement is not possible.
+On Linux, source files are opened nonblocking so that a FIFO substituted after the type
+check can be rejected without waiting for a writer. Use an isolated, stable checkout;
+other concurrent filesystem changes are not guaranteed to be detected safely.
+Discovery does not exclude directories by name, including `tests`, `fixtures`, `var`,
+or `vendor`. The SDK's default detector has separate scope filters; future scan wiring
+must configure those filters to honor explicitly discovered paths.
 
 The provisional programmatic contracts in `src/Command/` register individual
 handlers with CommandIt's registry and accept injected use cases without constructing

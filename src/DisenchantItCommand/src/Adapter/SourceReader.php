@@ -69,7 +69,8 @@ final readonly class SourceReader implements SourceReaderInterface
         if ($before === false || ($before['mode'] & 0o170000) !== 0o100000 || !is_readable($absolute)) {
             throw new RuntimeException('Unsafe or unreadable source file.');
         }
-        $stream = @fopen($absolute, 'rb');
+        // Avoid blocking if the checked file is replaced by a FIFO before open.
+        $stream = @fopen($absolute, 'rnb');
         if ($stream === false) {
             throw new RuntimeException('Unable to open source file.');
         }

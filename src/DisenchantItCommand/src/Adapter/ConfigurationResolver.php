@@ -32,7 +32,7 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
         }
         $defaults = [
             'version' => 1,
-            'paths' => [$directory . '/src'],
+            'paths' => [rtrim($directory, '/') . '/src'],
             'exclude' => [],
             'minOccurrences' => 1,
             'promotion' => ['fqcn' => false],
@@ -97,7 +97,7 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
         if ($stat === false || ($stat['mode'] & 0o170000) !== 0o100000 || !is_readable($path)) {
             throw new RuntimeException('Unable to read configuration.');
         }
-        $handle = @fopen($path, 'rb');
+        $handle = @fopen($path, 'rnb');
         if ($handle === false) {
             throw new RuntimeException('Unable to read configuration.');
         }

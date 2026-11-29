@@ -53,6 +53,19 @@ final class FinderDiscoveryFilesystemTest extends TestCase
         self::assertSame(['src/.hidden/b.php'], $discovery->discover(['src'], registry: 'src/a.php'));
     }
 
+    public function testExplicitConventionalDirectoriesAreNotExcluded(): void
+    {
+        foreach (['tests', 'fixtures', 'var', 'vendor'] as $directory) {
+            mkdir($this->root . '/' . $directory);
+            file_put_contents($this->root . '/' . $directory . '/example.php', '<?php');
+        }
+        $discovery = new SourceDiscovery(new FinderDiscoveryFilesystem($this->root));
+        self::assertSame(
+            ['fixtures/example.php', 'tests/example.php', 'var/example.php', 'vendor/example.php'],
+            $discovery->discover(['vendor', 'tests/example.php', 'fixtures', 'var']),
+        );
+    }
+
     public function testDirectoryEntryLimitFails(): void
     {
         $filesystem = new FinderDiscoveryFilesystem($this->root);
@@ -72,6 +85,28 @@ final class FinderDiscoveryFilesystemTest extends TestCase
         symlink($this->root . '/src', $this->root . '/link');
         $this->expectException(RuntimeException::class);
         new FinderDiscoveryFilesystem($this->root)->inspect('link/a.php');
+    }
+
+    public function testRootThroughSymlinkAncestorIsRejected(): void
+    {
+        symlink($this->root . '/src', $this->root . '/link');
+        $this->expectExceptionMessage('Invalid discovery root.');
+        new FinderDiscoveryFilesystem($this->root . '/link/.hidden');
+    }
+
+    public function testRootMustBeCanonical(): void
+    {
+        $this->expectExceptionMessage('Invalid discovery root.');
+        new FinderDiscoveryFilesystem($this->root . '/src/..');
+    }
+
+    public function testExplicitUnsupportedExtensionAndCaseAreRejected(): void
+    {
+        file_put_contents($this->root . '/src/upper.PHP', '<?php');
+        $discovery = new SourceDiscovery(new FinderDiscoveryFilesystem($this->root));
+        self::assertSame(['src/.hidden/b.php', 'src/a.php'], $discovery->discover(['src']));
+        $this->expectExceptionMessage('Unsupported source extension.');
+        $discovery->discover(['src/upper.PHP']);
     }
 
     public function testUnreadableSourceIsRejected(): void

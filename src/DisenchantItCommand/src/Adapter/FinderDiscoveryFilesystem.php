@@ -16,7 +16,7 @@ final readonly class FinderDiscoveryFilesystem implements DiscoveryFilesystemInt
     public function __construct(string $root)
     {
         $canonical = realpath($root);
-        if ($canonical === false || !is_dir($canonical) || is_link($root) || !is_readable($canonical)) {
+        if ($canonical === false || $canonical !== $root || !is_dir($canonical) || !is_readable($canonical)) {
             throw new RuntimeException('Invalid discovery root.');
         }
         $this->root = $canonical;
