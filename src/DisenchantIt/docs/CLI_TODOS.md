@@ -7,9 +7,10 @@ inventory/design and implementation plus tests for behavior claims. Record links
 decisions, changes and test results alongside the relevant items. Recheck
 the target checkout and dependency versions before relying on observations in the plan.
 
-Phases are ordered by dependency. A later gate does not waive an earlier gate. Some
-cross-package work may proceed in parallel after its contract is agreed, but it must
-be integrated and verified against the actual resolved versions before its gate passes.
+Phases describe dependencies and milestones, not a prohibition on overlapping work.
+A later gate does not waive an earlier gate. Integration and cross-package work may
+proceed when needed to verify an earlier gate, but must be tested against the actual
+resolved versions before the relevant gates pass.
 
 ## Project-Wide Rules
 
@@ -225,9 +226,9 @@ paths are not excluded by discovery. The source reader and configuration loader 
 nonblocking opens on Linux to reject a FIFO substituted at the open boundary without
 waiting for a writer. Configuration tests cover mixed precedence, explicit empty and
 false values, path bases, environment validation and provenance.
-The reader and discovery are not yet wired to an executable scan. In Phase 3, do not
-use the SDK's default detector unchanged: its default scope filters tests and fixtures
-even when discovery selected them. Compose an appropriate scope and test end-to-end.
+The reader and discovery were initially not wired to an executable scan. Phase 3 now
+uses an explicit SDK scope because its default filters tests and fixtures even when
+discovery selected them; end-to-end tests exercise a selected fixture path.
 The trusted-checkout model does not promise adversarial race-proof containment.
 
 Additional Phase 2 hardening detects replacement of the discovery root by checking
@@ -235,9 +236,9 @@ its original device and inode before path resolution. Integration coverage exerc
 cross-directory configuration/discovery reproducibility, invalid inputs without source
 modification, redacted text and JSON explanations, and byte-based path limits. The
 command package README documents the current bounds and programmatic-only discovery
-behavior. These checks do not establish the full executable pre-write gate: scanning
-and rewriting commands remain placeholders, and SDK scope reconciliation and
-dogfooding still depend on Phases 3 and 4.
+behavior. At that point these checks did not establish the executable gate: scanning
+and rewriting commands were placeholders. Read-only detection has since been wired;
+check and fix remain unimplemented and their safety depends on Phase 4.
 On PHP 8.5.13, `composer quality` subsequently passed style, static analysis,
 architecture, 508 tests, mutation at the temporary 70% thresholds, and the
 production dependency audit. After two additional path-limit tests were added,
@@ -247,12 +248,12 @@ Further work adds an SDK `createWithScope()` composition path for the detector a
 disenchanter without changing existing factory defaults. One scope controls filtering,
 heredoc limits and FQCN promotion; unsupported namespace filters are rejected. SDK
 tests cover default parity and explicit conventional-directory paths, but the command
-package has not yet adopted this seam. The invocation directory and generated default
+package later adopted this seam for read-only detection. The invocation directory and generated default
 source path now receive the same path validation even when overridden. Discovery also
 detects a root ancestor replaced by a symlink to the original root. On PHP 8.5.13 the
 SDK suite passed 560 tests / 1,256 assertions and the command integration suite passed
 94 tests / 422 assertions. The trusted-checkout race limitation remains; these changes
-do not complete the executable discovery gate or implement the scan commands.
+did not by themselves complete the executable discovery gate or implement scan commands.
 The command package's full `composer quality` passed with
 `COMPOSER_PROCESS_TIMEOUT=900`: 513 tests / 938 assertions, mutation at the temporary
 70% thresholds (474 killed, 169 escaped, 3 timed out; covered MSI 73%), and the
@@ -316,19 +317,38 @@ Dogfooding detection/check/dry-run depends on later command phases.
   fail explicitly instead of silently skipping errors.
 - [ ] Test different invocation directories, nested/overlapping roots, duplicates,
   exclusions, unreadable paths, traversal, symlinks, empty scans and resource limits.
-- [ ] Exercise the command on its own source, starting with read-only detection and
-  progressing through check and dry-run before fixes; add CI coverage when supported.
-  This depends on the executable scan in Phase 3 and check/dry-run in Phase 4.
+- [ ] Exercise read-only detection on the command's own source after integrating the
+  Phase 3 detection path; add CI coverage when supported.
+- [ ] Exercise check and dry-run on the command's own source before fixes once those
+  Phase 4 operations exist; this follow-up does not block the Phase 2 gate.
 
 **Gate**
 
 - [ ] Resolved configuration and discovered paths are reproducible; invalid input fails
-  before writes, and explain output does not disclose secrets.
+  before writes, and explain output does not disclose secrets. Verify the read-only
+  executable flow as well as component behavior; check/fix safety remains in Phase 4.
 
 ## Phase 3: Detection And Reporting
 
-**Prerequisite:** Configuration and discovery gates pass; required SDK changes are
-approved and tested at their owning boundary.
+**Prerequisite:** The Phase 1 foundation is in place; relevant configuration,
+discovery and SDK components are available and tested at their owning boundaries.
+Read-only detection integration may proceed before the Phase 2 gate to supply its
+executable evidence. The Phase 3 gate still requires the Phase 2 gate to pass.
+
+**In progress, 2026-11-29:** `detect` now connects resolved configuration, bounded
+discovery and reads, and the SDK's explicit scope to a shared programmatic use case
+and console command. Reports include only relative path, line and role metadata;
+unsupported sensitive-detail, syntax-verification and SemConv settings fail closed.
+Unit and subprocess tests cover fixture paths, privacy, invalid input and text/JSON
+format precedence. Dogfooding `php bin/disenchant detect src --format=text` found
+351 findings in 35 files without writing source. On PHP 8.5.13, the package's
+`COMPOSER_PROCESS_TIMEOUT=900 composer quality` passed 519 tests / 1,009 assertions,
+style, analysis, architecture, mutation at the temporary thresholds and production
+audit. Infection reported 815 mutants: 528 killed, 199 escaped and 88 timed out,
+with 75% covered MSI; investigate the timeouts separately. The SDK scope factory is
+newer than some versions allowed by the existing
+`^1.1` SDK constraint: coordinate an SDK release and minimum version before publishing.
+Further feature-matrix, bounds and failure coverage is needed before the gates pass.
 
 ### 3.1 Integrate Detection
 

@@ -40,7 +40,7 @@ final readonly class Request implements JsonSerializable
         if ($command !== CommandName::Fix && $dryRun !== null) {
             throw new InvalidArgumentException('Dry run is only supported by fix.');
         }
-        if ($format !== null && (!in_array($command, [CommandName::ConfigValidate, CommandName::ConfigExplain], true)
+        if ($format !== null && (!in_array($command, [CommandName::Detect, CommandName::ConfigValidate, CommandName::ConfigExplain], true)
             || !in_array($format, ['text', 'json'], true))) {
             throw new InvalidArgumentException('Invalid output format.');
         }

@@ -141,7 +141,7 @@ final class ConsoleProjectionTest extends TestCase
     public function testRealExecutableDoesNotClaimUnimplementedWorkSucceeded(): void
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'detect'],
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'check'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );

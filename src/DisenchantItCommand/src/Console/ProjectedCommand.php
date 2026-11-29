@@ -161,9 +161,9 @@ final class ProjectedCommand extends SymfonyCommand
             $payload = $result->jsonSerialize();
             unset($payload['diagnostics']);
             $json = $result->outputFormat === 'text'
-                ? $this->formatConfigurationText($result)
+                ? $this->formatText($result)
                 : $this->serializePayload($payload);
-            if ($json === null) {
+            if ($json === null || strlen($json) > self::MAX_REPORT_BYTES) {
                 $this->writeReportLimit($output);
 
                 return 3;
@@ -199,13 +199,21 @@ final class ProjectedCommand extends SymfonyCommand
         }
     }
 
-    private function formatConfigurationText(Result $result): string
+    private function formatText(Result $result): string
     {
         $lines = [$result->command->value . ': ' . $result->status->value];
         if ($result->configuration !== null) {
             foreach ($result->configuration->jsonSerialize() as $field => $entry) {
                 $value = json_encode($entry['value'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
                 $lines[] = $field . ': ' . $value . ' (' . $entry['origin'] . ')';
+            }
+        }
+        if ($result->command === CommandName::Detect) {
+            foreach ($result->counts as $name => $count) {
+                $lines[] = $name . ': ' . $count;
+            }
+            foreach ($result->findings as $finding) {
+                $lines[] = json_encode($finding, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
             }
         }
         return implode("\n", $lines);

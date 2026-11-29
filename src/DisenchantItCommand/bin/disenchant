@@ -14,8 +14,10 @@ use ItPack\CommandIt\Application\CommandExecutor;
 use ItPack\CommandIt\Application\CommandRegistry;
 use ItPack\CommandIt\Application\HandlerResolver;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
+use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\ConfigurationUseCase;
+use ItPack\DisenchantItCommand\Command\DetectionUseCase;
 use ItPack\DisenchantItCommand\Command\Diagnostic;
 use ItPack\DisenchantItCommand\Command\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Registration;
@@ -23,6 +25,7 @@ use ItPack\DisenchantItCommand\Command\Request;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Console\Application;
+use ItPack\DisenchantItCommand\Factory\ResolvedSourceDiscoveryFactory;
 
 require $_composer_autoload_path ?? __DIR__ . '/../vendor/autoload.php';
 
@@ -36,16 +39,27 @@ foreach (['DISENCHANT_MIN_OCCURRENCES', 'DISENCHANT_VERIFY_SYNTAX'] as $key) {
         $environment[$key] = $value;
     }
 }
-$configuration = new ConfigurationUseCase(new ConfigurationResolver(), $directory === false ? '' : $directory, $environment);
+$directory = $directory === false ? '' : $directory;
+$resolver = new ConfigurationResolver();
+$configuration = new ConfigurationUseCase($resolver, $directory, $environment);
 foreach (CommandName::cases() as $name) {
-    $useCase = in_array($name, [CommandName::ConfigValidate, CommandName::ConfigExplain], true)
-        ? $configuration(...)
-        : static fn (Request $request): Result => new Result(
+    $useCase = match ($name) {
+        CommandName::ConfigValidate, CommandName::ConfigExplain => $configuration(...),
+        CommandName::Detect => static fn (Request $request): Result => new DetectionUseCase(
+            $resolver,
+            new ResolvedSourceDiscoveryFactory(),
+            new SourceReader($directory),
+            $directory,
+            $directory,
+            $environment,
+        )($request),
+        default => static fn (Request $request): Result => new Result(
             $request->command,
             Status::Failed,
             false,
             diagnostics: [new Diagnostic(DiagnosticCode::Internal)],
-        );
+        ),
+    };
     $registration->register($registry, $name, $useCase);
 }
 $bus = new CommandExecutor(

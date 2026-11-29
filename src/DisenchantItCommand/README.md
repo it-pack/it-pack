@@ -1,9 +1,8 @@
 # DisenchantIt Command
 
-This package contains the in-progress command and console foundation for
-DisenchantIt. It is not yet a functioning scanner or fixer and is not ready for
-production use. `detect`, `check`, and `fix` dispatch placeholder handlers that
-return an error; they do not analyze or change target files. `config:validate`
+This package contains the in-progress command and console for DisenchantIt. It is
+not ready for production use. `detect` scans source read-only; `check` and `fix`
+still dispatch placeholder handlers that return an error. `config:validate`
 resolves configuration without scanning source, and `config:explain` reports
 redacted effective values and their origins.
 
@@ -20,8 +19,9 @@ between validation and open; filesystem races are not otherwise eliminated.
 
 Resolution precedence is defaults, selected file, allowlisted environment, then
 explicitly supplied paths and exclusions passed to the resolver. Configuration
-commands expose `--config` and `--format`, not path or exclusion options; the scan
-commands that will use those options are still placeholders. Supplied lists replace lower-priority
+commands expose `--config` and `--format`, not path or exclusion options. `detect`
+accepts positional paths, repeatable `--exclude`, `--config` and `--format`.
+Supplied lists replace lower-priority
 lists. File-relative source and registry paths are based on the file's directory;
 CLI paths are based on the invocation directory. The default source path is `src`
 under the invocation directory. `DISENCHANT_MIN_OCCURRENCES` accepts integers from
@@ -36,14 +36,13 @@ and the resolver limits both supplied and normalized paths to 4,096 bytes, even 
 the JSON Schema validator counts Unicode characters. Parent traversal, control
 characters, backslashes and colons are rejected. Empty lists replace lower-priority
 lists; an omitted list leaves the lower-priority value intact. Schema acceptance of
-promotion, verification or SemConv settings does not mean the placeholder scan
-commands implement those settings.
+promotion, verification or SemConv settings does not mean all operations support
+those settings.
 The invocation directory and generated default `src` path are subject to the same
 path validation and byte limit even when an explicit path list replaces the default.
 
 Discovery components provide sorted root-relative paths, Symfony Finder traversal,
-case-sensitive `*`, `?`, and `**` exclusions, and bounded source reads. They are
-not yet wired into the executable scanning commands. The discovery factory binds the
+case-sensitive `*`, `?`, and `**` exclusions, and bounded source reads. The discovery factory binds the
 filesystem adapter and resolved-discovery component to one canonical root; all
 selections, exclusions and registry destinations must lie within it. Source snapshots
 support ordinary change detection but do not provide race-proof filesystem containment.
@@ -53,8 +52,22 @@ On Linux, source files are opened nonblocking so that a FIFO substituted after t
 check can be rejected without waiting for a writer. Use an isolated, stable checkout;
 other concurrent filesystem changes are not guaranteed to be detected safely.
 Discovery does not exclude directories by name, including `tests`, `fixtures`, `var`,
-or `vendor`. The SDK's default detector has separate scope filters; future scan wiring
-must configure those filters to honor explicitly discovered paths.
+or `vendor`. Detection uses an explicit SDK scope that does not silently exclude
+these directories.
+
+`detect` uses the invocation directory as its discovery root, reports root-relative
+paths, line numbers and roles, and omits literal values and source snippets. Findings
+are candidates, not guaranteed changes. Text and versioned JSON output use the same
+result; findings alone exit 0. Diagnostics go to stderr. Detection honors
+`minOccurrences` and `promotion.fqcn`; it rejects enabled `output.includeSourceDetails`,
+`verification.syntax` and `semconv.enabled` rather than silently ignoring them. It
+fails instead of truncating at 10,000 findings or a 10 MiB serialized report. Source
+files are read but never executed or modified.
+
+Detection currently relies on the local SDK's `createWithScope()` API. The declared
+`it-pack/disenchant-it` `^1.1` constraint also permits older published releases
+without that API; the SDK release and minimum dependency version must be coordinated
+before publishing or claiming clean-consumer compatibility for detection.
 
 Discovery deduplicates overlapping selections and sorts the resulting relative paths.
 An explicitly selected excluded path, a missing or unreadable path, or a selection

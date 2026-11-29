@@ -413,11 +413,20 @@ argument, stream and exit equivalence; no filesystem mutation occurs.
    injected IO; distinguish missing files, exclusions and empty scans.
 3. Exercise malformed/untrusted configuration, path traversal, symlinks, unreadable
    files, duplicate paths, invocation from different directories and resource limits.
+4. Integrate enough of Phase 3's read-only detection path to verify the actual
+   configuration-to-discovery-to-SDK flow, including explicitly selected test and
+   fixture paths. This integration may proceed before the Phase 2 gate is closed.
 
 Gate: exact resolved inputs and paths are reproducible; invalid config/discovery fails
-before any writes. Explain output does not reveal secrets.
+before any writes. Explain output does not reveal secrets. Verify these properties at
+the available component boundaries and through the read-only executable; check and
+fix behavior is verified separately in Phase 4.
 
 ### Phase 3: Detection And Reports
+
+Read-only integration may overlap Phase 2 to supply its executable gate evidence.
+The Phase 3 gate still requires the Phase 2 gate and all detection/reporting criteria;
+starting this work early does not imply either gate has passed.
 
 1. Connect SDK detection and the minimum necessary factory/configuration extensions;
    honor the feature matrix without changing DisenchantIt semantics.

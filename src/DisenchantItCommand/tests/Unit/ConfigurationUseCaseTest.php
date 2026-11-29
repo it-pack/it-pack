@@ -20,7 +20,7 @@ final class ConfigurationUseCaseTest extends TestCase
     public function testExplainRedactsValuesAndPreservesOrigins(): void
     {
         $resolver = $this->createMock(ConfigurationResolverInterface::class);
-        $resolver->expects(self::once())->method('resolve')
+        $resolver->expects($this->once())->method('resolve')
             ->with('/project', 'private.json', ['DISENCHANT_MIN_OCCURRENCES' => '2'])
             ->willReturn([
                 'values' => [
