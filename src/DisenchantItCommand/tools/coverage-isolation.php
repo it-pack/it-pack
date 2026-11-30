@@ -171,10 +171,9 @@ function isCoverageTarget(string $resolvedName): bool
 function collectUseImports(array $tokens): array
 {
     $useImports = [];
-    $count = count($tokens);
 
-    for ($i = 0; $i < $count; $i++) {
-        $token = $tokens[$i];
+    foreach ($tokens as $i => $iValue) {
+        $token = $iValue;
         if (!is_array($token) || $token[0] !== T_USE) {
             continue;
         }
@@ -206,9 +205,8 @@ function collectUseImports(array $tokens): array
 
 function collectNamespace(array $tokens): string
 {
-    $count = count($tokens);
-    for ($i = 0; $i < $count; $i++) {
-        $token = $tokens[$i];
+    foreach ($tokens as $i => $iValue) {
+        $token = $iValue;
         if (!is_array($token) || $token[0] !== T_NAMESPACE) {
             continue;
         }

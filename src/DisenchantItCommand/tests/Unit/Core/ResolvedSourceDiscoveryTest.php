@@ -24,7 +24,7 @@ final class ResolvedSourceDiscoveryTest extends TestCase
     public function testDiscoversPathsRelativeToPinnedRoot(): void
     {
         $wrapped = $this->discovery();
-        $wrapped->expects(self::once())->method('discover')
+        $wrapped->expects($this->once())->method('discover')
             ->with(['src/a.php'], [], null)
             ->willReturn(['src/a.php']);
         $wrapped->method('discover')->willReturn(['src/a.php']);
@@ -60,7 +60,7 @@ final class ResolvedSourceDiscoveryTest extends TestCase
     public function testRejectsPathOutsidePinnedRoot(): void
     {
         $wrapped = $this->discovery();
-        $wrapped->expects(self::never())->method('discover');
+        $wrapped->expects($this->never())->method('discover');
         $resolved = new ResolvedSourceDiscovery($wrapped);
 
         $this->expectException(RuntimeException::class);
@@ -127,7 +127,7 @@ final class ResolvedSourceDiscoveryTest extends TestCase
     public function testSemconvRegistryIsPassedThrough(): void
     {
         $wrapped = $this->discovery();
-        $wrapped->expects(self::once())->method('discover')
+        $wrapped->expects($this->once())->method('discover')
             ->with(['src/a.php'], [], 'config/registry.json')
             ->willReturn(['src/a.php']);
 
@@ -146,7 +146,7 @@ final class ResolvedSourceDiscoveryTest extends TestCase
     public function testRejectsNonArrayPaths(): void
     {
         $wrapped = $this->discovery();
-        $wrapped->expects(self::never())->method('discover');
+        $wrapped->expects($this->never())->method('discover');
         $resolved = new ResolvedSourceDiscovery($wrapped);
 
         $this->expectException(RuntimeException::class);

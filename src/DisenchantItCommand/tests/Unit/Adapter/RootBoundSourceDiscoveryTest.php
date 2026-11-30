@@ -23,7 +23,7 @@ final class RootBoundSourceDiscoveryTest extends TestCase
     public function testDelegatesWhenRootMatches(): void
     {
         $wrapped = $this->discovery();
-        $wrapped->expects(self::once())->method('discover')->willReturn(['a.php']);
+        $wrapped->expects($this->once())->method('discover')->willReturn(['a.php']);
 
         $bound = new RootBoundSourceDiscovery('/project', $wrapped);
         $result = $bound->discover([], '/project', '/invocation', '/config');
@@ -34,7 +34,7 @@ final class RootBoundSourceDiscoveryTest extends TestCase
     public function testRejectsRootMismatch(): void
     {
         $wrapped = $this->discovery();
-        $wrapped->expects(self::never())->method('discover');
+        $wrapped->expects($this->never())->method('discover');
 
         $bound = new RootBoundSourceDiscovery('/project', $wrapped);
         $this->expectException(RuntimeException::class);

@@ -38,6 +38,7 @@ final class CommandEdgeCasesTest extends TestCase
         new Result(CommandName::Detect, Status::Success, true, outputFormat: 'xml');
     }
 
+    /** @noinspection PhpParamsInspection */
     public function testResultInvalidDiagnosticsThrowsInvalidArgumentException(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -49,6 +50,7 @@ final class CommandEdgeCasesTest extends TestCase
         );
     }
 
+    /** @noinspection PhpParamsInspection */
     public function testResultInvalidFindingsThrowsInvalidArgumentException(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -60,6 +62,7 @@ final class CommandEdgeCasesTest extends TestCase
         );
     }
 
+    /** @noinspection PhpParamsInspection */
     public function testResultInvalidChangesThrowsInvalidArgumentException(): void
     {
         $this->expectException(InvalidArgumentException::class);

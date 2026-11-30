@@ -27,7 +27,7 @@ final class ResolvedSourceDiscoveryEdgeCasesTest extends TestCase
     public function testPathNotStringThrowsPhpRuntimeException(): void
     {
         $wrapped = $this->discovery();
-        $wrapped->expects(self::never())->method('discover');
+        $wrapped->expects($this->never())->method('discover');
         $resolved = new ResolvedSourceDiscovery($wrapped);
 
         $this->expectException(PhpRuntimeException::class);
@@ -43,7 +43,7 @@ final class ResolvedSourceDiscoveryEdgeCasesTest extends TestCase
     public function testExclusionEmptyStringThrowsPhpRuntimeException(): void
     {
         $wrapped = $this->discovery();
-        $wrapped->expects(self::never())->method('discover');
+        $wrapped->expects($this->never())->method('discover');
         $resolved = new ResolvedSourceDiscovery($wrapped);
 
         $this->expectException(PhpRuntimeException::class);
@@ -59,7 +59,7 @@ final class ResolvedSourceDiscoveryEdgeCasesTest extends TestCase
     public function testSemconvNotArrayThrowsPhpRuntimeException(): void
     {
         $wrapped = $this->discovery();
-        $wrapped->expects(self::never())->method('discover');
+        $wrapped->expects($this->never())->method('discover');
         $resolved = new ResolvedSourceDiscovery($wrapped);
 
         $this->expectException(PhpRuntimeException::class);
@@ -75,7 +75,7 @@ final class ResolvedSourceDiscoveryEdgeCasesTest extends TestCase
     public function testSemconvPathNotStringThrowsPhpRuntimeException(): void
     {
         $wrapped = $this->discovery();
-        $wrapped->expects(self::never())->method('discover');
+        $wrapped->expects($this->never())->method('discover');
         $resolved = new ResolvedSourceDiscovery($wrapped);
 
         $this->expectException(PhpRuntimeException::class);

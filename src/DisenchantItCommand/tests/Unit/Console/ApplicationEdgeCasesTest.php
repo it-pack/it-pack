@@ -33,7 +33,7 @@ final class ApplicationEdgeCasesTest extends TestCase
             $registry,
             $bus,
             '1.0.0',
-            static fn () => new ProjectedCommand(
+            fn () => new ProjectedCommand(
                 $this->createStub(CommandDefinitionInterface::class),
                 $bus,
             ),

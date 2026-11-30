@@ -31,7 +31,7 @@ final class ApplicationTest extends TestCase
             $registry,
             $bus,
             '1.0.0',
-            static fn (): ProjectedCommand => new ProjectedCommand(
+            fn (): ProjectedCommand => new ProjectedCommand(
                 $this->createStub(CommandDefinitionInterface::class),
                 $bus,
             ),
