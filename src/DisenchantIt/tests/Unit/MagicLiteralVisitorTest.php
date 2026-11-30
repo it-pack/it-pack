@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ItPack\DisenchantIt\Tests\Unit;
 
 use Codeception\Test\Unit;
+use ItPack\DisenchantIt\Adapter\Detection\ContentClassifier;
 use ItPack\DisenchantIt\Adapter\Detection\MagicLiteralVisitor;
 use ItPack\DisenchantIt\Adapter\Detection\NamingContextExtractor;
 use ItPack\DisenchantIt\Adapter\Detection\RoleClassifier;
@@ -17,7 +18,9 @@ use ItPack\DisenchantIt\ValueObject\Literal\NumberLiteral;
 use ItPack\DisenchantIt\ValueObject\Source\SourceCode;
 use PhpParser\NodeTraverser;
 use PhpParser\ParserFactory;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(MagicLiteralVisitor::class)]
 final class MagicLiteralVisitorTest extends Unit
 {
     private function scan(string $code): array
@@ -111,5 +114,22 @@ final class MagicLiteralVisitorTest extends Unit
 
         $this->assertCount(1, $strings);
         $this->assertSame(LiteralSubkind::Url, $strings[0]->subkind);
+    }
+
+    public function testEnumCaseSetsCurrentMethod(): void
+    {
+        $code = '<?php enum Status { case Active; case Closed; }';
+
+        $roleClassifier = new RoleClassifier();
+        $extractor = new NamingContextExtractor();
+        $contentClassifier = new ContentClassifier();
+
+        $visitor = new MagicLiteralVisitor($roleClassifier, $extractor, $code, $contentClassifier);
+        $parser = new ParserFactory()->createForNewestSupportedVersion();
+        $traverser = new NodeTraverser();
+        $traverser->addVisitor($visitor);
+        $traverser->traverse($parser->parse($code));
+
+        $this->assertSame([], $visitor->getFound());
     }
 }

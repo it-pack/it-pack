@@ -18,7 +18,9 @@ use ItPack\DisenchantIt\ValueObject\Literal\NumberLiteral;
 use ItPack\DisenchantIt\ValueObject\Rewrite\ReplacementInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\TargetKind;
 use ItPack\DisenchantIt\ValueObject\Source\NamingContext;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(FlagSetTarget::class)]
 final class FlagSetTargetTest extends Unit
 {
     private function flagOccurrence(int|string $value, int $line, ?string $variable = 'mode'): NumberLiteral

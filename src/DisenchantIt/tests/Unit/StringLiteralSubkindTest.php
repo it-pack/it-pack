@@ -8,7 +8,9 @@ use Codeception\Test\Unit;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralSubkind;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(LiteralRole::class)]
 final class StringLiteralSubkindTest extends Unit
 {
     public function testSubkindDefaultsToUnknownWhenOmitted(): void

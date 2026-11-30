@@ -16,7 +16,9 @@ use ItPack\DisenchantIt\Factory\MagicStringVisitorFactory;
 use ItPack\DisenchantIt\Factory\NikicTraverserFactory;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralInterface;
 use ItPack\DisenchantIt\ValueObject\Source\SourceCode;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(ParsedSourceCache::class)]
 final class DetectorCacheTest extends Unit
 {
     private CountingParserFactory $parsers;

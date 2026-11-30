@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace ItPack\DisenchantIt\Tests\Unit;
 
 use Codeception\Test\Unit;
+use ItPack\DisenchantIt\Core\Disenchanter;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(Disenchanter::class)]
 final class Phase5SyntacticPositionsTest extends Unit
 {
     public function testLiteralInAttributeArgumentIsPromoted(): void

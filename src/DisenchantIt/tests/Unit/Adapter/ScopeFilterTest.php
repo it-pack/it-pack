@@ -9,7 +9,9 @@ use ItPack\DisenchantIt\Adapter\Detection\ScopeFilter;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(ScopeFilter::class)]
 final class ScopeFilterTest extends Unit
 {
     private function literal(string $value): StringLiteral

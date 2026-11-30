@@ -10,7 +10,9 @@ use ItPack\DisenchantIt\Contract\DisenchanterInterface;
 use ItPack\DisenchantIt\Factory\DetectorFactory;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(DisenchantScope::class)]
 final class DisenchanterScopeTest extends Unit
 {
     private DisenchanterInterface $disenchanter;
@@ -54,7 +56,8 @@ final class DisenchanterScopeTest extends Unit
         $explicit = DisenchanterFactory::createWithScope(DisenchantScope::default())->build();
         foreach (['src/C.php', 'tests/C.php', 'fixtures/C.php', 'var/C.php'] as $path) {
             $this->assertEquals($this->disenchanter->detect(self::CODE, $path), $explicit->detect(self::CODE, $path));
-            $this->assertSame($this->disenchanter->rewrite(self::CODE, 1, $path), $explicit->rewrite(self::CODE, 1, $path));
+            $rewritten = $this->disenchanter->rewrite(self::CODE, 1, $path);
+            $this->assertSame($rewritten, $explicit->rewrite(self::CODE, 1, $path));
         }
     }
 

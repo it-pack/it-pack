@@ -12,7 +12,9 @@ use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\ParentConnectingVisitor;
 use PhpParser\ParserFactory;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(NamingContextExtractor::class)]
 final class NamingContextExtractorTest extends Unit
 {
     private function extractFrom(string $code): NamingContextInterface

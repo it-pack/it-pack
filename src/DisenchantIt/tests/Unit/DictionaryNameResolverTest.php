@@ -9,8 +9,10 @@ use ItPack\DisenchantIt\Adapter\Naming\DictionaryNameResolver;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralSubkind;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
+use PHPUnit\Framework\Attributes\CoversClass;
 use RuntimeException;
 
+#[CoversClass(DictionaryNameResolver::class)]
 final class DictionaryNameResolverTest extends Unit
 {
     private function literal(string $value): StringLiteral

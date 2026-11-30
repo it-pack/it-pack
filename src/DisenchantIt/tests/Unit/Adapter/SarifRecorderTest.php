@@ -7,8 +7,10 @@ namespace ItPack\DisenchantIt\Tests\Unit\Adapter;
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Reporting\SarifRecorder;
 use ItPack\DisenchantIt\ValueObject\Execution\ExecutionArtifactInterface;
+use PHPUnit\Framework\Attributes\CoversClass;
 use RuntimeException;
 
+#[CoversClass(SarifRecorder::class)]
 final class SarifRecorderTest extends Unit
 {
     private function artifact(array $normalized): ExecutionArtifactInterface

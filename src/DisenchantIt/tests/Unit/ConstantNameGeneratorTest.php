@@ -6,7 +6,9 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Naming\ConstantNameGenerator;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(ConstantNameGenerator::class)]
 final class ConstantNameGeneratorTest extends Unit
 {
     private ConstantNameGenerator $generator;

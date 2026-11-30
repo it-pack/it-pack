@@ -6,7 +6,9 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(DisenchantScope::class)]
 final class DisenchantScopeTest extends Unit
 {
     public function testEmptyConfigOptsNothingOut(): void

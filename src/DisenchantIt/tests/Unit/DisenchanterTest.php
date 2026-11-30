@@ -6,9 +6,12 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
+use ItPack\DisenchantIt\Core\Disenchanter;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use ItPack\DisenchantIt\ValueObject\Candidate\CandidateInterface;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(Disenchanter::class)]
 final class DisenchanterTest extends Unit
 {
     private DisenchanterInterface $disenchanter;

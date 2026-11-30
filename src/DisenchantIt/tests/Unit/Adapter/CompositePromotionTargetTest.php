@@ -17,7 +17,9 @@ use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use ItPack\DisenchantIt\ValueObject\Rewrite\TargetKind;
 use ItPack\DisenchantIt\ValueObject\Source\NamingContext;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(CompositePromotionTarget::class)]
 final class CompositePromotionTargetTest extends Unit
 {
     private function composite(): CompositePromotionTarget

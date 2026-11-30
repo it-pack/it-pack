@@ -11,7 +11,9 @@ use ItPack\DisenchantIt\ValueObject\Candidate\GroupedCandidate;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use ItPack\DisenchantIt\ValueObject\Rewrite\TargetKind;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(ClassnameToClassConst::class)]
 final class ClassnameToClassConstTest extends Unit
 {
     private function lit(string $value, bool $isClassname, int $line): StringLiteral

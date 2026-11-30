@@ -9,7 +9,9 @@ use ItPack\DisenchantIt\Adapter\SemConv\SemConvAliasRewriter;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralKind;
 use ItPack\DisenchantIt\ValueObject\Rewrite\ConstantPlacement;
 use ItPack\DisenchantIt\ValueObject\SemConv\SemConvConfig;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(SemConvAliasRewriter::class)]
 final class SemConvAliasRewriterTest extends Unit
 {
     private function rewriter(): SemConvAliasRewriter

@@ -6,8 +6,11 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Reporting\JsonReportRecorder;
+use ItPack\DisenchantIt\Core\Disenchanter;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(Disenchanter::class)]
 final class DisenchanterDryRunTest extends Unit
 {
     public function testDryRunReturnsUnchangedSourceAndRecordsPlan(): void

@@ -13,7 +13,9 @@ use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifact;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Insertion;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Replacement;
 use ItPack\DisenchantIt\ValueObject\Rewrite\TargetKind;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(PromotionArtifact::class)]
 final class PromotionArtifactTest extends Unit
 {
     private function literal(int $line, string $value): NumberLiteral

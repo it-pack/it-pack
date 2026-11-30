@@ -6,7 +6,9 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\ValueObject\Source\SourceCode;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(SourceCode::class)]
 final class SourceCodeTest extends Unit
 {
     public function testIdentityIsStableAcrossEqualInstances(): void

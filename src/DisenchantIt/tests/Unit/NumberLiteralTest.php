@@ -9,7 +9,9 @@ use ItPack\DisenchantIt\ValueObject\Literal\LiteralKind;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralSubkind;
 use ItPack\DisenchantIt\ValueObject\Literal\NumberLiteral;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(NumberLiteral::class)]
 final class NumberLiteralTest extends Unit
 {
     public function testIntCarriesParsedValueAndExactRawToken(): void

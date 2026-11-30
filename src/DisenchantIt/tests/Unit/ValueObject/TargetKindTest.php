@@ -6,7 +6,9 @@ namespace ItPack\DisenchantIt\Tests\Unit\ValueObject;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\ValueObject\Rewrite\TargetKind;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(TargetKind::class)]
 final class TargetKindTest extends Unit
 {
     public function testEveryCaseRoundTripsThroughBackedValue(): void

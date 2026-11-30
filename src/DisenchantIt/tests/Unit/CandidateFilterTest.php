@@ -8,11 +8,15 @@ use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Detection\RoleClassifier;
 use ItPack\DisenchantIt\Adapter\Detection\ScopeFilter;
 use ItPack\DisenchantIt\Adapter\Grouping\CandidateFilter;
+use ItPack\DisenchantIt\ValueObject\Literal\LiteralKind;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
+use ItPack\DisenchantIt\ValueObject\Literal\NumberLiteral;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteralInterface;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(CandidateFilter::class)]
 final class CandidateFilterTest extends Unit
 {
     private CandidateFilter $filter;
@@ -81,7 +85,11 @@ final class CandidateFilterTest extends Unit
         $kept = $this->filter->filterCandidates($literals);
 
         $this->assertCount(2, $kept);
-        $this->assertSame(['origin', 'APP_KEY'], array_map(static fn (StringLiteralInterface $l): string => $l->value, $kept));
+        $values = array_map(
+            static fn (StringLiteralInterface $l): string => $l->value,
+            $kept,
+        );
+        $this->assertSame(['origin', 'APP_KEY'], $values);
     }
 
     public function testScopeFilterDropsExcludedLiteralValue(): void
@@ -113,5 +121,39 @@ final class CandidateFilterTest extends Unit
         );
 
         $this->assertCount(0, $kept, 'literals inside an excluded path are dropped');
+    }
+
+    public function testDropsNumberWithEnumBackingValueRole(): void
+    {
+        $kept = $this->filter->filterCandidates([
+            new NumberLiteral(
+                kind: LiteralKind::Int->value,
+                value: '42',
+                raw: '42',
+                line: 1,
+                role: LiteralRole::EnumBackingValue,
+                className: 'C',
+                methodName: 'f',
+            ),
+        ]);
+
+        $this->assertCount(0, $kept);
+    }
+
+    public function testDropsNumberWithClassConstValueRole(): void
+    {
+        $kept = $this->filter->filterCandidates([
+            new NumberLiteral(
+                kind: LiteralKind::Int->value,
+                value: '42',
+                raw: '42',
+                line: 1,
+                role: LiteralRole::ClassConstValue,
+                className: 'C',
+                methodName: 'f',
+            ),
+        ]);
+
+        $this->assertCount(0, $kept);
     }
 }

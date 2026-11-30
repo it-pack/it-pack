@@ -224,7 +224,8 @@ final class LineBasedRewriter implements RewriterInterface
         if ($name === null) {
             return false;
         }
-        return array_any($lines, fn (string $line): bool => preg_match('/\benum\s+' . preg_quote($name, '/') . '\b/', $line) === 1);
+        $pattern = '/\benum\s+' . preg_quote($name, '/') . '\b/';
+        return array_any($lines, fn (string $line): bool => preg_match($pattern, $line) === 1);
     }
 
     /**

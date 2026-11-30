@@ -12,7 +12,9 @@ use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralSubkind;
 use ItPack\DisenchantIt\ValueObject\Literal\NumberLiteral;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(ContentClassifier::class)]
 final class ContentClassifierTest extends Unit
 {
     private ContentClassifierInterface $classifier;

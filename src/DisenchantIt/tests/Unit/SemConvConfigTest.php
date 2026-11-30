@@ -6,7 +6,9 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\ValueObject\SemConv\SemConvConfig;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(SemConvConfig::class)]
 final class SemConvConfigTest extends Unit
 {
     public function testDefaultOutputPathAndFullyQualifiedName(): void
