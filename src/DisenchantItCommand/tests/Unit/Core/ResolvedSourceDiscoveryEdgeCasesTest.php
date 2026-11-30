@@ -144,16 +144,18 @@ final class SourceDiscoveryEdgeCasesTest extends TestCase
         $method->invoke($discovery, 'src', 'a/b');
     }
 
-    /** @return MockObject&DiscoveryFilesystemInterface */
+    /**
+     * @return MockObject&DiscoveryFilesystemInterface
+     * @param array<int, string> $entries
+     */
     private function filesystem(array $entries = []): MockObject
     {
         $filesystem = $this->createMock(DiscoveryFilesystemInterface::class);
-        $filesystem->method('inspect')->willReturnMap(
-            array_merge(
-                [['', ['type' => 'directory', 'size' => 0]]],
-                array_map(fn (string $path): array => [$path, ['type' => 'file', 'size' => 5]], $entries),
-            ),
-        );
+        $map = [['', ['type' => 'directory', 'size' => 0]]];
+        foreach ($entries as $path) {
+            $map[] = [$path, ['type' => 'file', 'size' => 5]];
+        }
+        $filesystem->method('inspect')->willReturnMap($map);
         $filesystem->method('children')->willReturn([]);
         $filesystem->method('registrySize')->willReturn(null);
         return $filesystem;

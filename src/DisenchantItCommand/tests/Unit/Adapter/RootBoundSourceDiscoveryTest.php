@@ -26,7 +26,7 @@ final class RootBoundSourceDiscoveryTest extends TestCase
         $wrapped->expects($this->once())->method('discover')->willReturn(['a.php']);
 
         $bound = new RootBoundSourceDiscovery('/project', $wrapped);
-        $result = $bound->discover([], '/project', '/invocation', '/config');
+        $result = $bound->discover(['values' => [], 'origins' => []], '/project', '/invocation', '/config');
 
         self::assertSame(['a.php'], $result);
     }
@@ -39,6 +39,6 @@ final class RootBoundSourceDiscoveryTest extends TestCase
         $bound = new RootBoundSourceDiscovery('/project', $wrapped);
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Discovery root does not match the pinned root.');
-        $bound->discover([], '/other', '/invocation', '/config');
+        $bound->discover(['values' => [], 'origins' => []], '/other', '/invocation', '/config');
     }
 }

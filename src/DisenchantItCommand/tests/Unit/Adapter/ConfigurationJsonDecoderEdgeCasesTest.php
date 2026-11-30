@@ -88,7 +88,6 @@ final class ConfigurationResolverEdgeCasesTest extends TestCase
     public function testLoadFileNonStringKeyThrowsInvalidArgumentException(): void
     {
         $temporary = tempnam(sys_get_temp_dir(), 'config-') . '.json';
-        self::assertIsString($temporary);
         try {
             file_put_contents($temporary, '{"version":1,"1":2}');
             $decoder = $this->decoder();

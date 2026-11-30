@@ -20,16 +20,65 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Result::class)]
 final class CommandEdgeCasesTest extends TestCase
 {
+    /**
+     * @param ?array<int, mixed> $paths
+     * @param ?array<int, mixed> $excludes
+     */
+    private function constructRequest(
+        CommandName $command,
+        ?array $paths = null,
+        ?array $excludes = null,
+    ): Request {
+        $request = new \ReflectionClass(Request::class)->newInstanceWithoutConstructor();
+        $constructor = new \ReflectionMethod(Request::class, '__construct');
+        $constructor->invoke($request, $command, $paths, null, null, $excludes, null);
+        return $request;
+    }
+
+    /**
+     * @param array<int|string, int> $counts
+     * @param array<int|string, mixed> $diagnostics
+     * @param array<int|string, mixed> $findings
+     * @param array<int|string, mixed> $changes
+     */
+    private function constructResult(
+        CommandName $command,
+        Status $status,
+        bool $complete,
+        array $counts = [],
+        array $diagnostics = [],
+        array $findings = [],
+        array $changes = [],
+    ): Result {
+        $result = new \ReflectionClass(Result::class)->newInstanceWithoutConstructor();
+        $constructor = new \ReflectionMethod(Result::class, '__construct');
+        $constructor->invoke(
+            $result,
+            $command,
+            $status,
+            $complete,
+            $counts,
+            $diagnostics,
+            VerificationStatus::NotAttempted,
+            ApplicationStatus::NotAttempted,
+            $findings,
+            $changes,
+            null,
+            'json',
+        );
+        return $result;
+    }
+
     public function testRequestPathsNotListOfStringsThrowsInvalidArgumentException(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        new Request(CommandName::Detect, paths: ['src', 123]);
+        $this->constructRequest(CommandName::Detect, paths: ['src', 123]);
     }
 
     public function testRequestExcludesNotListOfStringsThrowsInvalidArgumentException(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        new Request(CommandName::Detect, excludes: ['src', 123]);
+        $this->constructRequest(CommandName::Detect, excludes: ['src', 123]);
     }
 
     public function testResultInvalidOutputFormatThrowsInvalidArgumentException(): void
@@ -38,40 +87,22 @@ final class CommandEdgeCasesTest extends TestCase
         new Result(CommandName::Detect, Status::Success, true, outputFormat: 'xml');
     }
 
-    /** @noinspection PhpParamsInspection */
     public function testResultInvalidDiagnosticsThrowsInvalidArgumentException(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        new Result(
-            CommandName::Detect,
-            Status::Failed,
-            false,
-            diagnostics: ['not-a-diagnostic'],
-        );
+        $this->constructResult(CommandName::Detect, Status::Failed, false, diagnostics: ['not-a-diagnostic']);
     }
 
-    /** @noinspection PhpParamsInspection */
     public function testResultInvalidFindingsThrowsInvalidArgumentException(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        new Result(
-            CommandName::Detect,
-            Status::Failed,
-            false,
-            findings: ['not-a-finding'],
-        );
+        $this->constructResult(CommandName::Detect, Status::Failed, false, findings: ['not-a-finding']);
     }
 
-    /** @noinspection PhpParamsInspection */
     public function testResultInvalidChangesThrowsInvalidArgumentException(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        new Result(
-            CommandName::Detect,
-            Status::Failed,
-            false,
-            changes: ['not-a-change'],
-        );
+        $this->constructResult(CommandName::Detect, Status::Failed, false, changes: ['not-a-change']);
     }
 
     public function testResultCountsMoreThan32ThrowsInvalidArgumentException(): void
@@ -81,13 +112,13 @@ final class CommandEdgeCasesTest extends TestCase
         for ($i = 0; $i < 33; ++$i) {
             $counts['key' . $i] = $i;
         }
-        new Result(CommandName::Detect, Status::Success, true, counts: $counts);
+        $this->constructResult(CommandName::Detect, Status::Success, true, counts: $counts);
     }
 
     public function testResultCountKeyNotStringThrowsInvalidArgumentException(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        new Result(CommandName::Detect, Status::Success, true, counts: [0 => 1]);
+        $this->constructResult(CommandName::Detect, Status::Success, true, counts: [0 => 1]);
     }
 
     public function resultNegativeCountThrowsInvalidArgumentException(): void

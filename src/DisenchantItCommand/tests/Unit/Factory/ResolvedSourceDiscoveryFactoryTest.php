@@ -18,7 +18,7 @@ final class ResolvedSourceDiscoveryFactoryTest extends TestCase
         $root = sys_get_temp_dir() . '/factory-root-' . bin2hex(random_bytes(8));
         mkdir($root, 0o700, true);
         try {
-            $expected = $this->createStub(ResolvedSourceDiscoveryInterface::class);
+            $expected = $this->createMock(ResolvedSourceDiscoveryInterface::class);
             $arguments = null;
             $factory = new ResolvedSourceDiscoveryFactory(
                 static function (
@@ -45,7 +45,7 @@ final class ResolvedSourceDiscoveryFactoryTest extends TestCase
         mkdir($root, 0o700, true);
         try {
             $captured = null;
-            $stub = $this->createStub(ResolvedSourceDiscoveryInterface::class);
+            $stub = $this->createMock(ResolvedSourceDiscoveryInterface::class);
             $factory = new ResolvedSourceDiscoveryFactory(
                 static function (string $root, int $files, int $bytes, int $total, int $entries) use (&$captured, $stub): ResolvedSourceDiscoveryInterface {
                     $captured = $root;

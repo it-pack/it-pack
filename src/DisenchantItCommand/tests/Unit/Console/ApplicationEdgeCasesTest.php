@@ -23,18 +23,21 @@ use Symfony\Component\Console\Output\BufferedOutput;
 #[CoversClass(Application::class)]
 final class ApplicationEdgeCasesTest extends TestCase
 {
+    /**
+     * @param array<int, SymfonyCommand> $commands
+     */
     private function makeApplication(array $commands = []): Application
     {
-        $registry = $this->createStub(CommandRegistryInterface::class);
+        $registry = $this->createMock(CommandRegistryInterface::class);
         $registry->method('definitions')->willReturn([]);
-        $bus = $this->createStub(CommandBusInterface::class);
+        $bus = $this->createMock(CommandBusInterface::class);
 
         $app = new Application(
             $registry,
             $bus,
             '1.0.0',
             fn () => new ProjectedCommand(
-                $this->createStub(CommandDefinitionInterface::class),
+                $this->createMock(CommandDefinitionInterface::class),
                 $bus,
             ),
         );

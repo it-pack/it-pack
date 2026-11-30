@@ -88,6 +88,7 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
         $method->setAccessible(true);
 
         $text = $method->invoke($command, $result);
+        self::assertIsString($text);
         self::assertStringContainsString('config:explain: success', $text);
     }
 

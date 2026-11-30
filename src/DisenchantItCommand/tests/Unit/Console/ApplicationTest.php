@@ -12,6 +12,7 @@ use ItPack\DisenchantItCommand\Console\ProjectedCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
+use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -21,18 +22,21 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[CoversClass(Application::class)]
 final class ApplicationTest extends TestCase
 {
+    /**
+     * @param array<int, SymfonyCommand> $commands
+     */
     private function makeApplication(array $commands = []): Application
     {
-        $registry = $this->createStub(CommandRegistryInterface::class);
+        $registry = $this->createMock(CommandRegistryInterface::class);
         $registry->method('definitions')->willReturn([]);
-        $bus = $this->createStub(CommandBusInterface::class);
+        $bus = $this->createMock(CommandBusInterface::class);
 
         $app = new Application(
             $registry,
             $bus,
             '1.0.0',
             fn (): ProjectedCommand => new ProjectedCommand(
-                $this->createStub(CommandDefinitionInterface::class),
+                $this->createMock(CommandDefinitionInterface::class),
                 $bus,
             ),
         );

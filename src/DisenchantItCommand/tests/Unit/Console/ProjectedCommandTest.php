@@ -150,6 +150,7 @@ final class ProjectedCommandTest extends TestCase
         $method = new ReflectionMethod($command, 'formatText');
 
         $text = $method->invoke($command, $result);
+        self::assertIsString($text);
         self::assertStringContainsString('detect: success', $text);
         self::assertStringContainsString('files: 3', $text);
     }
