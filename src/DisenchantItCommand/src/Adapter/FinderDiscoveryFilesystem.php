@@ -89,10 +89,8 @@ final readonly class FinderDiscoveryFilesystem implements DiscoveryFilesystemInt
                 }
                 $children[] = $entry->getFilename();
             }
-        } catch (InputLimitException $exception) {
-            throw $exception;
-        } catch (DirectoryNotFoundException $exception) {
-            throw new RuntimeException('Cannot enumerate discovery directory.', 0, $exception);
+        } catch (DirectoryNotFoundException $directoryNotFoundException) {
+            throw new RuntimeException('Cannot enumerate discovery directory.', 0, $directoryNotFoundException);
         }
         return $children;
     }

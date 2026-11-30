@@ -2,10 +2,6 @@
 
 declare(strict_types=1);
 
-namespace Tests\Unit;
-
-use Closure;
-use InvalidArgumentException;
 use ItPack\CommandIt\Bootstrap\CommandItFactory;
 use ItPack\CommandIt\Contract\Command\ArgumentInterface;
 use ItPack\CommandIt\Contract\Command\OptionInterface;

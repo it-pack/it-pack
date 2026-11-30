@@ -13,11 +13,13 @@ use ItPack\DisenchantItCommand\Command\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use LogicException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Tests\Support\ConfigurationRequestFixture;
 use ValueError;
 
+#[CoversClass(ConfigurationUseCase::class)]
 final class ConfigurationUseCaseTest extends TestCase
 {
     public function testUseCaseAcceptsRequestContract(): void

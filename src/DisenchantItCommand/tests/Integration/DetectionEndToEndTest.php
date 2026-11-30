@@ -155,7 +155,12 @@ final class DetectionEndToEndTest extends TestCase
         self::assertIsArray($result['counts']);
         $before
             |> array_keys(...)
-            |> (static fn ($x) => array_filter($x, static fn (string $path): bool => str_ends_with($path, '.php')))
+            |> (
+                static fn ($x): array => array_filter(
+                    $x,
+                    static fn (string $path): bool => str_ends_with($path, '.php'),
+                )
+            )
             |> count(...)
             |> (static fn ($x) => self::assertSame($x, $result['counts']['files']));
         self::assertSame([], $result['changes']);

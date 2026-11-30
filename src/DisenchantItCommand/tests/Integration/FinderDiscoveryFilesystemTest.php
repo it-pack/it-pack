@@ -173,7 +173,7 @@ final class FinderDiscoveryFilesystemTest extends TestCase
         symlink($this->root . '/moved', $this->root . '/parent');
 
         try {
-            foreach ([static fn () => $reader->read($paths, 10, 10),
+            foreach ([static fn (): array => $reader->read($paths, 10, 10),
                 static fn () => $reader->assertUnchanged('example.php', $snapshot, 10)] as $operation) {
                 try {
                     $operation();

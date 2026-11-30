@@ -29,9 +29,11 @@ use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use JsonSchema\Validator;
 use LogicException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
+#[CoversClass(DetectionUseCase::class)]
 final class DetectionUseCaseTest extends TestCase
 {
     public function testCustomLimitsAreSharedByDiscoveryAndReader(): void

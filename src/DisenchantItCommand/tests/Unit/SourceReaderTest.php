@@ -6,9 +6,11 @@ namespace Tests\Unit;
 
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Contract\InputLimitException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
+#[CoversClass(SourceReader::class)]
 final class SourceReaderTest extends TestCase
 {
     private string $root;
