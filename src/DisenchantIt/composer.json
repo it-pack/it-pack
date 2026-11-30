@@ -63,6 +63,7 @@
         "cs:fix": "vendor/bin/php-cs-fixer fix",
         "examples": "tools/example_test.php",
         "format": "@cs:fix",
+        "lint:length": "php tools/lint/line-length.php",
         "mutation": "vendor/bin/infection --min-msi=80",
         "mutation:ci": "vendor/bin/infection --min-msi=0 --no-interaction",
         "polish": [
@@ -75,6 +76,7 @@
             "@refactor:dry",
             "@analyse",
             "@architecture",
+            "@lint:length",
             "@test",
             "@security:audit",
             "@examples"
