@@ -58,6 +58,102 @@ final class ConfigurationResolverTest extends TestCase
         self::assertSame('default', $result['origins']['paths']);
     }
 
+    public function testDefaultAndFileFieldProvenanceMatrix(): void
+    {
+        $resolver = $this->resolver();
+        $defaults = $resolver->resolve($this->directory, null);
+        $expected = [
+            'version' => [1, 1],
+            'paths' => [[$this->directory . '/src'], [$this->directory . '/app']],
+            'exclude' => [[], ['cache/**']],
+            'minOccurrences' => [1, 4],
+            'promotion.fqcn' => [false, true],
+            'output.format' => ['text', 'json'],
+            'output.includeSourceDetails' => [false, true],
+            'verification.syntax' => [false, true],
+            'semconv.enabled' => [false, true],
+            'semconv.path' => [null, $this->directory . '/registry.php'],
+        ];
+        file_put_contents(
+            $this->directory . '/disenchant.json',
+            '{"version":1,"paths":["app"],"exclude":["cache/**"],"minOccurrences":4,'
+                . '"promotion":{"fqcn":true},"output":{"format":"json","includeSourceDetails":true},'
+                . '"verification":{"syntax":true},"semconv":{"enabled":true,"path":"registry.php"}}',
+        );
+        $file = $resolver->resolve($this->directory, null);
+        foreach ($expected as $field => [$defaultValue, $fileValue]) {
+            $parts = explode('.', $field);
+            $default = $defaults['values'];
+            $configured = $file['values'];
+            foreach ($parts as $part) {
+                self::assertIsArray($default);
+                self::assertIsArray($configured);
+                $default = $default[$part];
+                $configured = $configured[$part];
+            }
+            self::assertSame($defaultValue, $default, $field);
+            self::assertSame($fileValue, $configured, $field);
+            self::assertSame('default', $defaults['origins'][$field], $field);
+            self::assertSame('file', $file['origins'][$field], $field);
+        }
+    }
+
+    public function testNestedFileFieldsKeepSiblingDefaultsAndOrigins(): void
+    {
+        $resolver = $this->resolver();
+        foreach ([
+            ['output' => ['format' => 'json']],
+            ['output' => ['includeSourceDetails' => true]],
+            ['semconv' => ['enabled' => true]],
+            ['semconv' => ['path' => 'registry.php']],
+        ] as $fields) {
+            file_put_contents(
+                $this->directory . '/disenchant.json',
+                json_encode(['version' => 1] + $fields, JSON_THROW_ON_ERROR),
+            );
+            $result = $resolver->resolve($this->directory, null);
+            foreach ([
+                'output.format' => 'text',
+                'output.includeSourceDetails' => false,
+                'semconv.enabled' => false,
+                'semconv.path' => null,
+            ] as $field => $default) {
+                [$section, $name] = explode('.', $field);
+                $present = array_key_exists($name, $fields[$section] ?? []);
+                $value = $fields[$section][$name] ?? $default;
+                if ($field === 'semconv.path' && $present) {
+                    $value = $this->directory . '/registry.php';
+                }
+                self::assertIsArray($result['values'][$section]);
+                self::assertSame($value, $result['values'][$section][$name], $field);
+                self::assertSame($present ? 'file' : 'default', $result['origins'][$field], $field);
+            }
+        }
+    }
+
+    public function testExplicitFileFalsyFieldsRetainFileProvenance(): void
+    {
+        file_put_contents(
+            $this->directory . '/disenchant.json',
+            '{"version":1,"promotion":{"fqcn":false},"output":{"includeSourceDetails":false},'
+                . '"verification":{"syntax":false},"semconv":{"enabled":false,"path":null}}',
+        );
+        $result = $this->resolver()->resolve($this->directory, null);
+        foreach ([
+            'promotion.fqcn' => false,
+            'output.includeSourceDetails' => false,
+            'verification.syntax' => false,
+            'semconv.enabled' => false,
+            'semconv.path' => null,
+        ] as $field => $value) {
+            [$section, $name] = explode('.', $field);
+            self::assertIsArray($result['values'][$section]);
+            self::assertSame($value, $result['values'][$section][$name], $field);
+            self::assertSame('file', $result['origins'][$field], $field);
+        }
+        self::assertSame('default', $result['origins']['output.format']);
+    }
+
     public function testInvocationDirectoryMustBeSafeEvenWhenPathsAreOverridden(): void
     {
         foreach (["\n", ':', '\\', "\xff"] as $suffix) {

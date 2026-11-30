@@ -324,22 +324,38 @@ unsuitable as a final gate; mutation and audit were not completed in this increm
 
 ### 2.1 Configuration
 
-- [ ] Address Phase 0 loader probes: bounded reads, object/list
+**Evidence, 2026-11-30:** Resolver tests now check default and file values and
+origins for every schema field, nested sibling preservation, and explicit false and
+null provenance. Executable tests reject object/list structural conflicts even with
+CLI overrides, without disclosing payloads or changing files, and exercise file- and
+invocation-relative source paths. Existing tests cover supported environment and CLI
+overrides, malformed and oversized configuration, newline injection and redaction.
+The field-specific source table is in the command README; CLI `--format` selects
+rendering separately from the resolver layer. This evidence does not prove every
+possible mixed-source combination or close the separate discovery gate.
+
+On PHP 8.5.13, `composer quality` passed style, static analysis, architecture and
+567 tests / 1,917 assertions, but its mutation stage exceeded Composer's 300-second
+process timeout. A timeout-disabled mutation retry failed because Infection could not
+find a generated coverage XML file; no final MSI was obtained. The production audit
+passed separately, as did `composer validate --no-check-publish`.
+
+- [x] Address Phase 0 loader probes: bounded reads, object/list
   identity, structural conflicts, environment newline injection and safe provenance.
 - [x] Define the versioned typed schema, defaults, validation, bounds, path bases,
   unknown-key policy, migration policy and per-field list replacement/append rules.
   See the command package's `schema/configuration.schema.json` and `README.md`;
   `ConfigurationJsonDecoderTest` and `ConfigurationResolverTest` cover validation
   and resolution. This does not by itself complete the precedence test matrix.
-- [ ] Compose `defaults < selected config file < allowlisted environment < explicitly
+- [x] Compose `defaults < selected config file < allowlisted environment < explicitly
   supplied CLI values`; distinguish absence from every explicit empty or false value.
-- [ ] Make positional paths override configured paths only when supplied; reject
+- [x] Make positional paths override configured paths only when supplied; reject
   conflicting options, invalid combinations and unsupported settings.
 - [x] Load bounded non-executable JSON by default; specify deterministic discovery
   boundaries, ambiguity handling and errors.
-- [ ] Resolve config-relative paths from the configuration directory and CLI-relative
+- [x] Resolve config-relative paths from the configuration directory and CLI-relative
   paths from the invocation directory unless an approved contract says otherwise.
-- [ ] Specify and test allowlisted environment variables and parsing; never dump the
+- [x] Specify and test allowlisted environment variables and parsing; never dump the
   environment or echo untrusted configuration/source payloads in default errors.
 - [x] Disable PHP config and includes by default. If later introduced, require trusted
   opt-in for executable config and specify include roots, cycles, limits, symlinks and
