@@ -7,6 +7,8 @@ namespace Tests\Unit;
 use Closure;
 use InvalidArgumentException;
 use ItPack\CommandIt\Bootstrap\CommandItFactory;
+use ItPack\CommandIt\Contract\Command\ArgumentInterface;
+use ItPack\CommandIt\Contract\Command\OptionInterface;
 use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\Handler;
@@ -49,14 +51,14 @@ final class CommandCapabilitiesTest extends TestCase
                 static fn (CommandName $command, Closure|UseCaseInterface $useCase): Handler => new Handler($command, $useCase),
             )->register($bus->registry(), $name, static fn (Request $request): Result => new Result($request->command, Status::Success, true));
             $definition = $bus->registry()->definition($name->value);
-            $options = array_map(static fn ($option): string => $option->name()->toString(), $definition->options());
-            $arguments = array_map(static fn ($argument): string => $argument->name()->toString(), $definition->arguments());
+            $options = array_map(static fn (OptionInterface $option): string => $option->name()->toString(), $definition->options());
+            $arguments = array_map(static fn (ArgumentInterface $argument): string => $argument->name()->toString(), $definition->arguments());
 
             foreach ([
-                ['format', in_array('format', $options, true), static fn () => new Request($name, format: 'json')],
-                ['paths', in_array('paths', $arguments, true), static fn () => new Request($name, paths: [])],
-                ['exclude', in_array('exclude', $options, true), static fn () => new Request($name, excludes: [])],
-                ['dry-run', in_array('dry-run', $options, true), static fn () => new Request($name, dryRun: false)],
+                ['format', in_array('format', $options, true), static fn (): Request => new Request($name, format: 'json')],
+                ['paths', in_array('paths', $arguments, true), static fn (): Request => new Request($name, paths: [])],
+                ['exclude', in_array('exclude', $options, true), static fn (): Request => new Request($name, excludes: [])],
+                ['dry-run', in_array('dry-run', $options, true), static fn (): Request => new Request($name, dryRun: false)],
             ] as [$field, $registered, $construct]) {
                 try {
                     $construct();

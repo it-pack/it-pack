@@ -13,6 +13,7 @@ use ItPack\DisenchantItCommand\Command\ConfigurationExplanation;
 use JsonSchema\Validator;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use ValueError;
 
 final class ConfigurationResolverTest extends TestCase
 {
@@ -217,8 +218,8 @@ final class ConfigurationResolverTest extends TestCase
         try {
             $this->resolver()->resolve($this->directory, null);
             self::fail('Expected rejection.');
-        } catch (\ValueError $error) {
-            self::assertStringNotContainsString('secret-payload', $error->getMessage());
+        } catch (ValueError $valueError) {
+            self::assertStringNotContainsString('secret-payload', $valueError->getMessage());
         }
     }
 

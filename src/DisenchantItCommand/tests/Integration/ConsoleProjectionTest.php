@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Closure;
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use ItPack\CommandIt\Adapter\Common\RandomIdentifierGenerator;
 use ItPack\CommandIt\Adapter\Common\SystemClock;
@@ -144,16 +145,23 @@ final class ConsoleProjectionTest extends TestCase
             );
             $alternate = new class ($base) implements ResultInterface {
                 public CommandName $command { get => $this->base->command; }
+
                 public Status $status { get => $this->base->status; }
+
                 public string $outputFormat { get => $this->base->outputFormat; }
+
                 /** @var array<string, int> */
                 public array $counts { get => $this->base->counts; }
+
                 /** @var list<JsonSerializable> */
                 public array $diagnostics { get => $this->base->diagnostics; }
+
                 /** @var list<JsonSerializable> */
                 public array $findings { get => $this->base->findings; }
+
                 /** @var list<JsonSerializable> */
                 public array $changes { get => $this->base->changes; }
+
                 public ?JsonSerializable $configuration { get => $this->base->configuration; }
 
                 public function __construct(private readonly Result $base)
@@ -165,8 +173,8 @@ final class ConsoleProjectionTest extends TestCase
                     return $this->base->jsonSerialize();
                 }
             };
-            $useCase = new class ($alternate) implements UseCaseInterface {
-                public function __construct(private readonly ResultInterface $result)
+            $useCase = new readonly class ($alternate) implements UseCaseInterface {
+                public function __construct(private ResultInterface $result)
                 {
                 }
 
@@ -634,7 +642,7 @@ final class ConsoleProjectionTest extends TestCase
     {
         return new Registration(
             new CommandDefinitionBuilder(),
-            static fn (CommandName $name, \Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase),
+            static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase),
         );
     }
 

@@ -122,8 +122,8 @@ final readonly class DetectionUseCase implements UseCaseInterface
                     }
                 }
             }
-        } catch (Throwable $e) {
-            $code = $e instanceof InvalidArgumentException ? DiagnosticCode::PathInvalid : DiagnosticCode::ParseFailed;
+        } catch (Throwable $throwable) {
+            $code = $throwable instanceof InvalidArgumentException ? DiagnosticCode::PathInvalid : DiagnosticCode::ParseFailed;
             return $this->failure(Status::Failed, $code, $format);
         }
 

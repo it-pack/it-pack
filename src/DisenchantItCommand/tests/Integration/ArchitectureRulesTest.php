@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
+use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
@@ -22,8 +23,8 @@ final class ArchitectureRulesTest extends TestCase
             yield "$mode factory to console" => ['Factory', 'ItPack\\DisenchantItCommand\\Console\\Forbidden', 'because of component architecture', $shared];
             yield "$mode root to RunIt" => ['', 'ItPack\\RunIt\\Forbidden', 'root-level classes must not bypass integration boundaries', $shared];
             yield "$mode command to RunIt" => ['Command', 'ItPack\\RunIt\\Forbidden', 'Command handling must not depend on RunIt', $shared];
-            yield "$mode command to SDK factory" => ['Command', 'ItPack\\DisenchantIt\\Factory\\DisenchanterFactory', 'application code must not depend on the concrete SDK factory', $shared];
-            yield "$mode core to SDK factory" => ['Core', 'ItPack\\DisenchantIt\\Factory\\DisenchanterFactory', 'application code must not depend on the concrete SDK factory', $shared];
+            yield "$mode command to SDK factory" => ['Command', DisenchanterFactory::class, 'application code must not depend on the concrete SDK factory', $shared];
+            yield "$mode core to SDK factory" => ['Core', DisenchanterFactory::class, 'application code must not depend on the concrete SDK factory', $shared];
         }
     }
 
@@ -47,7 +48,7 @@ final class ArchitectureRulesTest extends TestCase
 
     public function testFactoryCanDependOnSdkFactoryAtIntegrationBoundary(): void
     {
-        [$exitCode, $output] = $this->checkFixture('Factory', 'ItPack\\DisenchantIt\\Factory\\DisenchanterFactory');
+        [$exitCode, $output] = $this->checkFixture('Factory', DisenchanterFactory::class);
 
         self::assertSame(0, $exitCode, $output);
     }

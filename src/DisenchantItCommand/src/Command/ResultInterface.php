@@ -16,16 +16,23 @@ use JsonSerializable;
 interface ResultInterface extends JsonSerializable
 {
     public CommandName $command { get; }
+
     public Status $status { get; }
+
     public string $outputFormat { get; }
+
     /** @var array<string, int> */
     public array $counts { get; }
+
     /** @var list<JsonSerializable> */
     public array $diagnostics { get; }
+
     /** @var list<JsonSerializable> */
     public array $findings { get; }
+
     /** @var list<JsonSerializable> */
     public array $changes { get; }
+
     public ?JsonSerializable $configuration { get; }
 
     /** @return array<string, mixed> */

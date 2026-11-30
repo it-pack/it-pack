@@ -40,7 +40,7 @@ final readonly class ResolvedSourceDiscoveryFactory implements ResolvedSourceDis
             if ($root === '/' && $component === '') {
                 continue;
             }
-            if ($component === '' || $component === '.' || $component === '..') {
+            if (in_array($component, ['', '.', '..'], true)) {
                 throw new RuntimeException('Invalid discovery root.');
             }
             $current .= '/' . $component;

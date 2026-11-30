@@ -92,6 +92,7 @@ final readonly class ResolvedSourceDiscovery implements ResolvedSourceDiscoveryI
         }
         $path = rtrim($path, '/');
         $path = $path === '' ? '/' : $path;
+
         $components = [];
         foreach (explode('/', substr($path, 1)) as $component) {
             if ($component === '.') {

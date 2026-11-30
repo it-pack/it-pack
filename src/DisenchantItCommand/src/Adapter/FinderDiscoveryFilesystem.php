@@ -14,7 +14,9 @@ use Symfony\Component\Finder\Finder;
 final readonly class FinderDiscoveryFilesystem implements DiscoveryFilesystemInterface
 {
     private string $root;
+
     private int $rootDevice;
+
     private int $rootInode;
 
     /** @param Closure(): Finder $finderFactory */

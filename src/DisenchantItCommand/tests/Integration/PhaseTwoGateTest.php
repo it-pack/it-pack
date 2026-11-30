@@ -73,8 +73,8 @@ final class PhaseTwoGateTest extends TestCase
         try {
             $this->resolver()->resolve($this->root, $config);
             self::fail('Invalid configuration was accepted.');
-        } catch (InvalidArgumentException $error) {
-            self::assertSame('Invalid configuration.', $error->getMessage());
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            self::assertSame('Invalid configuration.', $invalidArgumentException->getMessage());
         }
         self::assertSame($original, file_get_contents($source));
 
@@ -84,8 +84,8 @@ final class PhaseTwoGateTest extends TestCase
         try {
             $discovery->discover($configuration, $this->root, $this->root, $this->root . '/config');
             self::fail('Invalid discovery was accepted.');
-        } catch (RuntimeException $error) {
-            self::assertNotSame('', $error->getMessage());
+        } catch (RuntimeException $runtimeException) {
+            self::assertNotSame('', $runtimeException->getMessage());
         }
         self::assertSame($original, file_get_contents($source));
     }
@@ -106,6 +106,7 @@ final class PhaseTwoGateTest extends TestCase
             self::assertStringContainsString('file', $output);
         }
     }
+
     private function resolver(): ConfigurationResolver
     {
         return TestWiring::resolver();

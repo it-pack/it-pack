@@ -27,10 +27,10 @@ final class RelativePathPolicyTest extends TestCase
 
         foreach (["bad\u{200b}.php", "bad\xff.php", "bad\x1f.php", '../x.php', 'a/./x.php', 'a//x.php', '/x.php', 'x.php/', 'a\\b.php', 'a:b.php', str_repeat('a', 4097)] as $path) {
             foreach ([
-                static fn () => $discovery->discover([$path]),
-                static fn () => $filesystem->inspect($path),
-                static fn () => $reader->read([$path], 100, 100),
-                static fn () => new Finding($path),
+                static fn (): array => $discovery->discover([$path]),
+                static fn (): array => $filesystem->inspect($path),
+                static fn (): array => $reader->read([$path], 100, 100),
+                static fn (): Finding => new Finding($path),
             ] as $operation) {
                 try {
                     $operation();

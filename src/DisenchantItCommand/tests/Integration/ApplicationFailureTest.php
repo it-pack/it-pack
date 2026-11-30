@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Closure;
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use ItPack\CommandIt\Application\CommandRegistry;
 use ItPack\CommandIt\Contract\Command\CommandBusInterface;
@@ -26,6 +27,7 @@ use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
+use Throwable;
 
 final class ApplicationFailureTest extends TestCase
 {
@@ -41,7 +43,7 @@ final class ApplicationFailureTest extends TestCase
         $registry = new CommandRegistry();
         new Registration(
             new CommandDefinitionBuilder(),
-            static fn (CommandName $name, \Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase),
+            static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase),
         )->register(
             $registry,
             CommandName::Fix,
@@ -63,7 +65,7 @@ final class ApplicationFailureTest extends TestCase
 
     #[DataProvider('failures')]
     #[CodeceptionDataProvider('failures')]
-    public function testExceptionsAreMappedToExitAndErrorOutput(\Throwable $failure, int $exit, string $diagnostic): void
+    public function testExceptionsAreMappedToExitAndErrorOutput(Throwable $failure, int $exit, string $diagnostic): void
     {
         $input = $this->createMock(InputInterface::class);
         $input->method('getFirstArgument')->willThrowException($failure);
@@ -76,7 +78,7 @@ final class ApplicationFailureTest extends TestCase
         self::assertSame($diagnostic . "\n", $error->fetch());
     }
 
-    /** @return iterable<string, array{\Throwable, int, string}> */
+    /** @return iterable<string, array{Throwable, int, string}> */
     public static function failures(): iterable
     {
         yield 'usage' => [new ConsoleRuntimeException('sensitive'), 2, 'DIC_USAGE_INVALID'];

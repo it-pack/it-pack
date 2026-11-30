@@ -12,7 +12,9 @@ use ItPack\DisenchantItCommand\ValueObject\RelativePathPolicy;
 final readonly class SourceReader implements SourceReaderInterface
 {
     private string $root;
+
     private int $rootDevice;
+
     private int $rootInode;
 
     public function __construct(string $root)

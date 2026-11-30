@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use JsonException;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\ConsoleProcess;
 
 final class ConfiguredDiscoveryConsoleTest extends TestCase
 {
-    /** @throws \JsonException */
+    /** @throws JsonException */
     public function testConfiguredExclusionAndExplicitOverridesAreAppliedWithoutWrites(): void
     {
         $root = sys_get_temp_dir() . '/configured-discovery-' . bin2hex(random_bytes(8));

@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Command;
 
 use InvalidArgumentException;
-use JsonSerializable;
 
 /** Provisional v1 outcome. Counts are partial when complete is false. */
-final readonly class Result implements ResultInterface, JsonSerializable
+final readonly class Result implements ResultInterface
 {
     use ReportMetadataValidation;
 

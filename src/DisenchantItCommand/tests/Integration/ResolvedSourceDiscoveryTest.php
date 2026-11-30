@@ -180,6 +180,7 @@ final class ResolvedSourceDiscoveryTest extends TestCase
         $this->expectException(RuntimeException::class);
         $integration->discover($configuration, $this->root, $this->root, $this->root);
     }
+
     private function resolver(): ConfigurationResolver
     {
         return TestWiring::resolver();

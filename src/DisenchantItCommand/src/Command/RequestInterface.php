@@ -12,6 +12,7 @@ interface RequestInterface
     public ?array $paths { get; }
 
     public ?string $config { get; }
+
     public ?bool $dryRun { get; }
 
     /** @var ?list<string> */

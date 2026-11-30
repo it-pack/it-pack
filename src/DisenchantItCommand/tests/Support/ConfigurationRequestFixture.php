@@ -10,10 +10,15 @@ use ItPack\DisenchantItCommand\Command\RequestInterface;
 final readonly class ConfigurationRequestFixture implements RequestInterface
 {
     public CommandName $command;
+
     public ?array $paths;
+
     public ?string $config;
+
     public ?bool $dryRun;
+
     public ?array $excludes;
+
     public ?string $format;
 
     public function __construct()

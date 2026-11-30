@@ -12,6 +12,7 @@ use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
+use JsonException;
 use PHPUnit\Framework\TestCase;
 use Random\RandomException;
 use Tests\Support\ConsoleProcess;
@@ -51,7 +52,7 @@ final class DetectionEndToEndTest extends TestCase
     }
 
     /**
-     * @throws \JsonException
+     * @throws JsonException
      */
     public function testExplicitFixturePathIsDetectedWithoutLeakingOrWriting(): void
     {
@@ -76,7 +77,7 @@ final class DetectionEndToEndTest extends TestCase
     }
 
     /**
-     * @throws \JsonException
+     * @throws JsonException
      */
     public function testInvalidSourceFailsWithoutWritingOrLeaking(): void
     {
@@ -93,7 +94,7 @@ final class DetectionEndToEndTest extends TestCase
     }
 
     /**
-     * @throws \JsonException
+     * @throws JsonException
      */
     public function testMissingExplicitPathFailsWithoutWritingOrLeaking(): void
     {
@@ -107,7 +108,7 @@ final class DetectionEndToEndTest extends TestCase
         self::assertSame($this->source, file_get_contents($this->root . '/tests/fixture/Example.php'));
     }
 
-    /** @throws \JsonException */
+    /** @throws JsonException */
     public function testConsoleFormatOverridesConfiguration(): void
     {
         $config = $this->root . '/settings.json';

@@ -18,6 +18,7 @@ use ItPack\DisenchantItCommand\Command\Request;
 use ItPack\DisenchantItCommand\Command\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Status;
 use JsonException;
+use JsonSerializable;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\InputArgument;
@@ -209,7 +210,7 @@ final class ProjectedCommand extends SymfonyCommand
     private function formatText(ResultInterface $result): string
     {
         $lines = [$result->command->value . ': ' . $result->status->value];
-        if ($result->configuration !== null) {
+        if ($result->configuration instanceof JsonSerializable) {
             if (!$result->configuration instanceof ConfigurationExplanation) {
                 throw new UnexpectedValueException('Invalid configuration explanation.');
             }

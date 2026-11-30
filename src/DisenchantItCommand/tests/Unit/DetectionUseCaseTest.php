@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use InvalidArgumentException;
 use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
@@ -26,7 +27,10 @@ use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\SourceLimits;
 use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
+use JsonSchema\Validator;
+use LogicException;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 final class DetectionUseCaseTest extends TestCase
 {
@@ -59,7 +63,7 @@ final class DetectionUseCaseTest extends TestCase
             [new PathException('secret'), DiagnosticCode::PathInvalid],
             [new DiscoveryEmptyException('secret'), DiagnosticCode::DiscoveryEmpty],
             [new InputLimitException('secret'), DiagnosticCode::InputLimit],
-            [new \LogicException('secret'), DiagnosticCode::Internal],
+            [new LogicException('secret'), DiagnosticCode::Internal],
         ] as [$exception, $code]) {
             foreach (['discovery', 'reader'] as $stage) {
                 $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
@@ -89,13 +93,18 @@ final class DetectionUseCaseTest extends TestCase
     public function testResolverFailureAndInvalidRequestFormatsUseSafeOutput(): void
     {
         foreach ([null, 'text', 'json', 'yaml'] as $format) {
-            foreach ([new \InvalidArgumentException('secret'), new \RuntimeException('secret'), new \LogicException('secret')] as $error) {
+            foreach ([new InvalidArgumentException('secret'), new RuntimeException('secret'), new LogicException('secret')] as $error) {
                 $request = new class ($format) implements RequestInterface {
                     public CommandName $command = CommandName::Detect;
+
                     public ?array $paths = null;
+
                     public ?string $config = null;
+
                     public ?bool $dryRun = null;
+
                     public ?array $excludes = null;
+
                     public function __construct(public ?string $format)
                     {
                     }
@@ -111,8 +120,8 @@ final class DetectionUseCaseTest extends TestCase
                     '/root',
                 )($request);
                 $expected = match (true) {
-                    $error instanceof \InvalidArgumentException => DiagnosticCode::ConfigInvalid,
-                    $error instanceof \RuntimeException => DiagnosticCode::ConfigRead,
+                    $error instanceof InvalidArgumentException => DiagnosticCode::ConfigInvalid,
+                    $error instanceof RuntimeException => DiagnosticCode::ConfigRead,
                     default => DiagnosticCode::Internal,
                 };
                 self::assertSame($expected, $result->diagnostics[0]->code);
@@ -122,10 +131,15 @@ final class DetectionUseCaseTest extends TestCase
         }
         $request = new class () implements RequestInterface {
             public CommandName $command = CommandName::Detect;
+
             public ?array $paths = null;
+
             public ?string $config = null;
+
             public ?bool $dryRun = null;
+
             public ?array $excludes = null;
+
             public ?string $format = 'yaml';
         };
         $result = new DetectionUseCase(
@@ -334,7 +348,7 @@ final class DetectionUseCaseTest extends TestCase
         $reader = self::createStub(SourceReaderInterface::class);
         $reader->method('read')->willReturn([]);
         $factory = $this->createMock(ScopedDisenchanterFactoryInterface::class);
-        $factory->expects($this->once())->method('buildWithScope')->willThrowException(new \RuntimeException());
+        $factory->expects($this->once())->method('buildWithScope')->willThrowException(new RuntimeException());
         $root = sys_get_temp_dir();
 
         $result = new DetectionUseCase($this->resolver(), $discoveryFactory, $reader, $factory, $root, $root)(
@@ -346,6 +360,6 @@ final class DetectionUseCaseTest extends TestCase
 
     private function resolver(): ConfigurationResolver
     {
-        return new ConfigurationResolver(new ConfigurationJsonDecoder(new \JsonSchema\Validator()), new ConfigurationDocumentFactory(), new ConfigurationPipeline());
+        return new ConfigurationResolver(new ConfigurationJsonDecoder(new Validator()), new ConfigurationDocumentFactory(), new ConfigurationPipeline());
     }
 }

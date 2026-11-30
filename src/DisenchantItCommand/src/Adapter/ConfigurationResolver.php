@@ -12,6 +12,7 @@ use ItPack\ConfigureIt\ValueObject\Format;
 use ItPack\DisenchantItCommand\Contract\ConfigurationJsonDecoderInterface;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use RuntimeException;
+use stdClass;
 
 /** Safe boundary around ConfigureIt's merge pipeline. */
 final readonly class ConfigurationResolver implements ConfigurationResolverInterface
@@ -125,7 +126,7 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
             $data[$key] = $value;
         }
         foreach (['promotion', 'output', 'verification', 'semconv'] as $key) {
-            if (isset($data[$key]) && $data[$key] instanceof \stdClass) {
+            if (isset($data[$key]) && $data[$key] instanceof stdClass) {
                 $data[$key] = get_object_vars($data[$key]);
             }
             if (($data[$key] ?? null) === []) {
