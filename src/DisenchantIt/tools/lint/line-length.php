@@ -75,7 +75,7 @@ final class LineLengthLint
         foreach (file($path) ?: [] as $index => $line) {
             $trimmed = ltrim($line);
 
-            if ($trimmed === '' || $trimmed[0] === '*' || $trimmed[0] === '#') {
+            if ($trimmed === '' || $trimmed[0] === '*') {
                 continue;
             }
 

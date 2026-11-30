@@ -15,6 +15,7 @@ use ItPack\DisenchantIt\ValueObject\SemConv\SemConvConfig;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 #[CoversClass(LineBasedRewriter::class)]
+#[CoversClass(SemConvCollector::class)]
 final class TypedNumericRewriteTest extends Unit
 {
     private DisenchanterInterface $disenchanter;

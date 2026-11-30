@@ -6,9 +6,9 @@ namespace ItPack\DisenchantIt\Tests\Unit\Adapter;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Rewriting\NamespaceUseInserterTrait;
-use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\CoversTrait;
 
-#[CoversClass(NamespaceUseInserterTrait::class)]
+#[CoversTrait(NamespaceUseInserterTrait::class)]
 final class NamespaceUseInserterTraitTest extends Unit
 {
     private function harness(): object

@@ -10,7 +10,7 @@ use ItPack\DisenchantIt\ValueObject\Literal\LiteralSubkind;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use PHPUnit\Framework\Attributes\CoversClass;
 
-#[CoversClass(LiteralRole::class)]
+#[CoversClass(StringLiteral::class)]
 final class StringLiteralSubkindTest extends Unit
 {
     public function testSubkindDefaultsToUnknownWhenOmitted(): void

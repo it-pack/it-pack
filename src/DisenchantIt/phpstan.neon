@@ -3,6 +3,7 @@ parameters:
     level: max
     paths:
         - src
+        #- tests
 
     # Codeception auto-generates these support classes (actors + their trait
     # actions); they are not first-party code and fail strict analysis, so
@@ -15,6 +16,7 @@ parameters:
     # Extensions
     scanDirectories:
         - vendor
+        - tests
 
     # Type coverage
     reportUnmatchedIgnoredErrors: false
