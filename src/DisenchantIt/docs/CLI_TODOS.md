@@ -308,12 +308,29 @@ unchanged source bytes are also checked. On PHP 8.5.13, the command package pass
 the dependency audit and the full quality gate were not rerun for this test-only
 increment. The wider precedence matrix and Phase 2 gate remain open.
 
+Further executable coverage checks that `DISENCHANT_VERIFY_SYNTAX=false` overrides
+file `true`, with a failing unoverridden control, environment provenance, redacted
+output and unchanged source bytes. Discovery tests compare reordered overlapping
+selections and verify sorted, deduplicated findings and configured exclusions; an
+explicit symlink fails without findings, disclosure or source changes. The command
+README now lists defaults and supported override sources by field. Cross-directory
+reproducibility is covered at the component boundary, not by the new executable test;
+the remaining precedence and discovery evidence and the Phase 2 gate remain open.
+On PHP 8.5.13, the command suite passed 562 tests / 1,700 assertions before two
+additional test type assertions; the focused discovery class then passed 3 tests /
+71 assertions. Static analysis, style and architecture checks passed. A baseline
+quality run was stopped during mutation testing after concurrent test edits made it
+unsuitable as a final gate; mutation and audit were not completed in this increment.
+
 ### 2.1 Configuration
 
 - [ ] Address Phase 0 loader probes: bounded reads, object/list
   identity, structural conflicts, environment newline injection and safe provenance.
-- [ ] Define the versioned typed schema, defaults, validation, bounds, path bases,
+- [x] Define the versioned typed schema, defaults, validation, bounds, path bases,
   unknown-key policy, migration policy and per-field list replacement/append rules.
+  See the command package's `schema/configuration.schema.json` and `README.md`;
+  `ConfigurationJsonDecoderTest` and `ConfigurationResolverTest` cover validation
+  and resolution. This does not by itself complete the precedence test matrix.
 - [ ] Compose `defaults < selected config file < allowlisted environment < explicitly
   supplied CLI values`; distinguish absence from every explicit empty or false value.
 - [ ] Make positional paths override configured paths only when supplied; reject

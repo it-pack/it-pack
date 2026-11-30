@@ -251,6 +251,45 @@ final class ConfigurationResolverTest extends TestCase
         self::assertStringNotContainsString($this->directory, $output . $error);
     }
 
+    public function testFalseEnvironmentSyntaxOverridesTrueFileDuringDetection(): void
+    {
+        $source = '<?php class Example { public function value(): string { return "private_token"; } }';
+        file_put_contents($this->directory . '/source.php', $source);
+        file_put_contents(
+            $this->directory . '/disenchant.json',
+            '{"version":1,"paths":["source.php"],"minOccurrences":1,'
+                . '"verification":{"syntax":true},"output":{"format":"json"}}',
+        );
+
+        [$exit, $output, $error] = $this->execute('detect');
+        self::assertSame(2, $exit, $output . $error);
+        self::assertStringContainsString('DIC_CONFIG_INVALID', $output . $error);
+        self::assertStringNotContainsString('private_token', $output . $error);
+        self::assertStringNotContainsString($this->directory, $output . $error);
+        self::assertSame($source, file_get_contents($this->directory . '/source.php'));
+
+        $environment = ['DISENCHANT_VERIFY_SYNTAX' => 'false'];
+        [$exit, $output, $error] = $this->execute('detect', [], $environment);
+        self::assertSame(0, $exit, $error);
+        self::assertSame('', $error);
+        $result = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($result);
+        self::assertSame('success', $result['status']);
+        self::assertNotEmpty($result['findings']);
+        self::assertStringNotContainsString('private_token', $output . $error);
+        self::assertStringNotContainsString($this->directory, $output . $error);
+        self::assertSame($source, file_get_contents($this->directory . '/source.php'));
+
+        [$exit, $output, $error] = $this->execute('config:explain', [], $environment);
+        self::assertSame(0, $exit, $error);
+        self::assertSame('', $error);
+        $explanation = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($explanation);
+        self::assertIsArray($explanation['configuration']);
+        self::assertSame(['value' => false, 'origin' => 'environment'], $explanation['configuration']['verification.syntax']);
+        self::assertStringNotContainsString($this->directory, $output . $error);
+    }
+
     public function testEnvironmentRejectsInvalidValuesAndUnknownNamesWithoutDisclosure(): void
     {
         foreach ([

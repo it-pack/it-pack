@@ -31,6 +31,24 @@ source. The format defaults to text and can be selected by `output.format` in th
 configuration file or overridden with `--format`; resolution errors default to JSON
 unless a format was explicitly supplied.
 
+The applicable sources differ by field. A higher-priority source only overrides a
+field it actually supplies; omitted values retain the lower-priority value.
+
+| Field | Default | File | Environment | CLI |
+| --- | --- | --- | --- | --- |
+| `paths` | `src` | replacement list | none | positional replacement list |
+| `exclude` | empty list | replacement list | none | `--exclude` replacement list |
+| `minOccurrences` | `1` | integer | `DISENCHANT_MIN_OCCURRENCES` | none |
+| `promotion.fqcn` | `false` | boolean | none | none |
+| `output.format` | `text` | `text` or `json` | none | `--format` |
+| `output.includeSourceDetails` | `false` | boolean | none | none |
+| `verification.syntax` | `false` | boolean | `DISENCHANT_VERIFY_SYNTAX` | none |
+| `semconv.enabled` | `false` | boolean | none | none |
+| `semconv.path` | `null` | path or `null` | none | none |
+
+`--format` selects console rendering; it is not part of the resolver's CLI layer.
+The schema requires file `version: 1`; this is not a separately overridable setting.
+
 Path and exclusion lists contain at most 1,000 entries. Paths must be valid UTF-8,
 and the resolver limits both supplied and normalized paths to 4,096 bytes, even when
 the JSON Schema validator counts Unicode characters. Parent traversal, control
