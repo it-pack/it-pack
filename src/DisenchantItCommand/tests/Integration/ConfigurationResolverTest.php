@@ -205,6 +205,52 @@ final class ConfigurationResolverTest extends TestCase
         self::assertStringNotContainsString($this->directory, $output . $error);
     }
 
+    public function testEnvironmentOccurrenceThresholdOverridesFileDuringDetection(): void
+    {
+        $source = '<?php class Example { public function value(): string { return "private_token"; } }';
+        file_put_contents($this->directory . '/source.php', $source);
+        file_put_contents(
+            $this->directory . '/disenchant.json',
+            '{"version":1,"paths":["source.php"],"minOccurrences":2,"output":{"format":"json"}}',
+        );
+
+        $resolver = $this->resolver();
+        $file = $resolver->resolve($this->directory, null);
+        self::assertSame(2, $file['values']['minOccurrences']);
+        self::assertSame('file', $file['origins']['minOccurrences']);
+        $environment = ['DISENCHANT_MIN_OCCURRENCES' => '1'];
+        $override = $resolver->resolve($this->directory, null, $environment);
+        self::assertSame(1, $override['values']['minOccurrences']);
+        self::assertSame('environment', $override['origins']['minOccurrences']);
+
+        [$exit, $output, $error] = $this->execute('detect');
+        self::assertSame(0, $exit, $error);
+        self::assertSame('', $error);
+        $fileResult = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($fileResult);
+        self::assertSame([], $fileResult['findings']);
+
+        [$exit, $output, $error] = $this->execute('detect', [], $environment);
+        self::assertSame(0, $exit, $error);
+        self::assertSame('', $error);
+        $overrideResult = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($overrideResult);
+        self::assertIsArray($overrideResult['findings']);
+        self::assertNotEmpty($overrideResult['findings']);
+        self::assertStringNotContainsString('private_token', $output . $error);
+        self::assertStringNotContainsString($this->directory, $output . $error);
+        self::assertSame($source, file_get_contents($this->directory . '/source.php'));
+
+        [$exit, $output, $error] = $this->execute('config:explain', [], $environment);
+        self::assertSame(0, $exit, $error);
+        self::assertSame('', $error);
+        $explanation = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($explanation);
+        self::assertIsArray($explanation['configuration']);
+        self::assertSame(['value' => 1, 'origin' => 'environment'], $explanation['configuration']['minOccurrences']);
+        self::assertStringNotContainsString($this->directory, $output . $error);
+    }
+
     public function testEnvironmentRejectsInvalidValuesAndUnknownNamesWithoutDisclosure(): void
     {
         foreach ([

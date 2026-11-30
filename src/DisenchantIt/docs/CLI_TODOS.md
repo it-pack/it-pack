@@ -300,6 +300,14 @@ then passed 29 tests / 226 assertions. Style, static analysis and architecture
 checks passed. Mutation and the full quality gate were not rerun for this test-only
 increment. The wider precedence matrix and Phase 2 gate remain open.
 
+Executable detection coverage now verifies that `DISENCHANT_MIN_OCCURRENCES=1`
+overrides a file threshold of 2: a single occurrence is reported only with the
+environment override. Resolver provenance, JSON explanation, output redaction and
+unchanged source bytes are also checked. On PHP 8.5.13, the command package passed
+559 tests / 1,636 assertions, style, static analysis and architecture checks. Mutation,
+the dependency audit and the full quality gate were not rerun for this test-only
+increment. The wider precedence matrix and Phase 2 gate remain open.
+
 ### 2.1 Configuration
 
 - [ ] Address Phase 0 loader probes: bounded reads, object/list
