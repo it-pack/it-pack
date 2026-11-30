@@ -13,6 +13,8 @@ interface ResolvedSourceDiscoveryInterface
      *
      * @param array{values: array<string, mixed>, origins: array<string, string>} $configuration
      * @return list<string>
+     * Expected failures distinguish unsafe paths, empty results and input limits
+     * using the corresponding exceptions in this namespace.
      */
     public function discover(
         array $configuration,

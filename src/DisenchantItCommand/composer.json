@@ -120,8 +120,8 @@
         "mutation:ci": "vendor/bin/infection --min-msi=0 --no-interaction",
         "polish": [
             "@composer normalize",
-            "@format",
-            "@refactor"
+            "@refactor",
+            "@format"
         ],
         "quality": [
             "@cs:check",

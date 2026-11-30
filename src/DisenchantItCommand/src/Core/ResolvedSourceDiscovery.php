@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Core;
 
+use ItPack\DisenchantItCommand\Contract\PathException as RuntimeException;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryInterface;
 use ItPack\DisenchantItCommand\Contract\SourceDiscoveryInterface;
-use RuntimeException;
 
 final readonly class ResolvedSourceDiscovery implements ResolvedSourceDiscoveryInterface
 {
@@ -92,6 +92,7 @@ final readonly class ResolvedSourceDiscovery implements ResolvedSourceDiscoveryI
         }
         $path = rtrim($path, '/');
         $path = $path === '' ? '/' : $path;
+
         $components = [];
         foreach (explode('/', substr($path, 1)) as $component) {
             if ($component === '.') {

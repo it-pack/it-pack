@@ -12,6 +12,7 @@ use ItPack\ConfigureIt\ValueObject\Format;
 use ItPack\DisenchantItCommand\Contract\ConfigurationJsonDecoderInterface;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use RuntimeException;
+use stdClass;
 
 /** Safe boundary around ConfigureIt's merge pipeline. */
 final readonly class ConfigurationResolver implements ConfigurationResolverInterface
@@ -110,8 +111,8 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
                 || $opened['dev'] !== $stat['dev'] || $opened['ino'] !== $stat['ino']) {
                 throw new RuntimeException('Unable to read configuration.');
             }
-            $json = stream_get_contents($handle, 262145);
-            if ($json === false || strlen($json) > 262144) {
+            $json = stream_get_contents($handle, ConfigurationSize::MAX_BYTES + 1);
+            if ($json === false || strlen($json) > ConfigurationSize::MAX_BYTES) {
                 throw new RuntimeException('Unable to read configuration.');
             }
         } finally {
@@ -125,7 +126,7 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
             $data[$key] = $value;
         }
         foreach (['promotion', 'output', 'verification', 'semconv'] as $key) {
-            if (isset($data[$key]) && $data[$key] instanceof \stdClass) {
+            if (isset($data[$key]) && $data[$key] instanceof stdClass) {
                 $data[$key] = get_object_vars($data[$key]);
             }
             if (($data[$key] ?? null) === []) {

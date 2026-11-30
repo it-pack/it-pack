@@ -20,8 +20,6 @@ use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
-use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
-use ItPack\DisenchantItCommand\Adapter\RootBoundSourceDiscovery;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\ConfigurationUseCase;
@@ -36,13 +34,9 @@ use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Command\UseCaseInterface;
 use ItPack\DisenchantItCommand\Console\Application;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
-use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryInterface;
-use ItPack\DisenchantItCommand\Core\ResolvedSourceDiscovery;
-use ItPack\DisenchantItCommand\Core\SourceDiscovery;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
-use ItPack\DisenchantItCommand\Factory\ResolvedSourceDiscoveryFactory;
+use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
 use JsonSchema\Validator;
-use Symfony\Component\Finder\Finder;
 
 require $_composer_autoload_path ?? __DIR__ . '/../vendor/autoload.php';
 
@@ -64,7 +58,7 @@ foreach (CommandName::cases() as $name) {
         CommandName::ConfigValidate, CommandName::ConfigExplain => $configuration,
         CommandName::Detect => static fn (Request $request): Result => new DetectionUseCase(
             $resolver,
-            new ResolvedSourceDiscoveryFactory(static fn (string $root, int $files, int $bytes, int $total, int $entries): ResolvedSourceDiscoveryInterface => new RootBoundSourceDiscovery($root, new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($root, static fn (): Finder => new Finder()), $files, $bytes, $total, $entries)))),
+            ProductionSourceDiscovery::factory(),
             new SourceReader($directory),
             new DisenchanterFactory(),
             $directory,

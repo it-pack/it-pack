@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Adapter;
 
+use ItPack\DisenchantItCommand\Contract\PathException as RuntimeException;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryInterface;
-use RuntimeException;
 
 final readonly class RootBoundSourceDiscovery implements ResolvedSourceDiscoveryInterface
 {

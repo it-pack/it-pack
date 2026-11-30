@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Command;
 
+use ItPack\DisenchantItCommand\ValueObject\RelativePathPolicy;
+
 trait ReportMetadataValidation
 {
     private static function isSafePath(string $path): bool
     {
-        return $path !== ''
-            && strlen($path) <= 4096
-            && preg_match('/\A(?!\/)(?!.*(?:\A|\/)\.{1,2}(?:\/|\z))(?!.*\/\/)[^\\\\:\p{C}]+(?<!\/)\z/u', $path) === 1;
+        return RelativePathPolicy::isValid($path);
     }
 
     private static function isSafeIdentifier(string $value): bool

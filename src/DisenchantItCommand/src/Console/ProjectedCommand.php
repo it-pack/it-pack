@@ -10,11 +10,15 @@ use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
 use ItPack\CommandIt\Domain\Command;
 use ItPack\CommandIt\Domain\CommandInput;
 use ItPack\DisenchantItCommand\Command\CommandName;
+use ItPack\DisenchantItCommand\Command\ConfigurationExplanation;
+use ItPack\DisenchantItCommand\Command\Diagnostic;
 use ItPack\DisenchantItCommand\Command\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\OutputFormat;
 use ItPack\DisenchantItCommand\Command\Request;
-use ItPack\DisenchantItCommand\Command\Result;
+use ItPack\DisenchantItCommand\Command\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Status;
 use JsonException;
+use JsonSerializable;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\InputArgument;
@@ -84,7 +88,7 @@ final class ProjectedCommand extends SymfonyCommand
             $dryRun = $options['dry-run'] ?? null;
             $excludes = $options['exclude'] ?? null;
             $format = $options['format'] ?? null;
-            if ($format !== null && (!is_string($format) || !in_array($format, ['text', 'json'], true))) {
+            if ($format !== null && (!is_string($format) || !OutputFormat::isValid($format))) {
                 $this->write($this->errorOutput($output), 'DIC_USAGE_INVALID');
 
                 return 2;
@@ -152,8 +156,9 @@ final class ProjectedCommand extends SymfonyCommand
                     ),
                 )->payload();
             if (
-                !$result instanceof Result
+                !$result instanceof ResultInterface
                 || $result->command !== $name
+                || !OutputFormat::isValid($result->outputFormat)
             ) {
                 throw new UnexpectedValueException('Invalid command result.');
             }
@@ -170,6 +175,9 @@ final class ProjectedCommand extends SymfonyCommand
             }
             $this->write($output, $json);
             foreach ($result->diagnostics as $diagnostic) {
+                if (!$diagnostic instanceof Diagnostic) {
+                    throw new UnexpectedValueException('Invalid diagnostic.');
+                }
                 $this->write($this->errorOutput($output), $diagnostic->code->value);
             }
 
@@ -199,10 +207,13 @@ final class ProjectedCommand extends SymfonyCommand
         }
     }
 
-    private function formatText(Result $result): string
+    private function formatText(ResultInterface $result): string
     {
         $lines = [$result->command->value . ': ' . $result->status->value];
-        if ($result->configuration !== null) {
+        if ($result->configuration instanceof JsonSerializable) {
+            if (!$result->configuration instanceof ConfigurationExplanation) {
+                throw new UnexpectedValueException('Invalid configuration explanation.');
+            }
             foreach ($result->configuration->jsonSerialize() as $field => $entry) {
                 $value = json_encode($entry['value'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
                 $lines[] = $field . ': ' . $value . ' (' . $entry['origin'] . ')';

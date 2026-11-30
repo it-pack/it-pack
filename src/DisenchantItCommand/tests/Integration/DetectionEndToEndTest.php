@@ -4,27 +4,19 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
-use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
-use ItPack\ConfigureIt\Core\ConfigurationPipeline;
-use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
-use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
-use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
-use ItPack\DisenchantItCommand\Adapter\RootBoundSourceDiscovery;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\DetectionUseCase;
 use ItPack\DisenchantItCommand\Command\Request;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
-use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryInterface;
-use ItPack\DisenchantItCommand\Core\ResolvedSourceDiscovery;
-use ItPack\DisenchantItCommand\Core\SourceDiscovery;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
-use ItPack\DisenchantItCommand\Factory\ResolvedSourceDiscoveryFactory;
-use JsonSchema\Validator;
+use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
+use JsonException;
 use PHPUnit\Framework\TestCase;
 use Random\RandomException;
-use Symfony\Component\Finder\Finder;
+use Tests\Support\ConsoleProcess;
+use Tests\Support\TestWiring;
 
 final class DetectionEndToEndTest extends TestCase
 {
@@ -60,7 +52,7 @@ final class DetectionEndToEndTest extends TestCase
     }
 
     /**
-     * @throws \JsonException
+     * @throws JsonException
      */
     public function testExplicitFixturePathIsDetectedWithoutLeakingOrWriting(): void
     {
@@ -85,7 +77,7 @@ final class DetectionEndToEndTest extends TestCase
     }
 
     /**
-     * @throws \JsonException
+     * @throws JsonException
      */
     public function testInvalidSourceFailsWithoutWritingOrLeaking(): void
     {
@@ -102,7 +94,7 @@ final class DetectionEndToEndTest extends TestCase
     }
 
     /**
-     * @throws \JsonException
+     * @throws JsonException
      */
     public function testMissingExplicitPathFailsWithoutWritingOrLeaking(): void
     {
@@ -116,7 +108,7 @@ final class DetectionEndToEndTest extends TestCase
         self::assertSame($this->source, file_get_contents($this->root . '/tests/fixture/Example.php'));
     }
 
-    /** @throws \JsonException */
+    /** @throws JsonException */
     public function testConsoleFormatOverridesConfiguration(): void
     {
         $config = $this->root . '/settings.json';
@@ -145,8 +137,8 @@ final class DetectionEndToEndTest extends TestCase
     private function detect(array $paths): Result
     {
         return new DetectionUseCase(
-            new ConfigurationResolver(new ConfigurationJsonDecoder(new Validator()), new ConfigurationDocumentFactory(), new ConfigurationPipeline()),
-            new ResolvedSourceDiscoveryFactory(static fn (string $root, int $files, int $bytes, int $total, int $entries): ResolvedSourceDiscoveryInterface => new RootBoundSourceDiscovery($root, new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem($root, static fn (): Finder => new Finder()), $files, $bytes, $total, $entries)))),
+            TestWiring::resolver(),
+            ProductionSourceDiscovery::factory(),
             new SourceReader($this->root),
             new DisenchanterFactory(),
             $this->root,
@@ -157,22 +149,7 @@ final class DetectionEndToEndTest extends TestCase
     /** @return array{int, string, string} */
     private function console(string ...$paths): array
     {
-        $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'detect', ...array_values($paths)],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            $this->root,
-            [],
-        );
-        self::assertIsResource($process);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        self::assertIsString($stdout);
-        self::assertIsString($stderr);
-
-        return [proc_close($process), $stdout, $stderr];
+        return ConsoleProcess::run($this->root, 'detect', ...$paths);
     }
 
     private function assertPrivate(string $output): void

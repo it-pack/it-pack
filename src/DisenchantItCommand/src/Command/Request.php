@@ -30,18 +30,16 @@ final readonly class Request implements RequestInterface, JsonSerializable
             || array_any($excludes, static fn (mixed $exclude): bool => !is_string($exclude)))) {
             throw new InvalidArgumentException('Excludes must be a list of strings.');
         }
-        if (($command === CommandName::ConfigValidate || $command === CommandName::ConfigExplain) && $paths !== null) {
+        if (!$command->supportsPaths() && $paths !== null) {
             throw new InvalidArgumentException('Configuration commands do not accept paths.');
         }
-        if (($command === CommandName::ConfigValidate || $command === CommandName::ConfigExplain)
-            && $excludes !== null) {
+        if (!$command->supportsPaths() && $excludes !== null) {
             throw new InvalidArgumentException('Configuration commands do not accept excludes.');
         }
-        if ($command !== CommandName::Fix && $dryRun !== null) {
+        if (!$command->supportsDryRun() && $dryRun !== null) {
             throw new InvalidArgumentException('Dry run is only supported by fix.');
         }
-        if ($format !== null && (!in_array($command, [CommandName::Detect, CommandName::ConfigValidate, CommandName::ConfigExplain], true)
-            || !in_array($format, ['text', 'json'], true))) {
+        if ($format !== null && (!$command->supportsFormat() || !OutputFormat::isValid($format))) {
             throw new InvalidArgumentException('Invalid output format.');
         }
     }

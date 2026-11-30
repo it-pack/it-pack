@@ -42,6 +42,12 @@ The invocation directory and generated default `src` path are subject to the sam
 path validation and byte limit even when an explicit path list replaces the default.
 
 Discovery components provide sorted root-relative paths, Symfony Finder traversal,
+and use the same lexical policy for discovery, reading, and report paths: valid UTF-8,
+at most 4,096 bytes, without Unicode category C characters, backslashes, colons,
+empty components, or `.` and `..` components. The empty path denotes the discovery
+root only; source and report paths cannot be empty. These lexical checks do not replace
+the independent filesystem safety checks at discovery and read time.
+Discovery also provides
 case-sensitive `*`, `?`, and `**` exclusions, and bounded source reads. The discovery factory binds the
 filesystem adapter and resolved-discovery component to one canonical root; all
 selections, exclusions and registry destinations must lie within it. Source snapshots

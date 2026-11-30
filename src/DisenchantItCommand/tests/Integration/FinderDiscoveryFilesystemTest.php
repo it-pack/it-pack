@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use FilesystemIterator;
 use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
+use ItPack\DisenchantItCommand\Contract\InputLimitException;
 use ItPack\DisenchantItCommand\Core\SourceDiscovery;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 use RuntimeException;
+use SplFileInfo;
 use Symfony\Component\Finder\Finder;
 
 #[CoversClass(FinderDiscoveryFilesystem::class)]
@@ -29,12 +34,12 @@ final class FinderDiscoveryFilesystemTest extends TestCase
 
     protected function tearDown(): void
     {
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::CHILD_FIRST,
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($this->root, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($iterator as $entry) {
-            if (!$entry instanceof \SplFileInfo) {
+            if (!$entry instanceof SplFileInfo) {
                 throw new RuntimeException('Invalid temporary directory entry.');
             }
             if ($entry->isDir() && !$entry->isLink()) {
@@ -70,7 +75,7 @@ final class FinderDiscoveryFilesystemTest extends TestCase
     public function testDirectoryEntryLimitFails(): void
     {
         $filesystem = new FinderDiscoveryFilesystem($this->root, static fn (): Finder => new Finder());
-        $this->expectException(RuntimeException::class);
+        $this->expectException(InputLimitException::class);
         $filesystem->children('src', 2);
     }
 
@@ -189,8 +194,8 @@ final class FinderDiscoveryFilesystemTest extends TestCase
         try {
             $filesystem->inspect('../outside.php');
             self::fail('Traversal must fail.');
-        } catch (RuntimeException $exception) {
-            self::assertSame('Invalid discovery path.', $exception->getMessage());
+        } catch (RuntimeException $runtimeException) {
+            self::assertSame('Invalid discovery path.', $runtimeException->getMessage());
         }
         $this->expectException(RuntimeException::class);
         $filesystem->inspect('src/missing.php');

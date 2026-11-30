@@ -7,9 +7,14 @@ namespace ItPack\DisenchantItCommand\Command;
 use InvalidArgumentException;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
+use ItPack\DisenchantItCommand\Contract\DiscoveryEmptyException;
+use ItPack\DisenchantItCommand\Contract\InputLimitException;
+use ItPack\DisenchantItCommand\Contract\PathException;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
+use ItPack\DisenchantItCommand\Contract\SourceLimits;
 use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
+use RuntimeException;
 use Throwable;
 use ValueError;
 
@@ -24,6 +29,7 @@ final readonly class DetectionUseCase implements UseCaseInterface
         private string $root,
         private string $directory,
         private array $environment = [],
+        private SourceLimits $limits = new SourceLimits(),
     ) {
     }
 
@@ -33,7 +39,7 @@ final readonly class DetectionUseCase implements UseCaseInterface
             throw new ValueError('Unsupported detection command.');
         }
 
-        $format = $request->format ?? 'json';
+        $failureFormat = OutputFormat::isValid($request->format) ? $request->format : 'json';
         try {
             $configuration = $this->resolver->resolve(
                 $this->directory,
@@ -55,13 +61,15 @@ final readonly class DetectionUseCase implements UseCaseInterface
                 throw new InvalidArgumentException('Unsupported detection configuration.');
             }
             $format = $request->format ?? ($output['format'] ?? null);
-            if (!in_array($format, ['text', 'json'], true)) {
+            if (!OutputFormat::isValid($format)) {
                 throw new InvalidArgumentException('Invalid output format.');
             }
         } catch (InvalidArgumentException | ValueError) {
-            return $this->failure(Status::Invalid, DiagnosticCode::ConfigInvalid, $request->format ?? 'json');
+            return $this->failure(Status::Invalid, DiagnosticCode::ConfigInvalid, $failureFormat);
+        } catch (RuntimeException) {
+            return $this->failure(Status::Failed, DiagnosticCode::ConfigRead, $failureFormat);
         } catch (Throwable) {
-            return $this->failure(Status::Failed, DiagnosticCode::ConfigRead, $request->format ?? 'json');
+            return $this->failure(Status::Failed, DiagnosticCode::Internal, $failureFormat);
         }
 
         try {
@@ -69,15 +77,27 @@ final readonly class DetectionUseCase implements UseCaseInterface
             $configDirectory = $configFile === null ? $this->directory : dirname(
                 str_starts_with($configFile, '/') ? $configFile : $this->directory . '/' . $configFile,
             );
-            $paths = $this->discoveryFactory->build($this->root)->discover(
+            $paths = $this->discoveryFactory->build(
+                $this->root,
+                $this->limits->maxFiles,
+                $this->limits->maxFileBytes,
+                $this->limits->maxTotalBytes,
+                $this->limits->maxEntries,
+            )->discover(
                 $configuration,
                 $this->root,
                 $this->directory,
                 $configDirectory,
             );
-            $sources = $this->reader->read($paths, 1000000, 104857600);
-        } catch (Throwable) {
+            $sources = $this->reader->read($paths, $this->limits->maxFileBytes, $this->limits->maxTotalBytes);
+        } catch (PathException) {
             return $this->failure(Status::Failed, DiagnosticCode::PathInvalid, $format);
+        } catch (DiscoveryEmptyException) {
+            return $this->failure(Status::Failed, DiagnosticCode::DiscoveryEmpty, $format);
+        } catch (InputLimitException) {
+            return $this->failure(Status::Failed, DiagnosticCode::InputLimit, $format);
+        } catch (Throwable) {
+            return $this->failure(Status::Failed, DiagnosticCode::Internal, $format);
         }
 
         try {
@@ -102,8 +122,8 @@ final readonly class DetectionUseCase implements UseCaseInterface
                     }
                 }
             }
-        } catch (Throwable $e) {
-            $code = $e instanceof InvalidArgumentException ? DiagnosticCode::PathInvalid : DiagnosticCode::ParseFailed;
+        } catch (Throwable $throwable) {
+            $code = $throwable instanceof InvalidArgumentException ? DiagnosticCode::PathInvalid : DiagnosticCode::ParseFailed;
             return $this->failure(Status::Failed, $code, $format);
         }
 

@@ -32,19 +32,12 @@ final readonly class Registration implements RegistrationInterface
                     description: 'Configuration file',
                 ),
             );
-        if (in_array($name, [CommandName::Detect, CommandName::ConfigValidate, CommandName::ConfigExplain], true)) {
+        if ($name->supportsFormat()) {
             $builder = $builder->option(
                 new Option(OptionName::fromString('format'), description: 'Output format: text or json'),
             );
         }
-        if (in_array(
-            $name,
-            [
-                CommandName::Detect,
-                CommandName::Check,
-                CommandName::Fix],
-            true,
-        )) {
+        if ($name->supportsPaths()) {
             $builder = $builder
                 ->argument(
                     new Argument(
@@ -61,7 +54,7 @@ final readonly class Registration implements RegistrationInterface
                     ),
                 );
         }
-        if ($name === CommandName::Fix) {
+        if ($name->supportsDryRun()) {
             $builder = $builder->option(
                 new Option(
                     OptionName::fromString('dry-run'),

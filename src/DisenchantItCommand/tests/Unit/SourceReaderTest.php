@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
+use ItPack\DisenchantItCommand\Contract\InputLimitException;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -93,7 +94,7 @@ final class SourceReaderTest extends TestCase
     public function testRejectsActualPerFileLimit(): void
     {
         file_put_contents($this->root . '/source.php', 'abcd');
-        $this->expectException(RuntimeException::class);
+        $this->expectException(InputLimitException::class);
         new SourceReader($this->root)->read(['source.php'], 3, 10);
     }
 
@@ -101,7 +102,7 @@ final class SourceReaderTest extends TestCase
     {
         file_put_contents($this->root . '/a.php', 'abc');
         file_put_contents($this->root . '/b.php', 'de');
-        $this->expectException(RuntimeException::class);
+        $this->expectException(InputLimitException::class);
         new SourceReader($this->root)->read(['a.php', 'b.php'], 5, 4);
     }
 

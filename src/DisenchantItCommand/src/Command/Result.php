@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Command;
 
 use InvalidArgumentException;
-use JsonSerializable;
 
 /** Provisional v1 outcome. Counts are partial when complete is false. */
-final readonly class Result implements ResultInterface, JsonSerializable
+final readonly class Result implements ResultInterface
 {
     use ReportMetadataValidation;
 
@@ -31,7 +30,7 @@ final readonly class Result implements ResultInterface, JsonSerializable
         public ?ConfigurationExplanation $configuration = null,
         public string $outputFormat = 'json',
     ) {
-        if (!in_array($outputFormat, ['text', 'json'], true)) {
+        if (!OutputFormat::isValid($outputFormat)) {
             throw new InvalidArgumentException('Invalid output format.');
         }
         if (

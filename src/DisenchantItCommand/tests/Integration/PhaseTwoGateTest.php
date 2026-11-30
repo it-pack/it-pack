@@ -6,20 +6,15 @@ namespace Tests\Integration;
 
 use FilesystemIterator;
 use InvalidArgumentException;
-use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
-use ItPack\ConfigureIt\Core\ConfigurationPipeline;
-use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
-use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
 use ItPack\DisenchantItCommand\Core\ResolvedSourceDiscovery;
-use ItPack\DisenchantItCommand\Core\SourceDiscovery;
-use JsonSchema\Validator;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
 use SplFileInfo;
-use Symfony\Component\Finder\Finder;
+use Tests\Support\ConsoleProcess;
+use Tests\Support\TestWiring;
 
 final class PhaseTwoGateTest extends TestCase
 {
@@ -78,8 +73,8 @@ final class PhaseTwoGateTest extends TestCase
         try {
             $this->resolver()->resolve($this->root, $config);
             self::fail('Invalid configuration was accepted.');
-        } catch (InvalidArgumentException $error) {
-            self::assertSame('Invalid configuration.', $error->getMessage());
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            self::assertSame('Invalid configuration.', $invalidArgumentException->getMessage());
         }
         self::assertSame($original, file_get_contents($source));
 
@@ -89,8 +84,8 @@ final class PhaseTwoGateTest extends TestCase
         try {
             $discovery->discover($configuration, $this->root, $this->root, $this->root . '/config');
             self::fail('Invalid discovery was accepted.');
-        } catch (RuntimeException $error) {
-            self::assertNotSame('', $error->getMessage());
+        } catch (RuntimeException $runtimeException) {
+            self::assertNotSame('', $runtimeException->getMessage());
         }
         self::assertSame($original, file_get_contents($source));
     }
@@ -101,21 +96,8 @@ final class PhaseTwoGateTest extends TestCase
         file_put_contents($config, '{"version":1,"paths":["file-secret"],"exclude":["exclude-secret"],'
             . '"semconv":{"path":"registry-secret.php"}}');
         foreach (['text', 'json'] as $format) {
-            $process = proc_open(
-                [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:explain', '--config=' . $config,
-                    '--format=' . $format],
-                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-                $pipes,
-                $this->root,
-                [],
-            );
-            self::assertIsResource($process);
-            $output = stream_get_contents($pipes[1]);
-            $error = stream_get_contents($pipes[2]);
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            self::assertSame(0, proc_close($process));
-            self::assertIsString($output);
+            [$exit, $output, $error] = ConsoleProcess::run($this->root, 'config:explain', '--config=' . $config, '--format=' . $format);
+            self::assertSame(0, $exit);
             self::assertSame('', $error);
             foreach ([$this->root, 'file-secret', 'exclude-secret', 'registry-secret'] as $secret) {
                 self::assertStringNotContainsString($secret, $output);
@@ -124,20 +106,14 @@ final class PhaseTwoGateTest extends TestCase
             self::assertStringContainsString('file', $output);
         }
     }
+
     private function resolver(): ConfigurationResolver
     {
-        return new ConfigurationResolver(
-            new ConfigurationJsonDecoder(new Validator()),
-            new ConfigurationDocumentFactory(),
-            new ConfigurationPipeline(),
-        );
+        return TestWiring::resolver();
     }
 
     private function discovery(string $root): ResolvedSourceDiscovery
     {
-        return new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem(
-            $root,
-            static fn (): Finder => new Finder(),
-        )));
+        return TestWiring::discovery($root);
     }
 }
