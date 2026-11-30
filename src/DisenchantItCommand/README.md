@@ -31,6 +31,24 @@ source. The format defaults to text and can be selected by `output.format` in th
 configuration file or overridden with `--format`; resolution errors default to JSON
 unless a format was explicitly supplied.
 
+The applicable sources differ by field. A higher-priority source only overrides a
+field it actually supplies; omitted values retain the lower-priority value.
+
+| Field                         | Default    | File             | Environment                  | CLI                          |
+|-------------------------------|------------|------------------|------------------------------|------------------------------|
+| `paths`                       | `src`      | replacement list | none                         | positional replacement list  |
+| `exclude`                     | empty list | replacement list | none                         | `--exclude` replacement list |
+| `minOccurrences`              | `1`        | integer          | `DISENCHANT_MIN_OCCURRENCES` | none                         |
+| `promotion.fqcn`              | `false`    | boolean          | none                         | none                         |
+| `output.format`               | `text`     | `text` or `json` | none                         | `--format`                   |
+| `output.includeSourceDetails` | `false`    | boolean          | none                         | none                         |
+| `verification.syntax`         | `false`    | boolean          | `DISENCHANT_VERIFY_SYNTAX`   | none                         |
+| `semconv.enabled`             | `false`    | boolean          | none                         | none                         |
+| `semconv.path`                | `null`     | path or `null`   | none                         | none                         |
+
+`--format` selects console rendering; it is not part of the resolver's CLI layer.
+The schema requires file `version: 1`; this is not a separately overridable setting.
+
 Path and exclusion lists contain at most 1,000 entries. Paths must be valid UTF-8,
 and the resolver limits both supplied and normalized paths to 4,096 bytes, even when
 the JSON Schema validator counts Unicode characters. Parent traversal, control
@@ -48,7 +66,8 @@ empty components, or `.` and `..` components. The empty path denotes the discove
 root only; source and report paths cannot be empty. These lexical checks do not replace
 the independent filesystem safety checks at discovery and read time.
 Discovery also provides
-case-sensitive `*`, `?`, and `**` exclusions, and bounded source reads. The discovery factory binds the
+case-sensitive `*`, `?`, and `**` exclusions, and bounded source reads. `?` matches one
+Unicode character, not one byte. The discovery factory binds the
 filesystem adapter and resolved-discovery component to one canonical root; all
 selections, exclusions and registry destinations must lie within it. Source snapshots
 support ordinary change detection but do not provide race-proof filesystem containment.
@@ -78,10 +97,9 @@ An explicitly selected excluded path, a missing or unreadable path, or a selecti
 with no matching source files is an error. Explicit non-`.php` files fail; other
 non-`.php` files encountered during traversal are skipped. The defaults allow up to 10,000 files,
 1,000,000 bytes per source file, 100 MiB total input (including an existing registry),
-and 100,000 visited entries. On each path resolution, the discovery adapter checks the
-root's canonical path, device and inode to detect ordinary root or ancestor replacement,
-including an ancestor replaced by a symlink. These checks do not make it a race-proof
-sandbox.
+and 100,000 visited entries. Discovery and source reading check the root's canonical
+path, device and inode to detect ordinary root or ancestor replacement, including an
+ancestor replaced by a symlink. These checks do not make it a race-proof sandbox.
 
 The provisional programmatic contracts in `src/Command/` register individual
 handlers with CommandIt's registry and accept injected use cases without constructing

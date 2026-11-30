@@ -18,6 +18,7 @@ modules:
 
 coverage:
     enabled: true
+    show_uncovered: true
     include:
         - src/*
     exclude:
@@ -25,7 +26,7 @@ coverage:
     remote: false
     xml: tests/_output/coverage.xml
     html: tests/_output/coverage
-    threshold: 80
+    threshold: 95
 
 extensions:
     enabled:

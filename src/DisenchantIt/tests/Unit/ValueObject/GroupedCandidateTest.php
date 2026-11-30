@@ -10,7 +10,9 @@ use ItPack\DisenchantIt\ValueObject\Candidate\GroupedCandidate;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralKind;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\NumberLiteral;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(GroupedCandidate::class)]
 final class GroupedCandidateTest extends Unit
 {
     private function candidate(): Candidate

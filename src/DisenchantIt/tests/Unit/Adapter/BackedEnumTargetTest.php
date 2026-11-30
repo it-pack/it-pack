@@ -13,7 +13,9 @@ use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use ItPack\DisenchantIt\ValueObject\Rewrite\TargetKind;
 use ItPack\DisenchantIt\ValueObject\Source\NamingContext;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(BackedEnumTarget::class)]
 final class BackedEnumTargetTest extends Unit
 {
     private function closedCandidate(array $values): Candidate

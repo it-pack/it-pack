@@ -6,7 +6,9 @@ namespace ItPack\DisenchantIt\Tests\Unit\Adapter;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Naming\NameSlugifier;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(NameSlugifier::class)]
 final class NameSlugifierTest extends Unit
 {
     public function testSplitsOnNonAlphanumericRunsAndTitleCasesWords(): void

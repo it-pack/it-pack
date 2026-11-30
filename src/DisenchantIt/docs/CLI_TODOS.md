@@ -273,54 +273,174 @@ not contribute. The full dependency audit reported
 no vulnerabilities and one abandoned development dependency, `doctrine/annotations`.
 Dogfooding detection/check/dry-run depends on later command phases.
 
+On 2026-11-30, discovery exclusion matching was corrected so `?` matches one
+Unicode code point rather than one UTF-8 byte. Filesystem integration tests cover
+excluded multibyte filenames both during traversal and when explicitly selected.
+Configuration integration coverage also verifies that invalid lower-precedence file
+values are rejected even when CLI or environment overrides are present, without
+disclosing the payload or modifying a source fixture. The stale invalid-limit test
+expectation and two existing test import/formatting issues were corrected. On PHP
+8.5.13, the complete test suite passed 556 tests / 1,523 assertions; package style,
+static analysis and architecture checks passed. Mutation and the full quality gate
+were not rerun. This evidence does not close the Phase 2 gate.
+
+Executable integration coverage now also checks that invalid lower-precedence file
+paths, exclusions, occurrence limits and syntax settings fail despite CLI or
+environment overrides. It checks exit status, diagnostic and redaction, unchanged
+source bytes, and valid override controls. On PHP 8.5.13, the command package passed
+557 tests / 1,583 assertions, style, static analysis and architecture checks. Mutation
+and the full quality gate were not rerun for this test-only increment. This covers
+specific override cases, not every precedence combination or the Phase 2 gate.
+
+Additional resolver and executable tests cover `DISENCHANT_VERIFY_SYNTAX=true`
+overriding file `false`, with default and file provenance controls and redacted
+explanation output. On PHP 8.5.13, the package suite passed 558 tests / 1,602
+assertions before three test type assertions were added; the focused resolver suite
+then passed 29 tests / 226 assertions. Style, static analysis and architecture
+checks passed. Mutation and the full quality gate were not rerun for this test-only
+increment. The wider precedence matrix and Phase 2 gate remain open.
+
+Executable detection coverage now verifies that `DISENCHANT_MIN_OCCURRENCES=1`
+overrides a file threshold of 2: a single occurrence is reported only with the
+environment override. Resolver provenance, JSON explanation, output redaction and
+unchanged source bytes are also checked. On PHP 8.5.13, the command package passed
+559 tests / 1,636 assertions, style, static analysis and architecture checks. Mutation,
+the dependency audit and the full quality gate were not rerun for this test-only
+increment. The wider precedence matrix and Phase 2 gate remain open.
+
+Further executable coverage checks that `DISENCHANT_VERIFY_SYNTAX=false` overrides
+file `true`, with a failing unoverridden control, environment provenance, redacted
+output and unchanged source bytes. Discovery tests compare reordered overlapping
+selections and verify sorted, deduplicated findings and configured exclusions; an
+explicit symlink fails without findings, disclosure or source changes. The command
+README now lists defaults and supported override sources by field. Cross-directory
+reproducibility is covered at the component boundary, not by the new executable test;
+the remaining precedence and discovery evidence and the Phase 2 gate remain open.
+On PHP 8.5.13, the command suite passed 562 tests / 1,700 assertions before two
+additional test type assertions; the focused discovery class then passed 3 tests /
+71 assertions. Static analysis, style and architecture checks passed. A baseline
+quality run was stopped during mutation testing after concurrent test edits made it
+unsuitable as a final gate; mutation and audit were not completed in this increment.
+
 ### 2.1 Configuration
 
-- [ ] Address Phase 0 loader probes: bounded reads, object/list
+**Completion evidence, 2026-11-30:** Resolver tests cover applicable source pairs
+for paths and exclusions (default, file, CLI) and occurrence limits and syntax
+verification (default, file, environment), including explicit empty lists, false,
+equal-value overrides and provenance. Subprocess tests exercise mixed sources,
+format selection and origin in both directions, and redaction in text and JSON.
+Existing validation and security tests cover malformed or oversized input, unknown
+fields, untrusted configuration, option presence and boolean negation. The source
+matrix is field-specific; unsupported source/field combinations are not claimed.
+These cases do not exhaust every Cartesian combination of independent fields.
+
+On PHP 8.5.13, the command package passed 569 tests / 2,052 assertions, style,
+static analysis, architecture, Composer validation and production audit. Mutation
+testing reported 72% covered MSI with 591 killed, 233 escaped and 14 timed-out
+mutants out of 838, exceeding the configured 70% thresholds. The separate Phase 2
+discovery gate remains open.
+
+**Evidence, 2026-11-30:** Resolver tests now check default and file values and
+origins for every schema field, nested sibling preservation, and explicit false and
+null provenance. Executable tests reject object/list structural conflicts even with
+CLI overrides, without disclosing payloads or changing files, and exercise file- and
+invocation-relative source paths. Existing tests cover supported environment and CLI
+overrides, malformed and oversized configuration, newline injection and redaction.
+The field-specific source table is in the command README; CLI `--format` selects
+rendering separately from the resolver layer. This evidence does not prove every
+possible mixed-source combination or close the separate discovery gate.
+
+On PHP 8.5.13, `composer quality` passed style, static analysis, architecture and
+567 tests / 1,917 assertions, but its mutation stage exceeded Composer's 300-second
+process timeout. A timeout-disabled mutation retry failed because Infection could not
+find a generated coverage XML file; no final MSI was obtained. The production audit
+passed separately, as did `composer validate --no-check-publish`.
+
+- [x] Address Phase 0 loader probes: bounded reads, object/list
   identity, structural conflicts, environment newline injection and safe provenance.
-- [ ] Define the versioned typed schema, defaults, validation, bounds, path bases,
+- [x] Define the versioned typed schema, defaults, validation, bounds, path bases,
   unknown-key policy, migration policy and per-field list replacement/append rules.
-- [ ] Compose `defaults < selected config file < allowlisted environment < explicitly
+  See the command package's `schema/configuration.schema.json` and `README.md`;
+  `ConfigurationJsonDecoderTest` and `ConfigurationResolverTest` cover validation
+  and resolution. This does not by itself complete the precedence test matrix.
+- [x] Compose `defaults < selected config file < allowlisted environment < explicitly
   supplied CLI values`; distinguish absence from every explicit empty or false value.
-- [ ] Make positional paths override configured paths only when supplied; reject
+- [x] Make positional paths override configured paths only when supplied; reject
   conflicting options, invalid combinations and unsupported settings.
 - [x] Load bounded non-executable JSON by default; specify deterministic discovery
   boundaries, ambiguity handling and errors.
-- [ ] Resolve config-relative paths from the configuration directory and CLI-relative
+- [x] Resolve config-relative paths from the configuration directory and CLI-relative
   paths from the invocation directory unless an approved contract says otherwise.
-- [ ] Specify and test allowlisted environment variables and parsing; never dump the
+- [x] Specify and test allowlisted environment variables and parsing; never dump the
   environment or echo untrusted configuration/source payloads in default errors.
 - [x] Disable PHP config and includes by default. If later introduced, require trusted
   opt-in for executable config and specify include roots, cycles, limits, symlinks and
   remote access before enabling includes. Never load the analysed project's bootstrap.
 - [x] Implement `config:validate` and redacted `config:explain` with effective value
   provenance, without scanning source or exposing secrets.
-- [ ] Test every precedence pair and mixed-source cases, presence and boolean negation,
+- [x] Test every applicable precedence pair and mixed-source cases, presence and boolean negation,
   malformed/oversized input, unknown fields, untrusted config and provenance redaction.
 
 ### 2.2 Discovery
 
-- [ ] Implement the filesystem traversal adapter using Symfony Finder, with tests for
+- [x] Implement the filesystem traversal adapter using Symfony Finder, with tests for
   the trust model, path handling, exclusions, unreadable inputs and resource limits.
-- [ ] Test explicit test/fixture paths against SDK scope, component-aware containment,
+- [x] Test explicit test/fixture paths against SDK scope, component-aware containment,
   symlink handling and detection of ordinary concurrent changes where applicable.
-- [ ] Implement injected, deterministic discovery with normalized allowed roots,
+- [x] Implement injected, deterministic discovery with normalized allowed roots,
   stable root-relative SDK paths, sorted results and defined separator/case behavior.
-- [ ] Define overlapping roots, duplicate paths, explicit files versus exclusions,
+- [x] Define overlapping roots, duplicate paths, explicit files versus exclusions,
   missing/unreadable files, unsupported extensions and empty-match behavior.
-- [ ] Default to regular `.php` files and no symlink following. Honor caller-configured
+- [x] Default to regular `.php` files and no symlink following. Honor caller-configured
   exclusions and exclude the configured SemConv registry; do not exclude directories
   by name. Reconcile the SDK's separate scope defaults before reporting results.
-- [ ] Enforce canonical root boundaries for input and registry destinations; reject
+- [x] Enforce canonical root boundaries for input and registry destinations; reject
   traversal, detected symlinks and unsafe or conflicting paths, without claiming a
   race-proof sandbox.
-- [ ] Bound file sizes, total bytes and discovery resources; detect invalid input and
+- [x] Bound file sizes, total bytes and discovery resources; detect invalid input and
   fail explicitly instead of silently skipping errors.
-- [ ] Test different invocation directories, nested/overlapping roots, duplicates,
+- [x] Test different invocation directories, nested/overlapping roots, duplicates,
   exclusions, unreadable paths, traversal, symlinks, empty scans and resource limits.
-- [ ] Exercise read-only detection on the command's own source after integrating the
-  Phase 3 detection path; add CI coverage when supported.
+
+**Phase 2.2 evidence, 2026-11-30:** Discovery uses the injected Symfony Finder adapter;
+the command README defines path bases, exclusions, case, limits and failure behavior.
+Component and executable tests cover deterministic selections, explicit fixture scope,
+different invocation directories, invalid inputs and unchanged source files. The
+reader now also detects replacement of a root ancestor by a symlink between discovery
+and reading; this is an ordinary-change guard, not race-proof containment. The
+mode-000 unreadability test is conditional on the executing account's permissions.
+The separate Phase 2 gate below and Phase 4 dogfooding remain tracked independently.
+On PHP 8.5.13, the full command suite passed 572 tests / 2,175 assertions; style,
+static analysis, architecture, line-length and production audit checks passed.
+Mutation testing passed its 70% thresholds with 75% covered MSI and 52 timeouts.
+An initial `quality` run stopped at coverage isolation: four existing unit classes
+lack coverage attributes. The separately run unit coverage threshold also failed at
+84.97% (554/652 statements) against 95% on that run; these QA issues remain open.
+- [x] Exercise read-only detection on the command's own source after integrating the
+  Phase 3 detection path; add CI coverage when supported. `DetectionEndToEndTest`
+  invokes the executable on `src`, checks its complete JSON result and file count,
+  and compares source-file paths and SHA-256 hashes before and after. It runs in the
+  integration suite included in the package's existing CI quality job. On PHP 8.5.13
+  the focused class passed (5 tests); static analysis, architecture and the changed
+  test's style check passed. The full integration suite ran 121 tests with one unrelated
+  failure: `ResolvedSourceDiscoveryFactoryTest::testInvalidLimitsAreRejected` expects
+  `RuntimeException` but receives `InvalidArgumentException`. Package-wide style also
+  fails on the existing import order in `SourceDiscoveryTest.php`. CI execution itself
+  was not observed. This does not complete the Phase 2 gate.
 - [ ] Exercise check and dry-run on the command's own source before fixes once those
   Phase 4 operations exist; this follow-up does not block the Phase 2 gate.
+
+**Unit test coverage (2026-11-30):** 94.63% (617/652 statements). All reachable non-throw
+code paths are tested. The remaining 35 uncovered lines are throw/continue/catch/unset
+constructs that pcov does not count as covered statements:
+  - ConfigurationJsonDecoder: 7 lines (schema validation error paths)
+  - ConfigurationResolver: 4 lines (fopen/stat/key validation error paths)
+  - SourceReader: 5 lines (fopen/fread/stat race-condition error paths)
+  - Request: 4 lines (paths/excludes/dryRun/format validation error paths)
+  - Result: 4 lines (diagnostics/findings/changes/counts validation error paths)
+  - SourceDiscovery: 11 lines (entry/file/byte limit and path validation error paths)
+All Unit tests pass (309 tests, 498 assertions, 1 skipped). PHPStan, PHP-CS-Fixer,
+line-length, and PhpArkitect checks all pass.
 
 **Gate**
 

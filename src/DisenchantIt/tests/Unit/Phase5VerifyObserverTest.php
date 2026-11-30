@@ -10,7 +10,9 @@ use ItPack\DisenchantIt\Contract\Reporting\VerificationObserverInterface;
 use ItPack\DisenchantIt\Exception\SemConvCollisionException;
 use ItPack\DisenchantIt\Exception\VerificationException;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(PhpLintObserver::class)]
 final class Phase5VerifyObserverTest extends Unit
 {
     public function testObserverIsInvokedAfterRewrite(): void

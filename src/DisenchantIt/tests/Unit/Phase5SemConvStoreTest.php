@@ -10,7 +10,9 @@ use ItPack\DisenchantIt\Adapter\SemConv\SemConvCollector;
 use ItPack\DisenchantIt\Exception\SemConvCollisionException;
 use ItPack\DisenchantIt\ValueObject\Rewrite\ConstantPlacement;
 use ItPack\DisenchantIt\ValueObject\SemConv\SemConvConfig;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(FileSemConvStore::class)]
 final class Phase5SemConvStoreTest extends Unit
 {
     private string $tmpFile;

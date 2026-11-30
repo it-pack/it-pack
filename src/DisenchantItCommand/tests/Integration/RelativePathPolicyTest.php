@@ -25,7 +25,21 @@ final class RelativePathPolicyTest extends TestCase
         $reader = new SourceReader($root);
         $discovery = new SourceDiscovery(self::createStub(DiscoveryFilesystemInterface::class));
 
-        foreach (["bad\u{200b}.php", "bad\xff.php", "bad\x1f.php", '../x.php', 'a/./x.php', 'a//x.php', '/x.php', 'x.php/', 'a\\b.php', 'a:b.php', str_repeat('a', 4097)] as $path) {
+        foreach (
+            [
+                "bad\u{200b}.php",
+                "bad\xff.php",
+                "bad\x1f.php",
+                '../x.php',
+                'a/./x.php',
+                'a//x.php',
+                '/x.php',
+                'x.php/',
+                'a\\b.php',
+                'a:b.php',
+                str_repeat('a', 4097),
+            ] as $path
+        ) {
             foreach ([
                 static fn (): array => $discovery->discover([$path]),
                 static fn (): array => $filesystem->inspect($path),

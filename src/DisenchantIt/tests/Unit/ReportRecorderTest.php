@@ -8,7 +8,9 @@ use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Reporting\JsonReportRecorder;
 use ItPack\DisenchantIt\Adapter\Reporting\SarifRecorder;
 use ItPack\DisenchantIt\ValueObject\Execution\DisenchantOccurrence;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(JsonReportRecorder::class)]
 final class ReportRecorderTest extends Unit
 {
     public function testJsonRecorderAccumulatesAndRenders(): void

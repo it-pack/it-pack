@@ -10,7 +10,9 @@ use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use ItPack\DisenchantIt\ValueObject\Candidate\CandidateInterface;
 use ItPack\DisenchantIt\ValueObject\Literal\NumberLiteral;
 use ItPack\DisenchantIt\ValueObject\Source\SourceCode;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(DetectorFactory::class)]
 final class NumericDetectionTest extends Unit
 {
     private function scan(string $code): array

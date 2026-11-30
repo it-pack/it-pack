@@ -12,7 +12,9 @@ use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\NumberLiteral;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use ItPack\DisenchantIt\ValueObject\Source\NamingContext;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(ClosedSetDetector::class)]
 final class ClosedSetDetectorTest extends Unit
 {
     private ClosedSetDetector $detector;
@@ -122,6 +124,33 @@ final class ClosedSetDetectorTest extends Unit
         $this->assertFalse($this->detect(new Candidate('x', 'NAME', $occurrences)));
     }
 
+    public function testNamingContextWithNullVariableNameIsNotClosed(): void
+    {
+        // NamingContext exists but variableName is null — no anchor variable.
+        $occurrences = [
+            new StringLiteral(
+                value: 'a',
+                line: 1,
+                role: LiteralRole::Unclassified,
+                className: 'C',
+                methodName: 'f',
+                raw: "'a'",
+                namingContext: new NamingContext(comment: 'hint'),
+            ),
+            new StringLiteral(
+                value: 'b',
+                line: 2,
+                role: LiteralRole::Unclassified,
+                className: 'C',
+                methodName: 'f',
+                raw: "'b'",
+                namingContext: new NamingContext(comment: 'hint'),
+            ),
+        ];
+
+        $this->assertFalse($this->detect(new Candidate('a', 'NAME', $occurrences)));
+    }
+
     public function testMixedKindsAreNotClosed(): void
     {
         $occurrences = [
@@ -147,5 +176,26 @@ final class ClosedSetDetectorTest extends Unit
         ];
 
         $this->assertFalse($this->detect(new Candidate('a', 'NAME', $occurrences)));
+    }
+
+    public function testArrayKeyLiteralRoleUsesValueContextKey(): void
+    {
+        // Array key literals are excluded from closed-set membership (the key
+        // is the context, not a member), so they fall through to val: context.
+        $occurrences = [
+            new StringLiteral(
+                value: 'a',
+                line: 1,
+                role: LiteralRole::ArrayKeyLiteral,
+                className: 'C',
+                methodName: 'f',
+                raw: "'a'",
+            ),
+        ];
+
+        $groups = $this->detector->detect(['k' => new Candidate('a', 'NAME', $occurrences)]);
+
+        $this->assertArrayHasKey('k', $groups);
+        $this->assertFalse($groups['k']->isClosedSet);
     }
 }

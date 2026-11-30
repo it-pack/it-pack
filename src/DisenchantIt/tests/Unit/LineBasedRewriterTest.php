@@ -10,7 +10,9 @@ use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifact;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Insertion;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Replacement;
 use ItPack\DisenchantIt\ValueObject\Rewrite\TargetKind;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(LineBasedRewriter::class)]
 final class LineBasedRewriterTest extends Unit
 {
     private function artifact(array $insertions = [], array $replacements = []): PromotionArtifact

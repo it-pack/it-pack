@@ -113,9 +113,13 @@
     "scripts": {
         "analyse": "vendor/bin/phpstan analyse",
         "architecture": "vendor/bin/phparkitect check",
+        "coverage": "XDEBUG_MODE=coverage vendor/bin/codecept run Unit --coverage --coverage-xml --coverage-html",
+        "coverage:isolation": "php tools/coverage-isolation.php",
+        "coverage:threshold": "php tools/coverage-threshold.php tests/_output/coverage.xml 95",
         "cs:check": "vendor/bin/php-cs-fixer fix --dry-run --diff",
         "cs:fix": "vendor/bin/php-cs-fixer fix",
         "format": "@cs:fix",
+        "lint:length": "php tools/lint/line-length.php",
         "mutation": "vendor/bin/infection --min-msi=70 --min-covered-msi=70",
         "mutation:ci": "vendor/bin/infection --min-msi=0 --no-interaction",
         "polish": [
@@ -127,7 +131,11 @@
             "@cs:check",
             "@analyse",
             "@architecture",
+            "@lint:length",
             "@test",
+            "@coverage",
+            "@coverage:isolation",
+            "@coverage:threshold",
             "@mutation",
             "@security:audit"
         ],

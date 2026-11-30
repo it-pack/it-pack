@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantIt\Exception;
 
-use InvalidArgumentException;
 use ItPack\DisenchantIt\Contract\DisenchantItExceptionInterface;
 use Throwable;
+use ValueError;
 
 /**
  * Thrown when a ParsedSourceCache is configured with a bound below one entry.
@@ -15,7 +15,7 @@ use Throwable;
  *
  * @see \ItPack\DisenchantIt\Contract\Detection\ParsedSourceCacheInterface::DEFAULT_MAX_ENTRIES
  */
-final class InvalidCacheConfigurationException extends InvalidArgumentException implements DisenchantItExceptionInterface
+final class InvalidCacheConfigurationException extends ValueError implements DisenchantItExceptionInterface
 {
     public function __construct(int $maxEntries, ?Throwable $previous = null)
     {

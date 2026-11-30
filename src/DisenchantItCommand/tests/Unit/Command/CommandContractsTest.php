@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Unit;
+namespace Tests\Unit\Command;
 
 use Closure;
 use InvalidArgumentException;
@@ -27,6 +27,15 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Registration::class)]
 #[CoversClass(Request::class)]
 #[CoversClass(Result::class)]
+#[CoversClass(ApplicationStatus::class)]
+#[CoversClass(CommandName::class)]
+#[CoversClass(Diagnostic::class)]
+#[CoversClass(DiagnosticCode::class)]
+#[CoversClass(Change::class)]
+#[CoversClass(Finding::class)]
+#[CoversClass(Status::class)]
+#[CoversClass(UseCaseInterface::class)]
+#[CoversClass(Handler::class)]
 final class CommandContractsTest extends TestCase
 {
     public function testDetectDispatches(): void
@@ -61,11 +70,17 @@ final class CommandContractsTest extends TestCase
         $expected = new Result($name, Status::Success, true);
         $received = null;
         $factoryCalls = 0;
-        $registration = new Registration(new CommandDefinitionBuilder(), static function (CommandName $actual, Closure|UseCaseInterface $useCase) use ($name, &$factoryCalls): Handler {
-            self::assertSame($name, $actual);
-            ++$factoryCalls;
-            return new Handler($actual, $useCase);
-        });
+        $registration = new Registration(
+            new CommandDefinitionBuilder(),
+            static function (
+                CommandName $actual,
+                Closure|UseCaseInterface $useCase,
+            ) use ($name, &$factoryCalls): Handler {
+                self::assertSame($name, $actual);
+                ++$factoryCalls;
+                return new Handler($actual, $useCase);
+            },
+        );
         $registration->register(
             $bus->registry(),
             $name,
@@ -168,7 +183,10 @@ final class CommandContractsTest extends TestCase
     public function testWrongRequestCannotReachUseCase(): void
     {
         $bus = CommandItFactory::create();
-        new Registration(new CommandDefinitionBuilder(), static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase))->register(
+        new Registration(
+            new CommandDefinitionBuilder(),
+            static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase),
+        )->register(
             $bus->registry(),
             CommandName::Detect,
             static fn (Request $request): Result => new Result($request->command, Status::Success, true),

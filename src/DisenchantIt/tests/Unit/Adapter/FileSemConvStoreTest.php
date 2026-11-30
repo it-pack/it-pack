@@ -6,8 +6,10 @@ namespace ItPack\DisenchantIt\Tests\Unit\Adapter;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\SemConv\FileSemConvStore;
+use PHPUnit\Framework\Attributes\CoversClass;
 use RuntimeException;
 
+#[CoversClass(FileSemConvStore::class)]
 final class FileSemConvStoreTest extends Unit
 {
     private function existingFile(string $contents = 'stored'): string

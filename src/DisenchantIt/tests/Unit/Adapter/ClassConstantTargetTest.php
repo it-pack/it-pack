@@ -14,7 +14,9 @@ use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use ItPack\DisenchantIt\ValueObject\Rewrite\TargetKind;
 use ItPack\DisenchantIt\ValueObject\Source\NamingContext;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(ClassConstantTarget::class)]
 final class ClassConstantTargetTest extends Unit
 {
     private function target(): ClassConstantTarget
@@ -89,5 +91,18 @@ final class ClassConstantTargetTest extends Unit
             "    private const string ADMIN_USER = 'admin-user';",
             $artifact->insertions[0]->lines[0],
         );
+    }
+
+    public function testBuildWithNoOccurrencesReturnsEmptyArtifact(): void
+    {
+        $target = $this->target();
+        $group = new GroupedCandidate(new Candidate('x', 'X', []));
+
+        $artifact = $target->build($group);
+
+        $this->assertSame(TargetKind::Const, $artifact->kind);
+        $this->assertSame([], $artifact->insertions);
+        $this->assertSame([], $artifact->replacements);
+        $this->assertSame([], $artifact->placements);
     }
 }

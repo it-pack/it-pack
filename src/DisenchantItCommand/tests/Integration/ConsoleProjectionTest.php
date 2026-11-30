@@ -46,6 +46,10 @@ use Symfony\Component\Console\Tester\ApplicationTester;
 
 final class ConsoleProjectionTest extends TestCase
 {
+    private const string BIN  = __DIR__ . '/../../bin/disenchant';
+
+    private const string CONSOLE  = __DIR__ . '/../Support/Fixtures/console.php';
+
     /**
      * @param array<string, mixed> $input
      * @param ?list<string> $paths
@@ -198,7 +202,10 @@ final class ConsoleProjectionTest extends TestCase
             if ($format === 'json') {
                 $expected = $base->jsonSerialize();
                 unset($expected['diagnostics']);
-                self::assertEquals(json_decode(json_encode($expected, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR), json_decode($tester->getDisplay(), true, flags: JSON_THROW_ON_ERROR));
+                self::assertEquals(
+                    json_decode(json_encode($expected, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR),
+                    json_decode($tester->getDisplay(), true, flags: JSON_THROW_ON_ERROR),
+                );
             } else {
                 self::assertStringContainsString("detect: failed\nfiles: 1\n", $tester->getDisplay());
                 self::assertStringContainsString('src/File.php', $tester->getDisplay());
@@ -209,7 +216,7 @@ final class ConsoleProjectionTest extends TestCase
     public function testRealExecutableProvidesVersionWithoutConfiguration(): void
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', '--version'],
+            [PHP_BINARY, self::BIN, '--version'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -226,7 +233,7 @@ final class ConsoleProjectionTest extends TestCase
     public function testRealExecutableDoesNotClaimUnimplementedWorkSucceeded(): void
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'check'],
+            [PHP_BINARY, self::BIN, 'check'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -246,7 +253,7 @@ final class ConsoleProjectionTest extends TestCase
     {
         foreach (['config:validate', 'config:explain'] as $command) {
             $process = proc_open(
-                [PHP_BINARY, __DIR__ . '/../../bin/disenchant', $command, '--format=json'],
+                [PHP_BINARY, self::BIN, $command, '--format=json'],
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
                 sys_get_temp_dir(),
@@ -281,11 +288,23 @@ final class ConsoleProjectionTest extends TestCase
         $config = $path . '.json';
         self::assertTrue(rename($path, $config));
         try {
-            file_put_contents($config, '{"version":1,"output":{"format":"json"}}');
-            foreach ([[], ['--format=text'], ['--format=json']] as $options) {
+            foreach ([
+                [null, null, 'text', 'default'],
+                ['text', null, 'text', 'file'],
+                ['json', null, 'json', 'file'],
+                [null, 'json', 'json', 'cli'],
+                ['text', 'json', 'json', 'cli'],
+                ['json', 'text', 'text', 'cli'],
+                ['text', 'text', 'text', 'cli'],
+                ['json', 'json', 'json', 'cli'],
+            ] as [$fileFormat, $cliFormat, $expectedFormat, $origin]) {
+                file_put_contents($config, $fileFormat === null
+                    ? '{"version":1}'
+                    : '{"version":1,"output":{"format":"' . $fileFormat . '"}}');
+                $options = $cliFormat === null ? [] : ['--format=' . $cliFormat];
                 $process = proc_open(
                     [
-                        PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:explain',
+                        PHP_BINARY, self::BIN, 'config:explain',
                         '--config=' . $config, ...$options,
                     ],
                     [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
@@ -300,17 +319,16 @@ final class ConsoleProjectionTest extends TestCase
                 fclose($pipes[2]);
                 self::assertSame(0, proc_close($process));
                 self::assertSame('', $stderr);
-                if ($options === ['--format=text']) {
-                    self::assertStringContainsString('output.format: "text" (cli)', $stdout);
+                if ($expectedFormat === 'text') {
+                    self::assertStringContainsString('output.format: "text" (' . $origin . ')', $stdout);
                 } else {
                     $data = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
                     self::assertIsArray($data);
                     self::assertIsArray($data['configuration']);
                     self::assertIsArray($data['configuration']['output.format']);
-                    self::assertSame(
-                        $options === [] ? 'file' : 'cli',
-                        $data['configuration']['output.format']['origin'],
-                    );
+                    self::assertSame('json', $data['configuration']['output.format']['value']);
+                    self::assertIsString($data['configuration']['output.format']['origin']);
+                    self::assertTrue($origin === $data['configuration']['output.format']['origin']);
                 }
             }
         } finally {
@@ -322,7 +340,7 @@ final class ConsoleProjectionTest extends TestCase
     {
         foreach ([['text', 0], ['invalid', 2], ['', 2]] as [$format, $exit]) {
             $process = proc_open(
-                [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:validate', '--format=' . $format],
+                [PHP_BINARY, self::BIN, 'config:validate', '--format=' . $format],
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
                 sys_get_temp_dir(),
@@ -348,7 +366,7 @@ final class ConsoleProjectionTest extends TestCase
         try {
             file_put_contents($path, '{"version":1,"secret":"sensitive-value"}');
             $process = proc_open(
-                [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:explain', '--config=' . $path],
+                [PHP_BINARY, self::BIN, 'config:explain', '--config=' . $path],
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
                 sys_get_temp_dir(),
@@ -371,7 +389,7 @@ final class ConsoleProjectionTest extends TestCase
     public function testRealExecutableAcceptsNegationAndLeadingDashPath(): void
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'fix', '--no-dry-run', '--', '-source.php'],
+            [PHP_BINARY, self::BIN, 'fix', '--no-dry-run', '--', '-source.php'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -388,7 +406,7 @@ final class ConsoleProjectionTest extends TestCase
     public function testRealExecutableRejectsUnsupportedOptions(): void
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'detect', '--unsupported=a'],
+            [PHP_BINARY, self::BIN, 'detect', '--unsupported=a'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -443,7 +461,7 @@ final class ConsoleProjectionTest extends TestCase
     public function testConflictingBooleanOptionsAreRejectedBeforeDispatch(): void
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'fix', '--dry-run', '--no-dry-run'],
+            [PHP_BINARY, self::BIN, 'fix', '--dry-run', '--no-dry-run'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -546,7 +564,7 @@ final class ConsoleProjectionTest extends TestCase
     public function testOutputFailureIsNotSuccess(): void
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'detect'],
+            [PHP_BINARY, self::BIN, 'detect'],
             [1 => ['file', '/dev/full', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -661,7 +679,7 @@ final class ConsoleProjectionTest extends TestCase
     private function fixture(string ...$arguments): array
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../Support/Fixtures/console.php', ...array_values($arguments)],
+            [PHP_BINARY, self::CONSOLE, ...array_values($arguments)],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );

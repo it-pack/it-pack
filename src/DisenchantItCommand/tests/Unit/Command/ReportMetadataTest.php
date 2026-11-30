@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Unit;
+namespace Tests\Unit\Command;
 
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Command\Change;
@@ -23,7 +23,12 @@ final class ReportMetadataTest extends TestCase
     public function testSuccessfulResultRejectsFailureDiagnostic(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        new Result(CommandName::Check, Status::Success, true, diagnostics: [new Diagnostic(DiagnosticCode::ParseFailed)]);
+        new Result(
+            CommandName::Check,
+            Status::Success,
+            true,
+            diagnostics: [new Diagnostic(DiagnosticCode::ParseFailed)],
+        );
     }
 
     public function testFailureRetainsDiagnostic(): void
@@ -37,7 +42,14 @@ final class ReportMetadataTest extends TestCase
     {
         $finding = new Finding("src/caf\u{00e9}.php", 2, 'array_key');
         $change = new Change('src/Example.php', 'source');
-        $result = new Result(CommandName::Detect, Status::Success, true, counts: ['files_scanned' => 1], findings: [$finding], changes: [$change]);
+        $result = new Result(
+            CommandName::Detect,
+            Status::Success,
+            true,
+            counts: ['files_scanned' => 1],
+            findings: [$finding],
+            changes: [$change],
+        );
         self::assertSame([$finding], $result->findings);
         self::assertSame([$change], $result->changes);
     }
@@ -141,7 +153,15 @@ final class ReportMetadataTest extends TestCase
     public function testCountsRejectExcessCardinality(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        new Result(CommandName::Detect, Status::Success, true, counts: array_fill_keys(array_map(static fn (int $i): string => 'count' . $i, range(1, 33)), 0));
+        new Result(
+            CommandName::Detect,
+            Status::Success,
+            true,
+            counts: array_fill_keys(
+                array_map(static fn (int $i): string => 'count' . $i, range(1, 33)),
+                0,
+            ),
+        );
     }
 
     public function testExactMetadataLimitsAreAccepted(): void
@@ -150,7 +170,13 @@ final class ReportMetadataTest extends TestCase
         $key = str_repeat('a', 64);
         $counts = array_fill_keys(array_map(static fn (int $i): string => 'count' . $i, range(1, 31)), 0);
         $counts[$key] = 1;
-        $result = new Result(CommandName::Detect, Status::Success, true, counts: $counts, findings: [new Finding($path, role: $key)]);
+        $result = new Result(
+            CommandName::Detect,
+            Status::Success,
+            true,
+            counts: $counts,
+            findings: [new Finding($path, role: $key)],
+        );
         self::assertCount(32, $result->counts);
         self::assertSame($path, $result->findings[0]->path);
     }

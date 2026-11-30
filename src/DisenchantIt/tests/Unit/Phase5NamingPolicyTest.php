@@ -13,7 +13,9 @@ use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use ItPack\DisenchantIt\ValueObject\Naming\NameCasing;
 use ItPack\DisenchantIt\ValueObject\Naming\NamePolicy;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(NamePolicy::class)]
 final class Phase5NamingPolicyTest extends Unit
 {
     private function stringLiteral(string $value): StringLiteral

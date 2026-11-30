@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Unit;
+namespace Tests\Unit\Command;
 
 use Closure;
 use InvalidArgumentException;
@@ -44,12 +44,22 @@ final class ExcludeOptionTest extends TestCase
     {
         $bus = CommandItFactory::create();
         $received = null;
-        $this->registration()->register($bus->registry(), $name, static function (Request $request) use (&$received): Result {
-            $received = $request;
-            return new Result($request->command, Status::Success, true);
-        });
+        $this->registration()
+            ->register(
+                $bus->registry(),
+                $name,
+                static function (Request $request) use (&$received): Result {
+                    $received = $request;
+                    return new Result($request->command, Status::Success, true);
+                },
+            );
         $definition = $bus->registry()->definition($name->value);
-        $options = array_values(array_filter($definition->options(), static fn (OptionInterface $option): bool => $option->name()->toString() === 'exclude'));
+        $options = array_values(
+            array_filter(
+                $definition->options(),
+                static fn (OptionInterface $option): bool => $option->name()->toString() === 'exclude',
+            ),
+        );
         self::assertCount(1, $options);
         self::assertSame('string[]', $options[0]->type());
         self::assertNull($options[0]->defaultValue());
@@ -79,8 +89,16 @@ final class ExcludeOptionTest extends TestCase
     private function assertConfigRejectsExcludes(CommandName $name): void
     {
         $bus = CommandItFactory::create();
-        $this->registration()->register($bus->registry(), $name, static fn (Request $request): Result => new Result($request->command, Status::Success, true));
-        $options = array_filter($bus->registry()->definition($name->value)->options(), static fn (OptionInterface $option): bool => $option->name()->toString() === 'exclude');
+        $this->registration()
+            ->register(
+                $bus->registry(),
+                $name,
+                static fn (Request $request): Result => new Result($request->command, Status::Success, true),
+            );
+        $options = array_filter(
+            $bus->registry()->definition($name->value)->options(),
+            static fn (OptionInterface $option): bool => $option->name()->toString() === 'exclude',
+        );
         self::assertSame([], $options);
         $this->expectException(InvalidArgumentException::class);
         new Request($name, excludes: []);
@@ -89,7 +107,9 @@ final class ExcludeOptionTest extends TestCase
     public function testAssociativeExcludesAreRejected(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        new ReflectionClass(Request::class)->newInstanceArgs([CommandName::Detect, null, null, null, ['key' => 'value']]);
+        new ReflectionClass(Request::class)->newInstanceArgs(
+            [CommandName::Detect, null, null, null, ['key' => 'value']],
+        );
     }
 
     public function testNonStringExcludesAreRejected(): void
@@ -100,6 +120,9 @@ final class ExcludeOptionTest extends TestCase
 
     private function registration(): Registration
     {
-        return new Registration(new CommandDefinitionBuilder(), static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase));
+        return new Registration(
+            new CommandDefinitionBuilder(),
+            static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase),
+        );
     }
 }

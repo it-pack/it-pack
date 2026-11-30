@@ -7,7 +7,9 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralKind;
 use ItPack\DisenchantIt\ValueObject\Rewrite\ConstantPlacement;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(ConstantPlacement::class)]
 final class ConstantPlacementTest extends Unit
 {
     private function placement(string $type): ConstantPlacement

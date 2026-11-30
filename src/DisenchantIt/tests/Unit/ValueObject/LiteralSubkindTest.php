@@ -6,7 +6,9 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralSubkind;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(LiteralSubkind::class)]
 final class LiteralSubkindTest extends Unit
 {
     public function testEveryCaseRoundTripsThroughBackedValue(): void

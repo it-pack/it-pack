@@ -46,8 +46,13 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
 
     private ?string $currentMethod = null;
 
-    public function __construct(private readonly RoleClassifierInterface $classifier, private readonly NamingContextExtractorInterface $extractor, private readonly string $code, private readonly ContentClassifierInterface $contentClassifier, private readonly int $maxHeredocBodyChars = DisenchantScopeInterface::DEFAULT_MAX_HEREDOC_BODY_CHARS)
-    {
+    public function __construct(
+        private readonly RoleClassifierInterface $classifier,
+        private readonly NamingContextExtractorInterface $extractor,
+        private readonly string $code,
+        private readonly ContentClassifierInterface $contentClassifier,
+        private readonly int $maxHeredocBodyChars = DisenchantScopeInterface::DEFAULT_MAX_HEREDOC_BODY_CHARS,
+    ) {
     }
 
     /**

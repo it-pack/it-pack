@@ -16,10 +16,25 @@ final class ProductionSourceDiscovery
     public static function factory(): ResolvedSourceDiscoveryFactory
     {
         return new ResolvedSourceDiscoveryFactory(
-            static fn (string $root, int $files, int $bytes, int $total, int $entries): ResolvedSourceDiscoveryInterface =>
-                new RootBoundSourceDiscovery($root, new ResolvedSourceDiscovery(
-                    new SourceDiscovery(new FinderDiscoveryFilesystem($root, static fn (): Finder => new Finder()), $files, $bytes, $total, $entries),
-                )),
+            static fn (
+                string $root,
+                int $files,
+                int $bytes,
+                int $total,
+                int $entries,
+            ): ResolvedSourceDiscoveryInterface =>
+                new RootBoundSourceDiscovery(
+                    $root,
+                    new ResolvedSourceDiscovery(
+                        new SourceDiscovery(
+                            new FinderDiscoveryFilesystem($root, static fn (): Finder => new Finder()),
+                            $files,
+                            $bytes,
+                            $total,
+                            $entries,
+                        ),
+                    ),
+                ),
         );
     }
 }

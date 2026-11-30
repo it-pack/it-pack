@@ -1,0 +1,58 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ItPack\DisenchantIt\Tests\Unit\ValueObject\Literal;
+
+use Codeception\Test\Unit;
+use ItPack\DisenchantIt\ValueObject\Literal\LiteralKind;
+use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
+use ItPack\DisenchantIt\ValueObject\Literal\LiteralSubkind;
+use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
+use PHPUnit\Framework\Attributes\CoversClass;
+
+#[CoversClass(StringLiteral::class)]
+final class StringLiteralTest extends Unit
+{
+    public function testConstructorDefaults(): void
+    {
+        $lit = new StringLiteral(
+            value: 'foo',
+            line: 1,
+            role: LiteralRole::Unclassified,
+            className: 'C',
+            methodName: 'm',
+        );
+
+        $this->assertSame('foo', $lit->value);
+        $this->assertSame(1, $lit->line);
+        $this->assertSame(LiteralRole::Unclassified, $lit->role);
+        $this->assertSame('C', $lit->className);
+        $this->assertSame('m', $lit->methodName);
+        $this->assertSame(LiteralKind::String->value, $lit->kind);
+        $this->assertSame('', $lit->raw);
+        $this->assertNull($lit->namingContext);
+        $this->assertSame(LiteralSubkind::Unknown, $lit->subkind);
+        $this->assertSame(0, $lit->endLine);
+        $this->assertFalse($lit->isClassnameString);
+    }
+
+    public function testAllPropertiesCanBeSet(): void
+    {
+        $lit = new StringLiteral(
+            value: 'bar',
+            line: 2,
+            role: LiteralRole::ArrayKeyLiteral,
+            className: 'D',
+            methodName: 'n',
+            kind: LiteralKind::Int->value,
+            raw: "'bar'",
+            endLine: 5,
+            isClassnameString: true,
+        );
+
+        $this->assertSame('bar', $lit->value);
+        $this->assertSame(5, $lit->endLine);
+        $this->assertTrue($lit->isClassnameString);
+    }
+}

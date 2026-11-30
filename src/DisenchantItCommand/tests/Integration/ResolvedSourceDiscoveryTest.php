@@ -116,6 +116,28 @@ final class ResolvedSourceDiscoveryTest extends TestCase
         $integration->discover($configuration, $this->root, $this->root, $this->root);
     }
 
+    public function testQuestionMarkExclusionMatchesOneUnicodeCharacter(): void
+    {
+        file_put_contents($this->root . "/other/\u{00E9}.php", '<?php');
+        file_put_contents($this->root . '/other/ab.php', '<?php');
+        $integration = $this->discovery($this->root);
+        $configuration = $this->resolver()->resolve($this->root, null, paths: ['other'], excludes: ['other/?.php']);
+        self::assertSame(
+            ['other/ab.php'],
+            $integration->discover($configuration, $this->root, $this->root, $this->root),
+        );
+
+        $configuration = $this->resolver()->resolve(
+            $this->root,
+            null,
+            paths: ["other/\u{00E9}.php"],
+            excludes: ['other/?.php'],
+        );
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Explicit path is excluded.');
+        $integration->discover($configuration, $this->root, $this->root, $this->root);
+    }
+
     public function testConfiguredRegistryIsExcludedEvenWhenSemconvIsDisabled(): void
     {
         file_put_contents(

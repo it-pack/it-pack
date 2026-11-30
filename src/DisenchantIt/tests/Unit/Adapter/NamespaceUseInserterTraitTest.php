@@ -6,22 +6,21 @@ namespace ItPack\DisenchantIt\Tests\Unit\Adapter;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Rewriting\NamespaceUseInserterTrait;
+use PHPUnit\Framework\Attributes\CoversTrait;
 
-final class UseInserterHarness
-{
-    use NamespaceUseInserterTrait;
-
-    public function run(string $code, string $fqcn): string
-    {
-        return $this->insertUseStatement($code, $fqcn);
-    }
-}
-
+#[CoversTrait(NamespaceUseInserterTrait::class)]
 final class NamespaceUseInserterTraitTest extends Unit
 {
-    private function harness(): UseInserterHarness
+    private function harness(): object
     {
-        return new UseInserterHarness();
+        return new class () {
+            use NamespaceUseInserterTrait;
+
+            public function run(string $code, string $fqcn): string
+            {
+                return $this->insertUseStatement($code, $fqcn);
+            }
+        };
     }
 
     public function testReturnsUnchangedWhenNoAnchor(): void

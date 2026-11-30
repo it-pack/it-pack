@@ -7,8 +7,10 @@ namespace ItPack\DisenchantIt\Tests\Unit\Adapter;
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Reporting\JsonReportRecorder;
 use ItPack\DisenchantIt\ValueObject\Execution\ExecutionArtifactInterface;
+use PHPUnit\Framework\Attributes\CoversClass;
 use RuntimeException;
 
+#[CoversClass(JsonReportRecorder::class)]
 final class JsonReportRecorderTest extends Unit
 {
     public function testRecordAndRender(): void

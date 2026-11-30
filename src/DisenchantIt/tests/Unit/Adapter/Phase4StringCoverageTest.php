@@ -11,7 +11,9 @@ use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralSubkind;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use ItPack\DisenchantIt\ValueObject\Source\SourceCode;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(ContentClassifier::class)]
 final class Phase4StringCoverageTest extends Unit
 {
     private function scan(string $code): array

@@ -11,7 +11,9 @@ use ItPack\DisenchantIt\Adapter\Grouping\CandidateGrouper;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteralInterface;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(CandidateGrouper::class)]
 final class CandidateGrouperTest extends Unit
 {
     private CandidateGrouper $grouper;

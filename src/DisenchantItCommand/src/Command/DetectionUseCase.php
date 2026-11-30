@@ -123,7 +123,9 @@ final readonly class DetectionUseCase implements UseCaseInterface
                 }
             }
         } catch (Throwable $throwable) {
-            $code = $throwable instanceof InvalidArgumentException ? DiagnosticCode::PathInvalid : DiagnosticCode::ParseFailed;
+            $code = $throwable instanceof InvalidArgumentException
+                ? DiagnosticCode::PathInvalid
+                : DiagnosticCode::ParseFailed;
             return $this->failure(Status::Failed, $code, $format);
         }
 
@@ -139,6 +141,12 @@ final readonly class DetectionUseCase implements UseCaseInterface
 
     private function failure(Status $status, DiagnosticCode $code, string $format): Result
     {
-        return new Result(CommandName::Detect, $status, false, diagnostics: [new Diagnostic($code)], outputFormat: $format);
+        return new Result(
+            CommandName::Detect,
+            $status,
+            false,
+            diagnostics: [new Diagnostic($code)],
+            outputFormat: $format,
+        );
     }
 }

@@ -113,7 +113,8 @@ final class ApplicationFailureTest extends TestCase
             $registry,
             $bus,
             'test',
-            static fn (CommandDefinitionInterface $definition, CommandBusInterface $bus): ProjectedCommand => new ProjectedCommand($definition, $bus),
+            static fn (CommandDefinitionInterface $definition, CommandBusInterface $bus): ProjectedCommand
+                => new ProjectedCommand($definition, $bus),
         );
     }
 }

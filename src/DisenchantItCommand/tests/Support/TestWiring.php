@@ -18,7 +18,11 @@ final class TestWiring
 {
     public static function resolver(): ConfigurationResolver
     {
-        return new ConfigurationResolver(new ConfigurationJsonDecoder(new Validator()), new ConfigurationDocumentFactory(), new ConfigurationPipeline());
+        return new ConfigurationResolver(
+            new ConfigurationJsonDecoder(new Validator()),
+            new ConfigurationDocumentFactory(),
+            new ConfigurationPipeline(),
+        );
     }
 
     public static function discovery(string $root): ResolvedSourceDiscovery

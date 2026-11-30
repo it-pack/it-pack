@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use FilesystemIterator;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\DetectionUseCase;
@@ -15,6 +16,9 @@ use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
 use JsonException;
 use PHPUnit\Framework\TestCase;
 use Random\RandomException;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
 use Tests\Support\ConsoleProcess;
 use Tests\Support\TestWiring;
 
@@ -131,6 +135,56 @@ final class DetectionEndToEndTest extends TestCase
         } finally {
             unlink($config);
         }
+    }
+
+    /** @throws JsonException */
+    public function testExecutableScansItsOwnSourceWithoutModifyingIt(): void
+    {
+        $package = dirname(__DIR__, 2);
+        $before = $this->sourceTree($package . '/src');
+        self::assertNotEmpty($before);
+
+        [$exit, $stdout, $stderr] = ConsoleProcess::run($package, 'detect', '--format=json', 'src');
+
+        self::assertSame(0, $exit, $stderr);
+        self::assertSame('', $stderr);
+        $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($result);
+        self::assertSame('success', $result['status']);
+        self::assertTrue($result['complete']);
+        self::assertIsArray($result['counts']);
+        $before
+            |> array_keys(...)
+            |> (
+                static fn ($x): array => array_filter(
+                    $x,
+                    static fn (string $path): bool => str_ends_with($path, '.php'),
+                )
+            )
+            |> count(...)
+            |> (static fn ($x) => self::assertSame($x, $result['counts']['files']));
+        self::assertSame([], $result['changes']);
+        self::assertSame($before, $this->sourceTree($package . '/src'));
+    }
+
+    /** @return array<string, string> */
+    private function sourceTree(string $directory): array
+    {
+        $files = [];
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS),
+        );
+        foreach ($iterator as $file) {
+            self::assertInstanceOf(SplFileInfo::class, $file);
+            if ($file->isFile()) {
+                $hash = hash_file('sha256', $file->getPathname());
+                self::assertIsString($hash);
+                $files[$file->getPathname()] = $hash;
+            }
+        }
+        ksort($files);
+
+        return $files;
     }
 
     /** @param list<string> $paths */

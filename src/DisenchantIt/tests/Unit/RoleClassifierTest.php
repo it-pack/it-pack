@@ -26,7 +26,9 @@ use PhpParser\Node\Scalar\LNumber;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\Case_;
 use PhpParser\Node\Stmt\EnumCase;
+use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(RoleClassifier::class)]
 final class RoleClassifierTest extends Unit
 {
     public function testNumericLiteralIsNumericExpression(): void
@@ -52,6 +54,19 @@ final class RoleClassifierTest extends Unit
 
         $this->assertSame(
             LiteralRole::ExceptionMessage,
+            $classifier->classify($node, $arg),
+        );
+    }
+
+    public function testNonExceptionConstructorArgIsConstructorArg(): void
+    {
+        $classifier = new RoleClassifier();
+        $node = new String_('tag');
+        $arg = new Arg($node);
+        $arg->setAttribute('parent', new New_(new Name('Foo')));
+
+        $this->assertSame(
+            LiteralRole::ConstructorArg,
             $classifier->classify($node, $arg),
         );
     }
