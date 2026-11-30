@@ -317,8 +317,17 @@ Dogfooding detection/check/dry-run depends on later command phases.
   fail explicitly instead of silently skipping errors.
 - [ ] Test different invocation directories, nested/overlapping roots, duplicates,
   exclusions, unreadable paths, traversal, symlinks, empty scans and resource limits.
-- [ ] Exercise read-only detection on the command's own source after integrating the
-  Phase 3 detection path; add CI coverage when supported.
+- [x] Exercise read-only detection on the command's own source after integrating the
+  Phase 3 detection path; add CI coverage when supported. `DetectionEndToEndTest`
+  invokes the executable on `src`, checks its complete JSON result and file count,
+  and compares source-file paths and SHA-256 hashes before and after. It runs in the
+  integration suite included in the package's existing CI quality job. On PHP 8.5.13
+  the focused class passed (5 tests); static analysis, architecture and the changed
+  test's style check passed. The full integration suite ran 121 tests with one unrelated
+  failure: `ResolvedSourceDiscoveryFactoryTest::testInvalidLimitsAreRejected` expects
+  `RuntimeException` but receives `InvalidArgumentException`. Package-wide style also
+  fails on the existing import order in `SourceDiscoveryTest.php`. CI execution itself
+  was not observed. This does not complete the Phase 2 gate.
 - [ ] Exercise check and dry-run on the command's own source before fixes once those
   Phase 4 operations exist; this follow-up does not block the Phase 2 gate.
 
