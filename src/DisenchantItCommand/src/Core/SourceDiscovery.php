@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Core;
 
+use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Contract\DiscoveryEmptyException;
 use ItPack\DisenchantItCommand\Contract\DiscoveryFilesystemInterface;
 use ItPack\DisenchantItCommand\Contract\InputLimitException;
@@ -22,7 +23,7 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
         private int $maxEntries = SourceLimits::DEFAULT_MAX_ENTRIES,
     ) {
         if (min($maxFiles, $maxFileBytes, $maxTotalBytes, $maxEntries) < 1 || $maxFileBytes > 1000000) {
-            throw new RuntimeException('Invalid discovery limits.');
+            throw new InvalidArgumentException('Invalid discovery limits.');
         }
     }
 

@@ -12,6 +12,7 @@ use ItPack\DisenchantItCommand\Core\SourceDiscovery;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use InvalidArgumentException;
 use RuntimeException;
 
 #[CoversClass(SourceDiscovery::class)]
@@ -200,7 +201,7 @@ final class SourceDiscoveryTest extends TestCase
     public function testSourceLimitCannotExceedSdkCeiling(): void
     {
         $filesystem = $this->createMock(DiscoveryFilesystemInterface::class);
-        $this->expectException(RuntimeException::class);
+        $this->expectException(InvalidArgumentException::class);
         new SourceDiscovery($filesystem, maxFileBytes: 1000001);
     }
 
