@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
 use ItPack\DisenchantItCommand\Adapter\RootBoundSourceDiscovery;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryInterface;
@@ -85,7 +86,7 @@ final class ResolvedSourceDiscoveryFactoryTest extends TestCase
 
     public function testInvalidLimitsAreRejected(): void
     {
-        $this->expectException(RuntimeException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->factory()->build($this->root, maxEntries: 0);
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
+use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Contract\DiscoveryEmptyException;
 use ItPack\DisenchantItCommand\Contract\DiscoveryFilesystemInterface;
 use ItPack\DisenchantItCommand\Contract\InputLimitException;
@@ -12,7 +13,6 @@ use ItPack\DisenchantItCommand\Core\SourceDiscovery;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use InvalidArgumentException;
 use RuntimeException;
 
 #[CoversClass(SourceDiscovery::class)]

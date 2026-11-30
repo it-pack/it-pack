@@ -271,6 +271,34 @@ final class ConfigurationResolverTest extends TestCase
         }
     }
 
+    public function testRejectsSchemaInvalidFileBeforeHigherPrecedenceOverrides(): void
+    {
+        $source = $this->directory . '/source.php';
+        $contents = '<?php $token = "unchanged";';
+        file_put_contents($source, $contents);
+        foreach ([
+            '{"version":1,"paths":{},"exclude":[]}',
+            '{"version":1,"paths":["src"],"exclude":{}}',
+            '{"version":1,"minOccurrences":"secret-payload"}',
+            '{"version":1,"verification":{"syntax":"secret-payload"}}',
+        ] as $json) {
+            file_put_contents($this->directory . '/disenchant.json', $json);
+            try {
+                $this->resolver()->resolve(
+                    $this->directory,
+                    null,
+                    ['DISENCHANT_MIN_OCCURRENCES' => '2', 'DISENCHANT_VERIFY_SYNTAX' => 'false'],
+                    ['source.php'],
+                    [],
+                );
+                self::fail('Expected invalid configuration.');
+            } catch (ValueError $error) {
+                self::assertSame('Invalid configuration.', $error->getMessage());
+            }
+            self::assertSame($contents, file_get_contents($source));
+        }
+    }
+
     public function testRejectsUnsafeCliPathsAndExclusions(): void
     {
         foreach ([

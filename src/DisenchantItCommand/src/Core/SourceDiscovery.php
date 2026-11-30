@@ -227,7 +227,7 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
                 $regex .= preg_quote($glob[$i], '~');
             }
         }
-        return '~^' . $regex . '$~D';
+        return '~^' . $regex . '$~Du';
     }
 
     /**

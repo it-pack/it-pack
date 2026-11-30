@@ -48,7 +48,8 @@ empty components, or `.` and `..` components. The empty path denotes the discove
 root only; source and report paths cannot be empty. These lexical checks do not replace
 the independent filesystem safety checks at discovery and read time.
 Discovery also provides
-case-sensitive `*`, `?`, and `**` exclusions, and bounded source reads. The discovery factory binds the
+case-sensitive `*`, `?`, and `**` exclusions, and bounded source reads. `?` matches one
+Unicode character, not one byte. The discovery factory binds the
 filesystem adapter and resolved-discovery component to one canonical root; all
 selections, exclusions and registry destinations must lie within it. Source snapshots
 support ordinary change detection but do not provide race-proof filesystem containment.

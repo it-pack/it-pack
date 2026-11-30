@@ -273,6 +273,18 @@ not contribute. The full dependency audit reported
 no vulnerabilities and one abandoned development dependency, `doctrine/annotations`.
 Dogfooding detection/check/dry-run depends on later command phases.
 
+On 2026-11-30, discovery exclusion matching was corrected so `?` matches one
+Unicode code point rather than one UTF-8 byte. Filesystem integration tests cover
+excluded multibyte filenames both during traversal and when explicitly selected.
+Configuration integration coverage also verifies that invalid lower-precedence file
+values are rejected even when CLI or environment overrides are present, without
+disclosing the payload or modifying a source fixture. The stale invalid-limit test
+expectation and two existing test import/formatting issues were corrected. On PHP
+8.5.13, the complete test suite passed 556 tests / 1,523 assertions; package style,
+static analysis and architecture checks passed. Mutation and the full quality gate
+were not rerun. The configuration override cases are not yet exercised through the
+executable, and this evidence does not close the Phase 2 gate.
+
 ### 2.1 Configuration
 
 - [ ] Address Phase 0 loader probes: bounded reads, object/list
