@@ -46,6 +46,10 @@ use Symfony\Component\Console\Tester\ApplicationTester;
 
 final class ConsoleProjectionTest extends TestCase
 {
+    private const string BIN  = __DIR__ . '/../../bin/disenchant';
+
+    private const string CONSOLE  = __DIR__ . '/../Support/Fixtures/console.php';
+
     /**
      * @param array<string, mixed> $input
      * @param ?list<string> $paths
@@ -212,7 +216,7 @@ final class ConsoleProjectionTest extends TestCase
     public function testRealExecutableProvidesVersionWithoutConfiguration(): void
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../../bin/disenchant', '--version'],
+            [PHP_BINARY, self::BIN, '--version'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -229,7 +233,7 @@ final class ConsoleProjectionTest extends TestCase
     public function testRealExecutableDoesNotClaimUnimplementedWorkSucceeded(): void
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../../bin/disenchant', 'check'],
+            [PHP_BINARY, self::BIN, 'check'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -249,7 +253,7 @@ final class ConsoleProjectionTest extends TestCase
     {
         foreach (['config:validate', 'config:explain'] as $command) {
             $process = proc_open(
-                [PHP_BINARY, __DIR__ . '/../../../bin/disenchant', $command, '--format=json'],
+                [PHP_BINARY, self::BIN, $command, '--format=json'],
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
                 sys_get_temp_dir(),
@@ -300,7 +304,7 @@ final class ConsoleProjectionTest extends TestCase
                 $options = $cliFormat === null ? [] : ['--format=' . $cliFormat];
                 $process = proc_open(
                     [
-                        PHP_BINARY, __DIR__ . '/../../../bin/disenchant', 'config:explain',
+                        PHP_BINARY, self::BIN, 'config:explain',
                         '--config=' . $config, ...$options,
                     ],
                     [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
@@ -336,7 +340,7 @@ final class ConsoleProjectionTest extends TestCase
     {
         foreach ([['text', 0], ['invalid', 2], ['', 2]] as [$format, $exit]) {
             $process = proc_open(
-                [PHP_BINARY, __DIR__ . '/../../../bin/disenchant', 'config:validate', '--format=' . $format],
+                [PHP_BINARY, self::BIN, 'config:validate', '--format=' . $format],
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
                 sys_get_temp_dir(),
@@ -362,7 +366,7 @@ final class ConsoleProjectionTest extends TestCase
         try {
             file_put_contents($path, '{"version":1,"secret":"sensitive-value"}');
             $process = proc_open(
-                [PHP_BINARY, __DIR__ . '/../../../bin/disenchant', 'config:explain', '--config=' . $path],
+                [PHP_BINARY, self::BIN, 'config:explain', '--config=' . $path],
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
                 sys_get_temp_dir(),
@@ -385,7 +389,7 @@ final class ConsoleProjectionTest extends TestCase
     public function testRealExecutableAcceptsNegationAndLeadingDashPath(): void
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../../bin/disenchant', 'fix', '--no-dry-run', '--', '-source.php'],
+            [PHP_BINARY, self::BIN, 'fix', '--no-dry-run', '--', '-source.php'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -402,7 +406,7 @@ final class ConsoleProjectionTest extends TestCase
     public function testRealExecutableRejectsUnsupportedOptions(): void
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../../bin/disenchant', 'detect', '--unsupported=a'],
+            [PHP_BINARY, self::BIN, 'detect', '--unsupported=a'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -457,7 +461,7 @@ final class ConsoleProjectionTest extends TestCase
     public function testConflictingBooleanOptionsAreRejectedBeforeDispatch(): void
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../../bin/disenchant', 'fix', '--dry-run', '--no-dry-run'],
+            [PHP_BINARY, self::BIN, 'fix', '--dry-run', '--no-dry-run'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -560,7 +564,7 @@ final class ConsoleProjectionTest extends TestCase
     public function testOutputFailureIsNotSuccess(): void
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../../bin/disenchant', 'detect'],
+            [PHP_BINARY, self::BIN, 'detect'],
             [1 => ['file', '/dev/full', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -675,7 +679,7 @@ final class ConsoleProjectionTest extends TestCase
     private function fixture(string ...$arguments): array
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../Support/Fixtures/console.php', ...array_values($arguments)],
+            [PHP_BINARY, self::CONSOLE, ...array_values($arguments)],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
