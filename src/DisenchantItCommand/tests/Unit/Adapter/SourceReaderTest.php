@@ -171,7 +171,7 @@ final class SourceReaderTest extends TestCase
 
     public function testRejectsUnreadableFile(): void
     {
-        if (posix_geteuid() === 0) {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
             self::markTestSkipped('Root can read unreadable files.');
         }
         file_put_contents($this->root . '/source.php', 'abc');

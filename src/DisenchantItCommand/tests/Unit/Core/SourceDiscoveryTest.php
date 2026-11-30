@@ -13,6 +13,7 @@ use ItPack\DisenchantItCommand\Core\SourceDiscovery;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use RuntimeException;
 
 #[CoversClass(SourceDiscovery::class)]
@@ -487,5 +488,53 @@ final class SourceDiscoveryTest extends TestCase
         $discovery = new SourceDiscovery($filesystem);
         $result = $discovery->discover(['src/a.php', 'src/a.php']);
         self::assertSame(['src/a.php'], $result);
+    }
+
+    public function testRegistryBytesRejectsNegativeSize(): void
+    {
+        $filesystem = self::createStub(DiscoveryFilesystemInterface::class);
+        $filesystem->method('registrySize')->willReturn(-1);
+
+        $discovery = new SourceDiscovery($filesystem, maxTotalBytes: 100);
+        $this->expectException(InputLimitException::class);
+        $discovery->discover(['src/a.php'], registry: 'src/registry.json');
+    }
+
+    public function testExclusionPatternMatchingFailureIsReported(): void
+    {
+        $reflection = new ReflectionClass(SourceDiscovery::class);
+        $method = $reflection->getMethod('hasExcludedPrefix');
+
+        $discovery = new SourceDiscovery($this->filesystem([]));
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Exclusion pattern matching failed.');
+        set_error_handler(fn (): bool => true);
+        try {
+            $method->invoke($discovery, 'a/b', [], ['~(']);
+        } finally {
+            restore_error_handler();
+        }
+    }
+
+    public function testChildPathRejectsInvalidEntry(): void
+    {
+        $reflection = new ReflectionClass(SourceDiscovery::class);
+        $method = $reflection->getMethod('childPath');
+
+        $discovery = new SourceDiscovery($this->filesystem([]));
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Invalid directory entry.');
+        $method->invoke($discovery, 'src', '');
+    }
+
+    public function testChildPathRejectsEntryWithSlash(): void
+    {
+        $reflection = new ReflectionClass(SourceDiscovery::class);
+        $method = $reflection->getMethod('childPath');
+
+        $discovery = new SourceDiscovery($this->filesystem([]));
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Invalid directory entry.');
+        $method->invoke($discovery, 'src', 'a/b');
     }
 }
