@@ -21,15 +21,20 @@ use ItPack\CommandIt\Domain\CommandInput;
 use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
 use ItPack\DisenchantItCommand\Command\Change;
 use ItPack\DisenchantItCommand\Command\CommandName;
+use ItPack\DisenchantItCommand\Command\Diagnostic;
+use ItPack\DisenchantItCommand\Command\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Finding;
 use ItPack\DisenchantItCommand\Command\Handler;
 use ItPack\DisenchantItCommand\Command\Registration;
 use ItPack\DisenchantItCommand\Command\Request;
+use ItPack\DisenchantItCommand\Command\RequestInterface;
 use ItPack\DisenchantItCommand\Command\Result;
+use ItPack\DisenchantItCommand\Command\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Command\UseCaseInterface;
 use ItPack\DisenchantItCommand\Console\Application;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
+use JsonSerializable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -123,6 +128,74 @@ final class ConsoleProjectionTest extends TestCase
         unset($expected['diagnostics']);
         self::assertSame($expected, json_decode($tester->getDisplay(), true, flags: JSON_THROW_ON_ERROR));
         self::assertSame('', $tester->getErrorOutput());
+    }
+
+    public function testAlternateResultIsRenderableThroughBothDispatchPaths(): void
+    {
+        foreach (['json', 'text'] as $format) {
+            $base = new Result(
+                CommandName::Detect,
+                Status::Failed,
+                false,
+                counts: ['files' => 1],
+                diagnostics: [new Diagnostic(DiagnosticCode::Internal)],
+                findings: [new Finding('src/File.php')],
+                outputFormat: $format,
+            );
+            $alternate = new class ($base) implements ResultInterface {
+                public CommandName $command { get => $this->base->command; }
+                public Status $status { get => $this->base->status; }
+                public string $outputFormat { get => $this->base->outputFormat; }
+                /** @var array<string, int> */
+                public array $counts { get => $this->base->counts; }
+                /** @var list<JsonSerializable> */
+                public array $diagnostics { get => $this->base->diagnostics; }
+                /** @var list<JsonSerializable> */
+                public array $findings { get => $this->base->findings; }
+                /** @var list<JsonSerializable> */
+                public array $changes { get => $this->base->changes; }
+                public ?JsonSerializable $configuration { get => $this->base->configuration; }
+
+                public function __construct(private readonly Result $base)
+                {
+                }
+
+                public function jsonSerialize(): array
+                {
+                    return $this->base->jsonSerialize();
+                }
+            };
+            $useCase = new class ($alternate) implements UseCaseInterface {
+                public function __construct(private readonly ResultInterface $result)
+                {
+                }
+
+                public function __invoke(RequestInterface $request): ResultInterface
+                {
+                    return $this->result;
+                }
+            };
+            $registry = new CommandRegistry();
+            $this->registration()->register($registry, CommandName::Detect, $useCase);
+            $bus = $this->bus($registry);
+            $direct = $bus->dispatch(new Command(
+                $registry->definition('detect')->name(),
+                new CommandInput(),
+                new Request(CommandName::Detect),
+            ));
+            self::assertSame($alternate, $direct->payload());
+            $tester = new ApplicationTester($this->application($registry, $bus));
+            self::assertSame(3, $tester->run(['command' => 'detect'], ['capture_stderr_separately' => true]));
+            self::assertSame("DIC_INTERNAL\n", $tester->getErrorOutput());
+            if ($format === 'json') {
+                $expected = $base->jsonSerialize();
+                unset($expected['diagnostics']);
+                self::assertEquals(json_decode(json_encode($expected, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR), json_decode($tester->getDisplay(), true, flags: JSON_THROW_ON_ERROR));
+            } else {
+                self::assertStringContainsString("detect: failed\nfiles: 1\n", $tester->getDisplay());
+                self::assertStringContainsString('src/File.php', $tester->getDisplay());
+            }
+        }
     }
 
     public function testRealExecutableProvidesVersionWithoutConfiguration(): void

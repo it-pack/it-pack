@@ -4,18 +4,22 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Core;
 
+use ItPack\DisenchantItCommand\Contract\DiscoveryEmptyException;
 use ItPack\DisenchantItCommand\Contract\DiscoveryFilesystemInterface;
+use ItPack\DisenchantItCommand\Contract\InputLimitException;
+use ItPack\DisenchantItCommand\Contract\PathException as RuntimeException;
 use ItPack\DisenchantItCommand\Contract\SourceDiscoveryInterface;
-use RuntimeException;
+use ItPack\DisenchantItCommand\Contract\SourceLimits;
+use ItPack\DisenchantItCommand\ValueObject\RelativePathPolicy;
 
 final readonly class SourceDiscovery implements SourceDiscoveryInterface
 {
     public function __construct(
         private DiscoveryFilesystemInterface $filesystem,
-        private int $maxFiles = 10000,
-        private int $maxFileBytes = 1000000,
-        private int $maxTotalBytes = 104857600,
-        private int $maxEntries = 100000,
+        private int $maxFiles = SourceLimits::DEFAULT_MAX_FILES,
+        private int $maxFileBytes = SourceLimits::DEFAULT_MAX_FILE_BYTES,
+        private int $maxTotalBytes = SourceLimits::DEFAULT_MAX_TOTAL_BYTES,
+        private int $maxEntries = SourceLimits::DEFAULT_MAX_ENTRIES,
     ) {
         if (min($maxFiles, $maxFileBytes, $maxTotalBytes, $maxEntries) < 1 || $maxFileBytes > 1000000) {
             throw new RuntimeException('Invalid discovery limits.');
@@ -44,7 +48,7 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
         while ($stack !== []) {
             [$path, $explicit] = array_pop($stack);
             if (++$entries > $this->maxEntries) {
-                throw new RuntimeException('Discovery entry limit exceeded.');
+                throw new InputLimitException('Discovery entry limit exceeded.');
             }
             $this->processEntry(
                 $path,
@@ -60,7 +64,7 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
             );
         }
         if ($files === []) {
-            throw new RuntimeException('No source files matched.');
+            throw new DiscoveryEmptyException('No source files matched.');
         }
         sort($files, SORT_STRING);
 
@@ -92,7 +96,10 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
      */
     private function validateSelectionSize(array $paths, array $exclusions): void
     {
-        if ($paths === [] || count($paths) > $this->maxEntries || count($exclusions) > $this->maxEntries) {
+        if (count($paths) > $this->maxEntries || count($exclusions) > $this->maxEntries) {
+            throw new InputLimitException('Discovery selection limit exceeded.');
+        }
+        if ($paths === []) {
             throw new RuntimeException('Invalid discovery selection.');
         }
     }
@@ -114,7 +121,7 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
         }
         $size = $this->filesystem->registrySize($registry);
         if ($size !== null && ($size < 0 || $size > $this->maxTotalBytes)) {
-            throw new RuntimeException('Source input limit exceeded.');
+            throw new InputLimitException('Source input limit exceeded.');
         }
 
         return $size ?? 0;
@@ -234,11 +241,11 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
         $seen[$path] = true;
         $remaining = $this->maxEntries - $entries - count($stack);
         if ($remaining < 0) {
-            throw new RuntimeException('Discovery entry limit exceeded.');
+            throw new InputLimitException('Discovery entry limit exceeded.');
         }
         $children = $this->filesystem->children($path, $remaining);
         if (count($children) > $remaining) {
-            throw new RuntimeException('Discovery entry limit exceeded.');
+            throw new InputLimitException('Discovery entry limit exceeded.');
         }
         sort($children, SORT_STRING);
         foreach ($children as $child) {
@@ -293,20 +300,13 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
             $size < 0 || $size > $this->maxFileBytes
             || $size > $this->maxTotalBytes - $total || $count >= $this->maxFiles
         ) {
-            throw new RuntimeException('Source input limit exceeded.');
+            throw new InputLimitException('Source input limit exceeded.');
         }
     }
 
     private function validatePath(string $path): void
     {
-        if (
-            strlen($path) > 4096
-            || str_contains($path, '\\')
-            || str_contains($path, ':')
-            || preg_match('//u', $path) !== 1
-            || preg_match('/[\x00-\x1f\x7f]/', $path) === 1
-            || ($path !== '' && preg_match('~(?:^|/)(?:\.{1,2}|)(?:/|$)~', $path) === 1)
-        ) {
+        if (!RelativePathPolicy::isValid($path, allowRoot: true)) {
             throw new RuntimeException('Invalid discovery path.');
         }
     }

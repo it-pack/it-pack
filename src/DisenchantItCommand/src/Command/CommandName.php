@@ -11,4 +11,25 @@ enum CommandName: string
     case Fix = 'fix';
     case ConfigValidate = 'config:validate';
     case ConfigExplain = 'config:explain';
+
+    public function supportsFormat(): bool
+    {
+        return match ($this) {
+            self::Detect, self::ConfigValidate, self::ConfigExplain => true,
+            self::Check, self::Fix => false,
+        };
+    }
+
+    public function supportsPaths(): bool
+    {
+        return match ($this) {
+            self::Detect, self::Check, self::Fix => true,
+            self::ConfigValidate, self::ConfigExplain => false,
+        };
+    }
+
+    public function supportsDryRun(): bool
+    {
+        return $this === self::Fix;
+    }
 }

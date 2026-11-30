@@ -92,7 +92,7 @@ final class SourceDiscoveryTest extends TestCase
     {
         $filesystem = $this->createMock(DiscoveryFilesystemInterface::class);
         $filesystem->method('inspect')->willReturn(['type' => 'file', 'size' => 6]);
-        $this->expectException(RuntimeException::class);
+        $this->expectException(\ItPack\DisenchantItCommand\Contract\InputLimitException::class);
         new SourceDiscovery($filesystem, maxFileBytes: 5)->discover(['a.php']);
     }
 
@@ -101,7 +101,7 @@ final class SourceDiscoveryTest extends TestCase
         $filesystem = $this->createMock(DiscoveryFilesystemInterface::class);
         $filesystem->method('inspect')->willReturn(['type' => 'directory', 'size' => 0]);
         $filesystem->method('children')->willReturn([]);
-        $this->expectException(RuntimeException::class);
+        $this->expectException(\ItPack\DisenchantItCommand\Contract\DiscoveryEmptyException::class);
         new SourceDiscovery($filesystem)->discover(['src']);
     }
 
@@ -180,7 +180,7 @@ final class SourceDiscoveryTest extends TestCase
     {
         $filesystem = $this->createMock(DiscoveryFilesystemInterface::class);
         $filesystem->method('inspect')->willReturn(['type' => 'file', 'size' => 1]);
-        $this->expectException(RuntimeException::class);
+        $this->expectException(\ItPack\DisenchantItCommand\Contract\InputLimitException::class);
         new SourceDiscovery($filesystem, maxFiles: 1)->discover(['a.php', 'b.php']);
     }
 
@@ -276,7 +276,7 @@ final class SourceDiscoveryTest extends TestCase
         $filesystem->expects($this->once())->method('children')
             ->with('src', 1)
             ->willReturn(['a.php', 'b.php']);
-        $this->expectException(RuntimeException::class);
+        $this->expectException(\ItPack\DisenchantItCommand\Contract\InputLimitException::class);
         new SourceDiscovery($filesystem, maxEntries: 2)->discover(['src']);
     }
 

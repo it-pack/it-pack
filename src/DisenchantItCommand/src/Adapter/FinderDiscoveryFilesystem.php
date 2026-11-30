@@ -6,9 +6,10 @@ namespace ItPack\DisenchantItCommand\Adapter;
 
 use Closure;
 use ItPack\DisenchantItCommand\Contract\DiscoveryFilesystemInterface;
-use RuntimeException;
+use ItPack\DisenchantItCommand\Contract\InputLimitException;
+use ItPack\DisenchantItCommand\Contract\PathException as RuntimeException;
+use ItPack\DisenchantItCommand\ValueObject\RelativePathPolicy;
 use Symfony\Component\Finder\Finder;
-use Throwable;
 
 final readonly class FinderDiscoveryFilesystem implements DiscoveryFilesystemInterface
 {
@@ -81,21 +82,21 @@ final readonly class FinderDiscoveryFilesystem implements DiscoveryFilesystemInt
             $finder = ($this->finderFactory)()->in($absolute)->depth('== 0')->ignoreDotFiles(false)->ignoreVCS(false);
             foreach ($finder as $entry) {
                 if (count($children) >= $maximum) {
-                    throw new RuntimeException('Discovery entry limit exceeded.');
+                    throw new InputLimitException('Discovery entry limit exceeded.');
                 }
                 $children[] = $entry->getFilename();
             }
-        } catch (Throwable $exception) {
-            throw new RuntimeException('Cannot enumerate discovery directory.', 0, $exception);
+        } catch (InputLimitException $exception) {
+            throw $exception;
+        } catch (\RuntimeException $exception) {
+            throw new \RuntimeException('Cannot enumerate discovery directory.', 0, $exception);
         }
         return $children;
     }
 
     private function resolve(string $path, bool $allowMissingFinal = false): string
     {
-        if (strlen($path) > 4096 || str_contains($path, '\\') || str_contains($path, ':')
-            || preg_match('//u', $path) !== 1 || preg_match('/[\x00-\x1f\x7f]/', $path) === 1
-            || ($path !== '' && preg_match('~(?:^|/)(?:\.{1,2}|)(?:/|$)~', $path) === 1)) {
+        if (!RelativePathPolicy::isValid($path, allowRoot: true)) {
             throw new RuntimeException('Invalid discovery path.');
         }
         clearstatcache(true, $this->root);

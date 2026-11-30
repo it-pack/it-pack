@@ -11,6 +11,8 @@ interface SourceReaderInterface
      *
      * @param list<string> $paths
      * @return array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}>
+     * Expected failures distinguish unsafe or changed paths from input limits
+     * using the corresponding exceptions in this namespace.
      */
     public function read(array $paths, int $maxFileBytes, int $maxTotalBytes): array;
 

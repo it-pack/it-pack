@@ -318,9 +318,17 @@ final class ConfigurationResolverTest extends TestCase
 
     public function testOversizedFileIsRejected(): void
     {
-        file_put_contents($this->directory . '/disenchant.json', str_repeat(' ', 262145));
+        $json = '{"version":1}';
+        file_put_contents($this->directory . '/disenchant.json', $json . str_repeat(' ', 262145 - strlen($json)));
         $this->expectException(RuntimeException::class);
         $this->resolver()->resolve($this->directory, null);
+    }
+
+    public function testFileAtExactByteLimitIsAccepted(): void
+    {
+        $json = '{"version":1}';
+        file_put_contents($this->directory . '/disenchant.json', $json . str_repeat(' ', 262144 - strlen($json)));
+        self::assertSame(1, $this->resolver()->resolve($this->directory, null)['values']['version']);
     }
 
     public function testDiscoveredDanglingSymlinkFails(): void

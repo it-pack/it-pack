@@ -7,6 +7,7 @@ namespace ItPack\DisenchantItCommand\Factory;
 use Closure;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryInterface;
+use ItPack\DisenchantItCommand\Contract\SourceLimits;
 use RuntimeException;
 
 final readonly class ResolvedSourceDiscoveryFactory implements ResolvedSourceDiscoveryFactoryInterface
@@ -22,10 +23,10 @@ final readonly class ResolvedSourceDiscoveryFactory implements ResolvedSourceDis
      */
     public function build(
         string $root,
-        int $maxFiles = 10000,
-        int $maxFileBytes = 1000000,
-        int $maxTotalBytes = 104857600,
-        int $maxEntries = 100000,
+        int $maxFiles = SourceLimits::DEFAULT_MAX_FILES,
+        int $maxFileBytes = SourceLimits::DEFAULT_MAX_FILE_BYTES,
+        int $maxTotalBytes = SourceLimits::DEFAULT_MAX_TOTAL_BYTES,
+        int $maxEntries = SourceLimits::DEFAULT_MAX_ENTRIES,
     ): ResolvedSourceDiscoveryInterface {
         if (
             $root === '' || $root[0] !== '/' || strlen($root) > 4096

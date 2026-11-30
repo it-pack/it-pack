@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Adapter;
 
+use ItPack\DisenchantItCommand\Contract\InputLimitException;
+use ItPack\DisenchantItCommand\Contract\PathException as RuntimeException;
 use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
-use RuntimeException;
+use ItPack\DisenchantItCommand\ValueObject\RelativePathPolicy;
 
 final readonly class SourceReader implements SourceReaderInterface
 {
@@ -90,7 +92,7 @@ final readonly class SourceReader implements SourceReaderInterface
                 }
                 $content .= $chunk;
                 if (strlen($content) > $limit) {
-                    throw new RuntimeException('Source input limit exceeded.');
+                    throw new InputLimitException('Source input limit exceeded.');
                 }
             }
             $after = fstat($stream);
@@ -120,9 +122,7 @@ final readonly class SourceReader implements SourceReaderInterface
 
     private function validatePath(string $path): string
     {
-        if ($path === '' || strlen($path) > 4096 || str_contains($path, '\\') || str_contains($path, ':')
-            || preg_match('//u', $path) !== 1 || preg_match('/[\x00-\x1f\x7f]/', $path) === 1
-            || preg_match('~(?:^|/)(?:\.{1,2}|)(?:/|$)~', $path) === 1) {
+        if (!RelativePathPolicy::isValid($path)) {
             throw new RuntimeException('Invalid source path.');
         }
         $current = $this->root === '/' ? '/' : rtrim($this->root, '/');

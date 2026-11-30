@@ -110,8 +110,8 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
                 || $opened['dev'] !== $stat['dev'] || $opened['ino'] !== $stat['ino']) {
                 throw new RuntimeException('Unable to read configuration.');
             }
-            $json = stream_get_contents($handle, 262145);
-            if ($json === false || strlen($json) > 262144) {
+            $json = stream_get_contents($handle, ConfigurationSize::MAX_BYTES + 1);
+            if ($json === false || strlen($json) > ConfigurationSize::MAX_BYTES) {
                 throw new RuntimeException('Unable to read configuration.');
             }
         } finally {

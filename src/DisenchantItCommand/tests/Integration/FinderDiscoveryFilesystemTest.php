@@ -70,7 +70,7 @@ final class FinderDiscoveryFilesystemTest extends TestCase
     public function testDirectoryEntryLimitFails(): void
     {
         $filesystem = new FinderDiscoveryFilesystem($this->root, static fn (): Finder => new Finder());
-        $this->expectException(RuntimeException::class);
+        $this->expectException(\ItPack\DisenchantItCommand\Contract\InputLimitException::class);
         $filesystem->children('src', 2);
     }
 

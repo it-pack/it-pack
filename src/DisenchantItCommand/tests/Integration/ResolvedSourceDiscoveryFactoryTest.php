@@ -9,6 +9,7 @@ use ItPack\DisenchantItCommand\Adapter\RootBoundSourceDiscovery;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryInterface;
 use ItPack\DisenchantItCommand\Core\ResolvedSourceDiscovery;
 use ItPack\DisenchantItCommand\Core\SourceDiscovery;
+use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
 use ItPack\DisenchantItCommand\Factory\ResolvedSourceDiscoveryFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -69,6 +70,17 @@ final class ResolvedSourceDiscoveryFactoryTest extends TestCase
         $configuration = ['values' => ['paths' => [$this->root], 'exclude' => [], 'semconv' => []], 'origins' => []];
         $this->expectException(RuntimeException::class);
         $discovery->discover($configuration, $this->root, $this->root, $this->root);
+    }
+
+    public function testProductionCompositionHonorsExactAndCustomByteLimits(): void
+    {
+        $configuration = ['values' => ['paths' => [$this->root . '/a.php'], 'exclude' => [], 'semconv' => []], 'origins' => []];
+        $factory = ProductionSourceDiscovery::factory();
+        $discovery = $factory->build($this->root, maxFileBytes: 5, maxTotalBytes: 5);
+        self::assertSame(['a.php'], $discovery->discover($configuration, $this->root, $this->root, $this->root));
+
+        $this->expectException(RuntimeException::class);
+        $factory->build($this->root, maxFileBytes: 4)->discover($configuration, $this->root, $this->root, $this->root);
     }
 
     public function testInvalidLimitsAreRejected(): void

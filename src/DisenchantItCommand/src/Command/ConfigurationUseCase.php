@@ -7,6 +7,7 @@ namespace ItPack\DisenchantItCommand\Command;
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use RuntimeException;
+use Throwable;
 use ValueError;
 
 final readonly class ConfigurationUseCase implements UseCaseInterface
@@ -32,7 +33,7 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
                 throw new InvalidArgumentException('Invalid output configuration.');
             }
             $format = $request->format ?? ($output['format'] ?? null);
-            if (!in_array($format, ['text', 'json'], true)) {
+            if (!OutputFormat::isValid($format)) {
                 throw new InvalidArgumentException('Invalid output format.');
             }
             if ($request->format !== null) {
@@ -53,7 +54,7 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
             );
         } catch (InvalidArgumentException | ValueError) {
             $outputFormat = $request->format !== null
-                && in_array($request->format, ['text', 'json'], true)
+                && OutputFormat::isValid($request->format)
                 ? $request->format
                 : 'json';
             return new Result(
@@ -65,7 +66,7 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
             );
         } catch (RuntimeException) {
             $outputFormat = $request->format !== null
-                && in_array($request->format, ['text', 'json'], true)
+                && OutputFormat::isValid($request->format)
                 ? $request->format
                 : 'json';
             return new Result(
@@ -73,6 +74,15 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
                 Status::Failed,
                 false,
                 diagnostics: [new Diagnostic(DiagnosticCode::ConfigRead)],
+                outputFormat: $outputFormat,
+            );
+        } catch (Throwable) {
+            $outputFormat = OutputFormat::isValid($request->format) ? $request->format : 'json';
+            return new Result(
+                $request->command,
+                Status::Failed,
+                false,
+                diagnostics: [new Diagnostic(DiagnosticCode::Internal)],
                 outputFormat: $outputFormat,
             );
         }

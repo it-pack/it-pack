@@ -15,8 +15,6 @@ use ValueError;
 /** Validates JSON before ConfigureIt can lose object identity. */
 final readonly class ConfigurationJsonDecoder implements ConfigurationJsonDecoderInterface
 {
-    private const int MAX_BYTES = 262144;
-
     private const string SCHEMA_FILE = __DIR__ . '/../../schema/configuration.schema.json';
 
     public function __construct(
@@ -26,7 +24,7 @@ final readonly class ConfigurationJsonDecoder implements ConfigurationJsonDecode
 
     public function decode(string $json): stdClass
     {
-        if (strlen($json) > self::MAX_BYTES || !json_validate($json)) {
+        if (strlen($json) > ConfigurationSize::MAX_BYTES || !json_validate($json)) {
             $this->throw('Invalid configuration.');
         }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ConsoleProcess;
 
 final class ConfiguredDiscoveryConsoleTest extends TestCase
 {
@@ -73,21 +74,6 @@ final class ConfiguredDiscoveryConsoleTest extends TestCase
     /** @return array{int, string, string} */
     private function console(string $root, string ...$arguments): array
     {
-        $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'detect', ...array_values($arguments)],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            $root,
-            [],
-        );
-        self::assertIsResource($process);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        self::assertIsString($stdout);
-        self::assertIsString($stderr);
-
-        return [proc_close($process), $stdout, $stderr];
+        return ConsoleProcess::run($root, 'detect', ...$arguments);
     }
 }

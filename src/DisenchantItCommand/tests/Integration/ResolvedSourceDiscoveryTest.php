@@ -5,21 +5,15 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use FilesystemIterator;
-use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
-use ItPack\ConfigureIt\Core\ConfigurationPipeline;
-use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
-use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
 use ItPack\DisenchantItCommand\Core\ResolvedSourceDiscovery;
-use ItPack\DisenchantItCommand\Core\SourceDiscovery;
-use JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
 use SplFileInfo;
-use Symfony\Component\Finder\Finder;
+use Tests\Support\TestWiring;
 
 #[CoversClass(ResolvedSourceDiscovery::class)]
 final class ResolvedSourceDiscoveryTest extends TestCase
@@ -188,18 +182,11 @@ final class ResolvedSourceDiscoveryTest extends TestCase
     }
     private function resolver(): ConfigurationResolver
     {
-        return new ConfigurationResolver(
-            new ConfigurationJsonDecoder(new Validator()),
-            new ConfigurationDocumentFactory(),
-            new ConfigurationPipeline(),
-        );
+        return TestWiring::resolver();
     }
 
     private function discovery(string $root): ResolvedSourceDiscovery
     {
-        return new ResolvedSourceDiscovery(new SourceDiscovery(new FinderDiscoveryFilesystem(
-            $root,
-            static fn (): Finder => new Finder(),
-        )));
+        return TestWiring::discovery($root);
     }
 }

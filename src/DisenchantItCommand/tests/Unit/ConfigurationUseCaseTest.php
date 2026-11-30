@@ -92,6 +92,7 @@ final class ConfigurationUseCaseTest extends TestCase
             [new InvalidArgumentException('secret'), Status::Invalid, DiagnosticCode::ConfigInvalid],
             [new ValueError('secret'), Status::Invalid, DiagnosticCode::ConfigInvalid],
             [new RuntimeException('secret'), Status::Failed, DiagnosticCode::ConfigRead],
+            [new \LogicException('secret'), Status::Failed, DiagnosticCode::Internal],
         ] as [$error, $status, $code]) {
             $resolver = $this->createMock(ConfigurationResolverInterface::class);
             $resolver->method('resolve')->willThrowException($error);
