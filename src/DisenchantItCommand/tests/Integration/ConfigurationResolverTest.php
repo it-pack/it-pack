@@ -465,6 +465,47 @@ final class ConfigurationResolverTest extends TestCase
         self::assertStringNotContainsString('secret-payload', $output . $error);
     }
 
+    public function testExecutableRejectsInvalidFileValuesEvenWhenOverridden(): void
+    {
+        $source = $this->directory . '/source.php';
+        $contents = '<?php class Example { public function value(): string { return "token"; } }';
+        file_put_contents($source, $contents);
+        $environment = ['DISENCHANT_MIN_OCCURRENCES' => '2', 'DISENCHANT_VERIFY_SYNTAX' => 'false'];
+        $arguments = ['--exclude=other.php', 'source.php'];
+
+        foreach ([
+            '{"version":1,"paths":{}}',
+            '{"version":1,"exclude":{}}',
+            '{"version":1,"paths":["../secret-payload"]}',
+            '{"version":1,"exclude":["../secret-payload"]}',
+            '{"version":1,"minOccurrences":"secret-payload"}',
+            '{"version":1,"verification":{"syntax":"secret-payload"}}',
+        ] as $json) {
+            file_put_contents($this->directory . '/disenchant.json', $json);
+            [$exit, $output, $error] = $this->execute('detect', $arguments, $environment);
+            self::assertSame(2, $exit, $json . ': ' . $output . $error);
+            self::assertStringContainsString('DIC_CONFIG_INVALID', $output . $error);
+            self::assertStringNotContainsString('secret-payload', $output . $error);
+            self::assertStringNotContainsString($this->directory, $output . $error);
+            self::assertSame($contents, file_get_contents($source));
+        }
+
+        file_put_contents(
+            $this->directory . '/disenchant.json',
+            '{"version":1,"paths":["missing.php"],"exclude":["source.php"],'
+                . '"minOccurrences":3,"verification":{"syntax":true}}',
+        );
+        [$exit, $output, $error] = $this->execute('detect', $arguments, $environment);
+        self::assertSame(0, $exit, $output . $error);
+        self::assertSame('', $error);
+        self::assertSame($contents, file_get_contents($source));
+
+        [$exit, $output, $error] = $this->execute('config:explain', [], $environment);
+        self::assertSame(0, $exit, $error);
+        self::assertStringContainsString('minOccurrences: 2 (environment)', $output);
+        self::assertStringContainsString('verification.syntax: false (environment)', $output);
+    }
+
     private function resolver(): ConfigurationResolver
     {
         return new ConfigurationResolver(
@@ -474,15 +515,19 @@ final class ConfigurationResolverTest extends TestCase
         );
     }
 
-    /** @return array{int, string, string} */
-    private function execute(string $command): array
+    /**
+     * @param list<string> $arguments
+     * @param array<string, string> $environment
+     * @return array{int, string, string}
+     */
+    private function execute(string $command, array $arguments = [], array $environment = []): array
     {
         $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', $command],
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', $command, ...$arguments],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             $this->directory,
-            [],
+            $environment,
         );
         self::assertIsResource($process);
         $output = stream_get_contents($pipes[1]);
