@@ -11,6 +11,7 @@ use ItPack\DisenchantItCommand\Console\Application;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use ReflectionException;
 use ReflectionMethod;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Exception\RuntimeException as ConsoleRuntimeException;
@@ -36,7 +37,7 @@ final class ApplicationEdgeCasesTest extends TestCase
             $registry,
             $bus,
             '1.0.0',
-            fn () => new ProjectedCommand(
+            fn (): ProjectedCommand => new ProjectedCommand(
                 $this->createMock(CommandDefinitionInterface::class),
                 $bus,
             ),
@@ -53,12 +54,12 @@ final class ApplicationEdgeCasesTest extends TestCase
     {
         $definition = new InputDefinition();
         $definition->addOption(new InputOption('config', null, InputOption::VALUE_REQUIRED));
+
         $command = new SymfonyCommand('test');
         $command->setDefinition($definition);
 
         $app = $this->makeApplication([$command]);
         $method = new ReflectionMethod($app, 'validateOccurrences');
-        $method->setAccessible(true);
 
         // Should not throw: -- config value, then -- breaks parsing
         $method->invoke($app, new ArgvInput(['app', '--config', 'a', '--', '--config'])->getRawTokens());
@@ -68,22 +69,24 @@ final class ApplicationEdgeCasesTest extends TestCase
     {
         $app = $this->makeApplication();
         $method = new ReflectionMethod($app, 'validateOccurrences');
-        $method->setAccessible(true);
 
         // Should not throw: non-option tokens are skipped
         $method->invoke($app, new ArgvInput(['app', 'path1', 'path2', '--unknown'])->getRawTokens());
     }
 
+    /**
+     * @throws ReflectionException
+     */
     public function testValidateOccurrencesNegatedBoolOptionConflict(): void
     {
         $definition = new InputDefinition();
         $definition->addOption(new InputOption('dry-run', null, InputOption::VALUE_NONE));
+
         $command = new SymfonyCommand('test');
         $command->setDefinition($definition);
 
         $app = $this->makeApplication([$command]);
         $method = new ReflectionMethod($app, 'validateOccurrences');
-        $method->setAccessible(true);
 
         $this->expectException(ConsoleRuntimeException::class);
         $this->expectExceptionMessage('Conflicting options.');
@@ -94,12 +97,12 @@ final class ApplicationEdgeCasesTest extends TestCase
     {
         $definition = new InputDefinition();
         $definition->addOption(new InputOption('config', null, InputOption::VALUE_REQUIRED));
+
         $command = new SymfonyCommand('test');
         $command->setDefinition($definition);
 
         $app = $this->makeApplication([$command]);
         $method = new ReflectionMethod($app, 'validateOccurrences');
-        $method->setAccessible(true);
 
         // Should not throw: --config consumes 'a' as its value
         $method->invoke($app, new ArgvInput(['app', '--config', 'a'])->getRawTokens());
@@ -108,13 +111,18 @@ final class ApplicationEdgeCasesTest extends TestCase
     public function testGetOptionTypeStringArray(): void
     {
         $definition = new InputDefinition();
-        $definition->addOption(new InputOption('exclude', null, InputOption::VALUE_IS_ARRAY | InputOption::VALUE_REQUIRED));
+        $definition->addOption(
+            new InputOption(
+                'exclude',
+                null,
+                InputOption::VALUE_IS_ARRAY | InputOption::VALUE_REQUIRED,
+            ),
+        );
         $command = new SymfonyCommand('test');
         $command->setDefinition($definition);
 
         $app = $this->makeApplication([$command]);
         $method = new ReflectionMethod($app, 'getOptionType');
-        $method->setAccessible(true);
 
         self::assertSame('string[]', $method->invoke($app, 'exclude'));
     }
@@ -123,7 +131,6 @@ final class ApplicationEdgeCasesTest extends TestCase
     {
         $app = $this->makeApplication();
         $method = new ReflectionMethod($app, 'isBoolOption');
-        $method->setAccessible(true);
 
         self::assertFalse($method->invoke($app, 'nonexistent'));
     }
@@ -132,7 +139,6 @@ final class ApplicationEdgeCasesTest extends TestCase
     {
         $app = $this->makeApplication();
         $method = new ReflectionMethod($app, 'doRun');
-        $method->setAccessible(true);
 
         $result = $method->invoke($app, new ArrayInput([]), new BufferedOutput());
         self::assertSame(0, $result);

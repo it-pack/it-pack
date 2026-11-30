@@ -47,7 +47,7 @@ final class ResolvedSourceDiscoveryFactoryTest extends TestCase
             $captured = null;
             $stub = $this->createMock(ResolvedSourceDiscoveryInterface::class);
             $factory = new ResolvedSourceDiscoveryFactory(
-                static function (string $root, int $files, int $bytes, int $total, int $entries) use (&$captured, $stub): ResolvedSourceDiscoveryInterface {
+                static function (string $root) use (&$captured, $stub): ResolvedSourceDiscoveryInterface {
                     $captured = $root;
                     return $stub;
                 },

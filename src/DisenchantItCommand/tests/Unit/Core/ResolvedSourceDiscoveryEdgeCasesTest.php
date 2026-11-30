@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Core;
 
 use ItPack\DisenchantItCommand\Contract\DiscoveryFilesystemInterface;
+use ItPack\DisenchantItCommand\Contract\InputLimitException;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryInterface;
 use ItPack\DisenchantItCommand\Contract\SourceDiscoveryInterface;
 use ItPack\DisenchantItCommand\Core\ResolvedSourceDiscovery;
@@ -13,6 +14,7 @@ use ItPack\DisenchantItCommand\Factory\ResolvedSourceDiscoveryFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use RuntimeException as PhpRuntimeException;
 
 #[CoversClass(ResolvedSourceDiscovery::class)]
@@ -81,7 +83,18 @@ final class ResolvedSourceDiscoveryEdgeCasesTest extends TestCase
         $this->expectException(PhpRuntimeException::class);
         $this->expectExceptionMessage('Invalid discovery configuration.');
         $resolved->discover(
-            ['values' => ['paths' => ['/root/src/a.php'], 'exclude' => [], 'semconv' => ['path' => 123]], 'origins' => []],
+            [
+                'values' => [
+                    'paths' => [
+                        '/root/src/a.php',
+                    ],
+                    'exclude' => [],
+                    'semconv' => [
+                        'path' => 123,
+                    ],
+                ],
+                'origins' => [],
+            ],
             '/root',
             '/root',
             '/root',
@@ -97,22 +110,19 @@ final class SourceDiscoveryEdgeCasesTest extends TestCase
         $entries = ['file1.php', 'file2.php', 'file3.php'];
         $filesystem = $this->filesystem($entries);
         $discovery = new SourceDiscovery($filesystem, maxEntries: 2);
-        $this->expectException(\ItPack\DisenchantItCommand\Contract\InputLimitException::class);
+        $this->expectException(InputLimitException::class);
         $discovery->discover($entries);
     }
 
     public function testExclusionPatternMatchingFailsThrowsPhpRuntimeException(): void
     {
-        $reflection = new \ReflectionClass(SourceDiscovery::class);
+        $reflection = new ReflectionClass(SourceDiscovery::class);
         $method = $reflection->getMethod('hasExcludedPrefix');
-        $method->setAccessible(true);
 
         $discovery = new SourceDiscovery($this->filesystem([]));
         $this->expectException(PhpRuntimeException::class);
         $this->expectExceptionMessage('Exclusion pattern matching failed.');
-        $previous = set_error_handler(function (): bool {
-            return true;
-        });
+        set_error_handler(fn (): bool => true);
         try {
             $method->invoke($discovery, 'a/b', [], ['~(']);
         } finally {
@@ -122,9 +132,8 @@ final class SourceDiscoveryEdgeCasesTest extends TestCase
 
     public function testChildPathInvalidEntryThrowsPhpRuntimeException(): void
     {
-        $reflection = new \ReflectionClass(SourceDiscovery::class);
+        $reflection = new ReflectionClass(SourceDiscovery::class);
         $method = $reflection->getMethod('childPath');
-        $method->setAccessible(true);
 
         $discovery = new SourceDiscovery($this->filesystem([]));
         $this->expectException(PhpRuntimeException::class);
@@ -134,9 +143,8 @@ final class SourceDiscoveryEdgeCasesTest extends TestCase
 
     public function testChildPathWithSlashThrowsPhpRuntimeException(): void
     {
-        $reflection = new \ReflectionClass(SourceDiscovery::class);
+        $reflection = new ReflectionClass(SourceDiscovery::class);
         $method = $reflection->getMethod('childPath');
-        $method->setAccessible(true);
 
         $discovery = new SourceDiscovery($this->filesystem([]));
         $this->expectException(PhpRuntimeException::class);

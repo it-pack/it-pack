@@ -43,7 +43,16 @@ final class ProductionSourceDiscoveryTest extends TestCase
     public function testFactoryRespectsByteLimits(): void
     {
         $factory = ProductionSourceDiscovery::factory();
-        $configuration = ['values' => ['paths' => [$this->root . '/a.php'], 'exclude' => [], 'semconv' => []], 'origins' => []];
+        $configuration = [
+            'values' => [
+                'paths' => [
+                    $this->root . '/a.php',
+                ],
+                'exclude' => [],
+                'semconv' => [],
+            ],
+            'origins' => [],
+        ];
 
         $discovery = $factory->build($this->root, maxFileBytes: 5, maxTotalBytes: 5);
         self::assertSame(['a.php'], $discovery->discover($configuration, $this->root, $this->root, $this->root));

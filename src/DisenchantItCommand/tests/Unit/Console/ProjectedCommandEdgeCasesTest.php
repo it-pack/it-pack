@@ -17,8 +17,11 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
+use RuntimeException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\ConsoleOutputInterface;
+use UnexpectedValueException;
 
 #[CoversClass(ProjectedCommand::class)]
 final class ProjectedCommandEdgeCasesTest extends TestCase
@@ -57,11 +60,10 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
 
         $command = new ProjectedCommand($definition, $bus);
         $method = new ReflectionMethod($command, 'execute');
-        $method->setAccessible(true);
 
         $input = new ArrayInput([]);
-        $output = $this->createMock(\Symfony\Component\Console\Output\ConsoleOutputInterface::class);
-        $output->method('writeln')->willThrowException(new \RuntimeException('unavailable'));
+        $output = $this->createMock(ConsoleOutputInterface::class);
+        $output->method('writeln')->willThrowException(new RuntimeException('unavailable'));
         $output->method('getErrorOutput')->willReturn(new BufferedOutput());
 
         $exitCode = $method->invoke($command, $input, $output);
@@ -85,7 +87,6 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
         );
 
         $method = new ReflectionMethod($command, 'formatText');
-        $method->setAccessible(true);
 
         $text = $method->invoke($command, $result);
         self::assertIsString($text);
@@ -98,10 +99,9 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
         $command = new ProjectedCommand($definition, $this->bus());
 
         $method = new ReflectionMethod($command, 'serializePayload');
-        $method->setAccessible(true);
 
         $payload = ['findings' => 'not-an-array'];
-        $this->expectException(\UnexpectedValueException::class);
+        $this->expectException(UnexpectedValueException::class);
         $method->invoke($command, $payload);
     }
 }

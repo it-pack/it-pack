@@ -15,6 +15,8 @@ use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Command\VerificationStatus;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
+use ReflectionMethod;
 
 #[CoversClass(Request::class)]
 #[CoversClass(Result::class)]
@@ -29,8 +31,8 @@ final class CommandEdgeCasesTest extends TestCase
         ?array $paths = null,
         ?array $excludes = null,
     ): Request {
-        $request = new \ReflectionClass(Request::class)->newInstanceWithoutConstructor();
-        $constructor = new \ReflectionMethod(Request::class, '__construct');
+        $request = new ReflectionClass(Request::class)->newInstanceWithoutConstructor();
+        $constructor = new ReflectionMethod(Request::class, '__construct');
         $constructor->invoke($request, $command, $paths, null, null, $excludes, null);
         return $request;
     }
@@ -50,8 +52,8 @@ final class CommandEdgeCasesTest extends TestCase
         array $findings = [],
         array $changes = [],
     ): Result {
-        $result = new \ReflectionClass(Result::class)->newInstanceWithoutConstructor();
-        $constructor = new \ReflectionMethod(Result::class, '__construct');
+        $result = new ReflectionClass(Result::class)->newInstanceWithoutConstructor();
+        $constructor = new ReflectionMethod(Result::class, '__construct');
         $constructor->invoke(
             $result,
             $command,

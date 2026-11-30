@@ -79,7 +79,7 @@ function cleanTokens(array $tokens): array
     foreach ($tokens as $token) {
         if (is_array($token)) {
             [$id] = $token;
-            if ($id === T_WHITESPACE || $id === T_COMMENT || $id === T_DOC_COMMENT) {
+            if (in_array($id, [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
                 continue;
             }
             $clean[] = $token;
@@ -125,7 +125,7 @@ function collectAttributeNames(array $tokens, int $start): array
         if ($followsDoubleColon || $precedesDoubleColon) {
             continue; // part of a Foo::class reference, not an attribute name
         }
-        if ($id === T_STRING || $id === T_NAME_QUALIFIED || $id === T_NAME_FULLY_QUALIFIED) {
+        if (in_array($id, [T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED], true)) {
             $names[] = $text;
         }
     }
@@ -149,10 +149,7 @@ function resolveAttributeName(string $name, array $useImports, string $namespace
     if (str_contains($name, '\\')) {
         return $name;
     }
-    if (isset($useImports[$name])) {
-        return $useImports[$name];
-    }
-    return $namespace !== '' ? $namespace . '\\' . $name : $name;
+    return $useImports[$name] ?? ($namespace !== '' ? $namespace . '\\' . $name : $name);
 }
 
 function isCoverageTarget(string $resolvedName): bool
@@ -160,9 +157,7 @@ function isCoverageTarget(string $resolvedName): bool
     $pos = strrpos($resolvedName, '\\');
     $short = $pos === false ? $resolvedName : substr($resolvedName, $pos + 1);
 
-    return $short === 'CoversClass'
-        || $short === 'CoversTrait'
-        || $short === 'CoversNothing';
+    return in_array($short, ['CoversClass', 'CoversTrait', 'CoversNothing'], true);
 }
 
 /**
@@ -182,7 +177,7 @@ function collectUseImports(array $tokens): array
             continue;
         }
         [$nameId, $fullName] = $tokens[$j];
-        if ($nameId !== T_NAME_QUALIFIED && $nameId !== T_NAME_FULLY_QUALIFIED && $nameId !== T_STRING) {
+        if (!in_array($nameId, [T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED, T_STRING], true)) {
             continue;
         }
         $j++;
@@ -215,7 +210,7 @@ function collectNamespace(array $tokens): string
             continue;
         }
         [$nsId, $ns] = $tokens[$j];
-        if ($nsId === T_NAME_QUALIFIED || $nsId === T_NAME_FULLY_QUALIFIED || $nsId === T_STRING) {
+        if (in_array($nsId, [T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED, T_STRING], true)) {
             return ltrim($ns, '\\');
         }
     }
@@ -288,7 +283,7 @@ function hasClassLevelCoverageMetadata(string $content): bool
 
         if ($pendingAttrs !== null) {
             if (is_array($token)
-                && ($token[0] === T_CLASS || $token[0] === T_INTERFACE || $token[0] === T_TRAIT)
+                && (in_array($token[0], [T_CLASS, T_INTERFACE, T_TRAIT], true))
             ) {
                 foreach ($pendingAttrs as $name) {
                     if (isCoverageTarget(resolveAttributeName($name, $useImports, $namespace))) {

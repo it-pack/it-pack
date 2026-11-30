@@ -133,7 +133,16 @@ final class ResolvedSourceDiscoveryTest extends TestCase
 
         $resolved = new ResolvedSourceDiscovery($wrapped);
         $result = $resolved->discover(
-            ['values' => ['paths' => ['/root/src/a.php'], 'exclude' => [], 'semconv' => ['path' => '/root/config/registry.json']],
+            [
+                'values' => [
+                    'paths' => [
+                        '/root/src/a.php',
+                    ],
+                    'exclude' => [],
+                    'semconv' => [
+                        'path' => '/root/config/registry.json',
+                    ],
+                ],
             'origins' => []],
             '/root',
             '/root',

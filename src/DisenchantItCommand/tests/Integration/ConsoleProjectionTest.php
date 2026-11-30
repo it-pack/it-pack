@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Unit\Console;
+namespace Tests\Integration;
 
 use Closure;
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
