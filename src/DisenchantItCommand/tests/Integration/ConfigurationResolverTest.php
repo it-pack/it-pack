@@ -331,7 +331,10 @@ final class ConfigurationResolverTest extends TestCase
         self::assertIsArray($explanation);
         self::assertIsArray($explanation['configuration']);
         self::assertSame(['value' => 1, 'origin' => 'environment'], $explanation['configuration']['minOccurrences']);
-        self::assertSame(['value' => false, 'origin' => 'environment'], $explanation['configuration']['verification.syntax']);
+        self::assertSame(
+            ['value' => false, 'origin' => 'environment'],
+            $explanation['configuration']['verification.syntax'],
+        );
         self::assertSame(['value' => 'json', 'origin' => 'cli'], $explanation['configuration']['output.format']);
         self::assertSame(['value' => false, 'origin' => 'default'], $explanation['configuration']['promotion.fqcn']);
         self::assertStringNotContainsString($this->directory, $output);
@@ -476,7 +479,10 @@ final class ConfigurationResolverTest extends TestCase
         $explanation = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
         self::assertIsArray($explanation);
         self::assertIsArray($explanation['configuration']);
-        self::assertSame(['value' => false, 'origin' => 'environment'], $explanation['configuration']['verification.syntax']);
+        self::assertSame(
+            ['value' => false, 'origin' => 'environment'],
+            $explanation['configuration']['verification.syntax'],
+        );
         self::assertStringNotContainsString($this->directory, $output . $error);
     }
 

@@ -67,7 +67,12 @@ final class ConfigurationBoundaryConsoleTest extends TestCase
                 [[], 'config/file.php'],
                 [['cli.php'], 'cli.php'],
             ] as [$arguments, $expectedPath]) {
-                [$exit, $stdout, $stderr] = ConsoleProcess::run($root, 'detect', '--config=config/settings.json', ...$arguments);
+                [$exit, $stdout, $stderr] = ConsoleProcess::run(
+                    $root,
+                    'detect',
+                    '--config=config/settings.json',
+                    ...$arguments,
+                );
                 self::assertSame(0, $exit, $stderr);
                 self::assertSame('', $stderr);
                 $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);

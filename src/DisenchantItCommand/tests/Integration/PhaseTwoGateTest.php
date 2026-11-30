@@ -96,7 +96,13 @@ final class PhaseTwoGateTest extends TestCase
             . '"semconv":{"path":"registry-secret.php"}}');
         foreach (['text', 'json'] as $format) {
             $process = proc_open(
-                [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:explain', '--config=' . $config, '--format=' . $format],
+                [
+                    PHP_BINARY,
+                    __DIR__ . '/../../bin/disenchant',
+                    'config:explain',
+                    '--config=' . $config,
+                    '--format=' . $format,
+                ],
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
                 $this->root,

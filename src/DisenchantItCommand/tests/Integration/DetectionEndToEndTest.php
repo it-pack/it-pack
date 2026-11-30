@@ -166,7 +166,9 @@ final class DetectionEndToEndTest extends TestCase
     private function sourceTree(string $directory): array
     {
         $files = [];
-        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS));
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS),
+        );
         foreach ($iterator as $file) {
             self::assertInstanceOf(SplFileInfo::class, $file);
             if ($file->isFile()) {
