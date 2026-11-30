@@ -45,14 +45,25 @@ if ($metrics === null) {
 $statements = (string)($metrics['statements'] ?? '0');
 $covered = (string)($metrics['coveredstatements'] ?? '0');
 
-if ($statements === '0') {
-    fwrite(STDERR, "FAIL: zero denominator in coverage report\n");
+if (!is_numeric($statements) || !is_numeric($covered)) {
+    fwrite(STDERR, "FAIL: coverage report metrics are not numeric\n");
     exit(1);
 }
 
 $statementCount = (int) $statements;
 $coveredCount = (int) $covered;
-$percentage = $statementCount > 0 ? (100.0 * $coveredCount / $statementCount) : 0.0;
+
+if ($statementCount <= 0) {
+    fwrite(STDERR, "FAIL: zero or negative statement count in coverage report\n");
+    exit(1);
+}
+
+if ($coveredCount < 0 || $coveredCount > $statementCount) {
+    fwrite(STDERR, "FAIL: covered statement count out of range in coverage report\n");
+    exit(1);
+}
+
+$percentage = 100.0 * $coveredCount / $statementCount;
 
 if ($percentage < $threshold) {
     fwrite(STDERR, sprintf(

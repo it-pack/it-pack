@@ -4,9 +4,12 @@ parameters:
     tmpDir: var/cache/phpstan
     paths:
         - src
-        - tests
+        - ./tests/Functional
+        - ./tests/Integration
+        - ./tests/Support/Fixtures
+        - ./tests/Unit
     parallel:
-        maximumNumberOfProcesses: 1
+        maximumNumberOfProcesses: 4
     reportUnmatchedIgnoredErrors: false
     ignoreErrors: []
 
@@ -15,12 +18,11 @@ parameters:
     # exclude them from the scan. The generated trees live under both the
     # underscore (`tests/_support`) and capitalised (`tests/Support`) paths.
     excludePaths:
-        analyse:
-            - tests/_support/_generated
-            - tests/Support/_generated
-            - tests/_output
+        - tests/_support/_generated
+        - tests/Support/_generated
+        - tests/_output
 
     scanDirectories:
-        - tests/_support/_generated
+        #- tests/_support/_generated
 
     treatPhpDocTypesAsCertain: false
