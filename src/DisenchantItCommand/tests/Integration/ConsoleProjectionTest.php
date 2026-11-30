@@ -198,7 +198,10 @@ final class ConsoleProjectionTest extends TestCase
             if ($format === 'json') {
                 $expected = $base->jsonSerialize();
                 unset($expected['diagnostics']);
-                self::assertEquals(json_decode(json_encode($expected, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR), json_decode($tester->getDisplay(), true, flags: JSON_THROW_ON_ERROR));
+                self::assertEquals(
+                    json_decode(json_encode($expected, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR),
+                    json_decode($tester->getDisplay(), true, flags: JSON_THROW_ON_ERROR),
+                );
             } else {
                 self::assertStringContainsString("detect: failed\nfiles: 1\n", $tester->getDisplay());
                 self::assertStringContainsString('src/File.php', $tester->getDisplay());

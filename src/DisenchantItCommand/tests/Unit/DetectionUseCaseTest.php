@@ -79,7 +79,14 @@ final class DetectionUseCaseTest extends TestCase
                     $reader->method('read')->willThrowException($exception);
                 }
                 $root = sys_get_temp_dir();
-                $result = new DetectionUseCase($this->resolver(), $factory, $reader, new DisenchanterFactory(), $root, $root)(
+                $result = new DetectionUseCase(
+                    $this->resolver(),
+                    $factory,
+                    $reader,
+                    new DisenchanterFactory(),
+                    $root,
+                    $root,
+                )(
                     new Request(CommandName::Detect),
                 );
                 self::assertSame(Status::Failed, $result->status);
@@ -93,7 +100,13 @@ final class DetectionUseCaseTest extends TestCase
     public function testResolverFailureAndInvalidRequestFormatsUseSafeOutput(): void
     {
         foreach ([null, 'text', 'json', 'yaml'] as $format) {
-            foreach ([new InvalidArgumentException('secret'), new RuntimeException('secret'), new LogicException('secret')] as $error) {
+            foreach (
+                [
+                    new InvalidArgumentException('secret'),
+                    new RuntimeException('secret'),
+                    new LogicException('secret'),
+                ] as $error
+            ) {
                 $request = new class ($format) implements RequestInterface {
                     public CommandName $command = CommandName::Detect;
 
@@ -191,7 +204,9 @@ final class DetectionUseCaseTest extends TestCase
         $factory->method('build')->willReturn($discovery);
         $reader = self::createStub(SourceReaderInterface::class);
         $reader->method('read')->willReturn(['example.php' => [
-            'content' => '<?php class Example { function f() {' . str_repeat("consume('secret_token');\n", 10001) . '} }',
+            'content' => '<?php class Example { function f() {'
+                . str_repeat("consume('secret_token');\n", 10001)
+                . '} }',
             'fingerprint' => '', 'device' => 0, 'inode' => 0, 'mode' => 0,
         ]]);
         $result = new DetectionUseCase($this->resolver(), $factory, $reader, new DisenchanterFactory(), $root, $root)(
@@ -222,7 +237,10 @@ final class DetectionUseCaseTest extends TestCase
         $reader = self::createStub(SourceReaderInterface::class);
         $reader->method('read')->willReturn([
             'first.php' => [
-                'content' => "<?php class Example {\nfunction a() { return 'secret_token'; }\nfunction b() { return 'secret_token'; }\n}",
+                'content' => "<?php class Example {\n"
+                    . "function a() { return 'secret_token'; }\n"
+                    . "function b() { return 'secret_token'; }\n"
+                    . '}',
                 'fingerprint' => '', 'device' => 0, 'inode' => 0, 'mode' => 0,
             ],
             'second.php' => [
@@ -329,7 +347,11 @@ final class DetectionUseCaseTest extends TestCase
         $detector->expects($this->once())->method('detect')->with('<?php', 'example.php')->willReturn([]);
         $factory = $this->createMock(ScopedDisenchanterFactoryInterface::class);
         $factory->expects($this->once())->method('buildWithScope')
-            ->with(self::callback(static fn (DisenchantScopeInterface $scope): bool => $scope->isConvertFqcnToClassConst()))
+            ->with(
+                self::callback(
+                    static fn (DisenchantScopeInterface $scope): bool => $scope->isConvertFqcnToClassConst(),
+                ),
+            )
             ->willReturn($detector);
 
         $result = new DetectionUseCase($resolver, $discoveryFactory, $reader, $factory, '/root', '/root')(
@@ -360,6 +382,10 @@ final class DetectionUseCaseTest extends TestCase
 
     private function resolver(): ConfigurationResolver
     {
-        return new ConfigurationResolver(new ConfigurationJsonDecoder(new Validator()), new ConfigurationDocumentFactory(), new ConfigurationPipeline());
+        return new ConfigurationResolver(
+            new ConfigurationJsonDecoder(new Validator()),
+            new ConfigurationDocumentFactory(),
+            new ConfigurationPipeline(),
+        );
     }
 }

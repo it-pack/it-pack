@@ -127,7 +127,10 @@ final class PhaseTwoGateTest extends TestCase
                 self::assertIsArray($result['configuration']);
                 self::assertSame(['value' => 7, 'origin' => 'environment'], $result['configuration']['minOccurrences']);
                 self::assertSame(['value' => 'json', 'origin' => 'cli'], $result['configuration']['output.format']);
-                self::assertSame(['value' => '[redacted]', 'origin' => 'file'], $result['configuration']['semconv.path']);
+                self::assertSame(
+                    ['value' => '[redacted]', 'origin' => 'file'],
+                    $result['configuration']['semconv.path'],
+                );
             } else {
                 self::assertStringContainsString('minOccurrences: 7 (environment)', $output);
                 self::assertStringContainsString('output.format: "text" (cli)', $output);

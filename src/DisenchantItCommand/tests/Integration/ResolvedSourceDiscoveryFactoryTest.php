@@ -75,7 +75,10 @@ final class ResolvedSourceDiscoveryFactoryTest extends TestCase
 
     public function testProductionCompositionHonorsExactAndCustomByteLimits(): void
     {
-        $configuration = ['values' => ['paths' => [$this->root . '/a.php'], 'exclude' => [], 'semconv' => []], 'origins' => []];
+        $configuration = [
+            'values' => ['paths' => [$this->root . '/a.php'], 'exclude' => [], 'semconv' => []],
+            'origins' => [],
+        ];
         $factory = ProductionSourceDiscovery::factory();
         $discovery = $factory->build($this->root, maxFileBytes: 5, maxTotalBytes: 5);
         self::assertSame(['a.php'], $discovery->discover($configuration, $this->root, $this->root, $this->root));
@@ -94,10 +97,18 @@ final class ResolvedSourceDiscoveryFactoryTest extends TestCase
     {
         $expected = self::createStub(ResolvedSourceDiscoveryInterface::class);
         $arguments = null;
-        $factory = new ResolvedSourceDiscoveryFactory(static function (string $root, int $files, int $bytes, int $total, int $entries) use (&$arguments, $expected): ResolvedSourceDiscoveryInterface {
-            $arguments = [$root, $files, $bytes, $total, $entries];
-            return $expected;
-        });
+        $factory = new ResolvedSourceDiscoveryFactory(
+            static function (
+                string $root,
+                int $files,
+                int $bytes,
+                int $total,
+                int $entries,
+            ) use (&$arguments, $expected): ResolvedSourceDiscoveryInterface {
+                $arguments = [$root, $files, $bytes, $total, $entries];
+                return $expected;
+            },
+        );
         self::assertSame($expected, $factory->build($this->root, 1, 2, 3, 4));
         self::assertSame([$this->root, 1, 2, 3, 4], $arguments);
     }
@@ -113,9 +124,20 @@ final class ResolvedSourceDiscoveryFactoryTest extends TestCase
 
     private function factory(): ResolvedSourceDiscoveryFactory
     {
-        return new ResolvedSourceDiscoveryFactory(static function (string $root, int $files, int $bytes, int $total, int $entries): ResolvedSourceDiscoveryInterface {
-            $filesystem = new FinderDiscoveryFilesystem($root, static fn (): Finder => new Finder());
-            return new RootBoundSourceDiscovery($root, new ResolvedSourceDiscovery(new SourceDiscovery($filesystem, $files, $bytes, $total, $entries)));
-        });
+        return new ResolvedSourceDiscoveryFactory(
+            static function (
+                string $root,
+                int $files,
+                int $bytes,
+                int $total,
+                int $entries,
+            ): ResolvedSourceDiscoveryInterface {
+                $filesystem = new FinderDiscoveryFilesystem($root, static fn (): Finder => new Finder());
+                return new RootBoundSourceDiscovery(
+                    $root,
+                    new ResolvedSourceDiscovery(new SourceDiscovery($filesystem, $files, $bytes, $total, $entries)),
+                );
+            },
+        );
     }
 }

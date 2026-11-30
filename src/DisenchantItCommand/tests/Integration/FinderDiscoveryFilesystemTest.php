@@ -53,7 +53,9 @@ final class FinderDiscoveryFilesystemTest extends TestCase
 
     public function testDiscoveryIncludesHiddenFilesAndDeduplicates(): void
     {
-        $discovery = new SourceDiscovery(new FinderDiscoveryFilesystem($this->root, static fn (): Finder => new Finder()));
+        $discovery = new SourceDiscovery(
+            new FinderDiscoveryFilesystem($this->root, static fn (): Finder => new Finder()),
+        );
         self::assertSame(['src/.hidden/b.php', 'src/a.php'], $discovery->discover(['src', 'src/a.php']));
         self::assertSame(['src/a.php'], $discovery->discover(['src'], ['src/.hidden']));
         self::assertSame(['src/.hidden/b.php'], $discovery->discover(['src'], registry: 'src/a.php'));
@@ -65,7 +67,9 @@ final class FinderDiscoveryFilesystemTest extends TestCase
             mkdir($this->root . '/' . $directory);
             file_put_contents($this->root . '/' . $directory . '/example.php', '<?php');
         }
-        $discovery = new SourceDiscovery(new FinderDiscoveryFilesystem($this->root, static fn (): Finder => new Finder()));
+        $discovery = new SourceDiscovery(
+            new FinderDiscoveryFilesystem($this->root, static fn (): Finder => new Finder()),
+        );
         self::assertSame(
             ['fixtures/example.php', 'tests/example.php', 'var/example.php', 'vendor/example.php'],
             $discovery->discover(['vendor', 'tests/example.php', 'fixtures', 'var']),
@@ -96,7 +100,9 @@ final class FinderDiscoveryFilesystemTest extends TestCase
     {
         symlink($this->root . '/src/a.php', $this->root . '/src/link.php');
         $this->expectException(RuntimeException::class);
-        new SourceDiscovery(new FinderDiscoveryFilesystem($this->root, static fn (): Finder => new Finder()))->discover(['src']);
+        new SourceDiscovery(
+            new FinderDiscoveryFilesystem($this->root, static fn (): Finder => new Finder()),
+        )->discover(['src']);
     }
 
     public function testSymlinkParentIsRejected(): void
@@ -155,7 +161,9 @@ final class FinderDiscoveryFilesystemTest extends TestCase
     public function testExplicitUnsupportedExtensionAndCaseAreRejected(): void
     {
         file_put_contents($this->root . '/src/upper.PHP', '<?php');
-        $discovery = new SourceDiscovery(new FinderDiscoveryFilesystem($this->root, static fn (): Finder => new Finder()));
+        $discovery = new SourceDiscovery(
+            new FinderDiscoveryFilesystem($this->root, static fn (): Finder => new Finder()),
+        );
         self::assertSame(['src/.hidden/b.php', 'src/a.php'], $discovery->discover(['src']));
         $this->expectExceptionMessage('Unsupported source extension.');
         $discovery->discover(['src/upper.PHP']);

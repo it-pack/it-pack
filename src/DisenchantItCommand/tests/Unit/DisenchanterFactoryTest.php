@@ -17,7 +17,10 @@ final class DisenchanterFactoryTest extends TestCase
     {
         $disenchanter = new DisenchanterFactory()->build();
 
-        self::assertArrayHasKey('example', $disenchanter->detect('<?php class Example { public function value(): string { return "example"; } }'));
+        self::assertArrayHasKey(
+            'example',
+            $disenchanter->detect('<?php class Example { public function value(): string { return "example"; } }'),
+        );
     }
 
     public function testInjectedRecorderReceivesArtifacts(): void
@@ -25,7 +28,9 @@ final class DisenchanterFactoryTest extends TestCase
         $recorder = $this->createMock(ExecutionRecorderInterface::class);
         $recorder->expects($this->atLeastOnce())->method('record');
 
-        new DisenchanterFactory($recorder)->build()->detect('<?php class Example { public function value(): string { return "example"; } }');
+        new DisenchanterFactory($recorder)
+            ->build()
+            ->detect('<?php class Example { public function value(): string { return "example"; } }');
     }
 
     public function testScopedFactoryUsesInjectedRecorder(): void
@@ -33,6 +38,8 @@ final class DisenchanterFactoryTest extends TestCase
         $recorder = $this->createMock(ExecutionRecorderInterface::class);
         $recorder->expects($this->atLeastOnce())->method('record');
 
-        new DisenchanterFactory($recorder)->buildWithScope(new DisenchantScope())->detect('<?php class Example { public function value(): string { return "example"; } }');
+        new DisenchanterFactory($recorder)
+            ->buildWithScope(new DisenchantScope())
+            ->detect('<?php class Example { public function value(): string { return "example"; } }');
     }
 }

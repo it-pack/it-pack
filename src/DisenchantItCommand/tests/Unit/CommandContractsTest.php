@@ -61,11 +61,17 @@ final class CommandContractsTest extends TestCase
         $expected = new Result($name, Status::Success, true);
         $received = null;
         $factoryCalls = 0;
-        $registration = new Registration(new CommandDefinitionBuilder(), static function (CommandName $actual, Closure|UseCaseInterface $useCase) use ($name, &$factoryCalls): Handler {
-            self::assertSame($name, $actual);
-            ++$factoryCalls;
-            return new Handler($actual, $useCase);
-        });
+        $registration = new Registration(
+            new CommandDefinitionBuilder(),
+            static function (
+                CommandName $actual,
+                Closure|UseCaseInterface $useCase,
+            ) use ($name, &$factoryCalls): Handler {
+                self::assertSame($name, $actual);
+                ++$factoryCalls;
+                return new Handler($actual, $useCase);
+            },
+        );
         $registration->register(
             $bus->registry(),
             $name,
@@ -168,7 +174,10 @@ final class CommandContractsTest extends TestCase
     public function testWrongRequestCannotReachUseCase(): void
     {
         $bus = CommandItFactory::create();
-        new Registration(new CommandDefinitionBuilder(), static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase))->register(
+        new Registration(
+            new CommandDefinitionBuilder(),
+            static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase),
+        )->register(
             $bus->registry(),
             CommandName::Detect,
             static fn (Request $request): Result => new Result($request->command, Status::Success, true),
