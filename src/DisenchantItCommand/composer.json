@@ -113,7 +113,7 @@
     "scripts": {
         "analyse": "vendor/bin/phpstan analyse",
         "architecture": "vendor/bin/phparkitect check",
-        "coverage": "vendor/bin/codecept run Unit --coverage --coverage-xml --coverage-html",
+        "coverage": "XDEBUG_MODE=coverage vendor/bin/codecept run Unit --coverage --coverage-xml --coverage-html",
         "coverage:isolation": "php tools/coverage-isolation.php",
         "coverage:threshold": "php tools/coverage-threshold.php tests/_output/coverage.xml 95",
         "cs:check": "vendor/bin/php-cs-fixer fix --dry-run --diff",

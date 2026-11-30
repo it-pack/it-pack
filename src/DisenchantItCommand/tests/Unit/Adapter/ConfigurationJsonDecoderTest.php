@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Adapter;
+
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
+use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
+use JsonSchema\Validator;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
+use stdClass;
+use ValueError;
+
+#[CoversClass(ConfigurationJsonDecoder::class)]
+final class ConfigurationJsonDecoderTest extends TestCase
+{
+    public function testAcceptsRepresentativeConfigurationAndPreservesObjectsAndLists(): void
+    {
+        $decoded = new ConfigurationJsonDecoder(new Validator())->decode(
+            '{"version":1,"paths":["src","tests"],"exclude":[],"minOccurrences":2,'
+            . '"promotion":{"fqcn":true},"output":{"format":"text","includeSourceDetails":false},'
+            . '"verification":{"syntax":true},"semconv":{"enabled":false,"path":null}}',
+        );
+
+        self::assertSame(1, $decoded->version);
+        self::assertSame(['src', 'tests'], $decoded->paths);
+        self::assertSame([], $decoded->exclude);
+        self::assertSame(2, $decoded->minOccurrences);
+        self::assertSame(['fqcn' => true], (array) $decoded->promotion);
+        self::assertSame(['format' => 'text', 'includeSourceDetails' => false], (array) $decoded->output);
+        self::assertSame(['syntax' => true], (array) $decoded->verification);
+        self::assertSame(['enabled' => false, 'path' => null], (array) $decoded->semconv);
+    }
+
+    /**
+     * @phpstan-return array<int, array<int, string>>
+     */
+    public static function invalidPathsDataProvider(): array
+    {
+        $data = [];
+        for ($i = 0; $i <= 31; $i++) {
+            $control = chr($i);
+            foreach (['paths', 'exclude', 'semconv.path'] as $field) {
+                $json = $field === 'semconv.path'
+                    ? '{"semconv":{"path":"' . $control . '"}}'
+                    : '{"' . $field . '":["' . $control . '"]}';
+                $data[] = [$json, $field . ' control ' . dechex($i)];
+            }
+        }
+        return $data;
+    }
+
+    #[CodeceptionDataProvider('invalidPathsDataProvider')]
+    public function testRejectsForbiddenCharactersInPaths(string $json, string $label): void
+    {
+        $this->expectException(ValueError::class);
+        new ConfigurationJsonDecoder(new Validator())->decode($json);
+    }
+
+    public function testRejectsOversizedInput(): void
+    {
+        $this->expectException(ValueError::class);
+        new ConfigurationJsonDecoder(new Validator())->decode(str_repeat('x', 262145));
+    }
+
+    public function testAcceptsExactByteLimit(): void
+    {
+        $padding = str_repeat(' ', 262144 - strlen('{"version":1}'));
+        $decoded = new ConfigurationJsonDecoder(new Validator())->decode('{"version":1}' . $padding);
+        self::assertInstanceOf(stdClass::class, $decoded);
+    }
+
+    public function testRejectsExcessiveDepth(): void
+    {
+        $this->expectException(ValueError::class);
+        new ConfigurationJsonDecoder(new Validator())->decode(str_repeat('[', 1000) . str_repeat(']', 1000));
+    }
+
+    public function testAcceptsExactlyThirtyTwoContainers(): void
+    {
+        $padding = str_repeat(' ', 262144 - strlen('{"version":1}'));
+        $decoded = new ConfigurationJsonDecoder(new Validator())->decode('{"version":1}' . $padding);
+        self::assertInstanceOf(stdClass::class, $decoded);
+    }
+
+    public function testRejectsSchemaValidationFailure(): void
+    {
+        $this->expectException(ValueError::class);
+        new ConfigurationJsonDecoder(new Validator())->decode('{"version":2}');
+    }
+
+    public function testRejectsUnknownProperty(): void
+    {
+        $this->expectException(ValueError::class);
+        new ConfigurationJsonDecoder(new Validator())->decode('{"version":1,"unknown":true}');
+    }
+
+    public function testRejectsNonObjectJson(): void
+    {
+        $this->expectException(ValueError::class);
+        new ConfigurationJsonDecoder(new Validator())->decode('[1,2,3]');
+    }
+
+    public function testRejectsInvalidJsonSyntax(): void
+    {
+        $this->expectException(ValueError::class);
+        new ConfigurationJsonDecoder(new Validator())->decode('{invalid');
+    }
+}

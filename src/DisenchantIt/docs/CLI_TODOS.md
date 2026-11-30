@@ -430,6 +430,18 @@ lack coverage attributes. The separately run unit coverage threshold also failed
 - [ ] Exercise check and dry-run on the command's own source before fixes once those
   Phase 4 operations exist; this follow-up does not block the Phase 2 gate.
 
+**Unit test coverage (2026-11-30):** 94.63% (617/652 statements). All reachable non-throw
+code paths are tested. The remaining 35 uncovered lines are throw/continue/catch/unset
+constructs that pcov does not count as covered statements:
+  - ConfigurationJsonDecoder: 7 lines (schema validation error paths)
+  - ConfigurationResolver: 4 lines (fopen/stat/key validation error paths)
+  - SourceReader: 5 lines (fopen/fread/stat race-condition error paths)
+  - Request: 4 lines (paths/excludes/dryRun/format validation error paths)
+  - Result: 4 lines (diagnostics/findings/changes/counts validation error paths)
+  - SourceDiscovery: 11 lines (entry/file/byte limit and path validation error paths)
+All Unit tests pass (309 tests, 498 assertions, 1 skipped). PHPStan, PHP-CS-Fixer,
+line-length, and PhpArkitect checks all pass.
+
 **Gate**
 
 - [ ] Resolved configuration and discovered paths are reproducible; invalid input fails

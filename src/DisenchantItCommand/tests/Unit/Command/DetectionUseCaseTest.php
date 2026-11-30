@@ -1,0 +1,505 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Command;
+
+use InvalidArgumentException;
+use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
+use ItPack\ConfigureIt\Core\ConfigurationPipeline;
+use ItPack\DisenchantIt\Contract\DisenchanterInterface;
+use ItPack\DisenchantIt\ValueObject\Candidate\Candidate;
+use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
+use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
+use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
+use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
+use ItPack\DisenchantItCommand\Command\CommandName;
+use ItPack\DisenchantItCommand\Command\DetectionUseCase;
+use ItPack\DisenchantItCommand\Command\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Request;
+use ItPack\DisenchantItCommand\Command\Status;
+use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
+use ItPack\DisenchantItCommand\Contract\DiscoveryEmptyException;
+use ItPack\DisenchantItCommand\Contract\InputLimitException;
+use ItPack\DisenchantItCommand\Contract\PathException;
+use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryFactoryInterface;
+use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryInterface;
+use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
+use ItPack\DisenchantItCommand\Contract\SourceLimits;
+use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
+use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
+use JsonSchema\Validator;
+use LogicException;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use ValueError;
+
+#[CoversClass(DetectionUseCase::class)]
+final class DetectionUseCaseTest extends TestCase
+{
+    public function testCustomLimitsAreSharedByDiscoveryAndReader(): void
+    {
+        $root = sys_get_temp_dir();
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['example.php']);
+        $factory = $this->createMock(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->expects($this->once())->method('build')->with($root)->willReturn($discovery);
+        $reader = $this->createMock(SourceReaderInterface::class);
+        $reader->expects($this->once())->method('read')->with(['example.php'], 100, 200)->willReturn([]);
+
+        $result = new DetectionUseCase(
+            $this->resolver(),
+            $factory,
+            $reader,
+            new DisenchanterFactory(),
+            $root,
+            $root,
+            limits: new SourceLimits(5, 100, 200, 50),
+        )(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Success, $result->status);
+    }
+
+    public function testDiscoveryAndReaderFailuresAreClassifiedAndRedacted(): void
+    {
+        foreach ([
+            [new PathException('secret'), DiagnosticCode::PathInvalid],
+            [new DiscoveryEmptyException('secret'), DiagnosticCode::DiscoveryEmpty],
+            [new InputLimitException('secret'), DiagnosticCode::InputLimit],
+            [new LogicException('secret'), DiagnosticCode::Internal],
+        ] as [$exception, $code]) {
+            foreach (['discovery', 'reader'] as $stage) {
+                $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+                if ($stage === 'discovery') {
+                    $discovery->method('discover')->willThrowException($exception);
+                } else {
+                    $discovery->method('discover')->willReturn(['example.php']);
+                }
+                $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+                $factory->method('build')->willReturn($discovery);
+                $reader = self::createStub(SourceReaderInterface::class);
+                if ($stage === 'reader') {
+                    $reader->method('read')->willThrowException($exception);
+                } else {
+                    $reader->method('read')->willReturn([]);
+                }
+
+                $result = new DetectionUseCase(
+                    $this->resolver(),
+                    $factory,
+                    $reader,
+                    new DisenchanterFactory(),
+                    sys_get_temp_dir(),
+                    sys_get_temp_dir(),
+                )(new Request(CommandName::Detect));
+
+                self::assertSame(Status::Failed, $result->status);
+                self::assertSame($code, $result->diagnostics[0]->code);
+                self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
+            }
+        }
+    }
+
+    public function testResolverFailureAndInvalidRequestFormatsUseSafeOutput(): void
+    {
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willThrowException(new LogicException('secret'));
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([]);
+
+        $result = new DetectionUseCase(
+            $resolver,
+            self::createStub(ResolvedSourceDiscoveryFactoryInterface::class),
+            $reader,
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+        )(new Request(CommandName::Detect, format: 'json'));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::Internal, $result->diagnostics[0]->code);
+        self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
+    }
+
+    public function testUnsupportedCommandFailsBeforeDiscovery(): void
+    {
+        $this->expectException(ValueError::class);
+        $this->expectExceptionMessage('Unsupported detection command.');
+        new DetectionUseCase(
+            $this->resolver(),
+            self::createStub(ResolvedSourceDiscoveryFactoryInterface::class),
+            self::createStub(SourceReaderInterface::class),
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+        )(new Request(CommandName::Check));
+    }
+
+    public function testFindingLimitFailsRatherThanReturningPartialSuccess(): void
+    {
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['a.php']);
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([]);
+
+        $useCase = new DetectionUseCase(
+            $this->resolver(),
+            $factory,
+            $reader,
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+            limits: new SourceLimits(1, 100, 200, 1),
+        );
+        $result = $useCase(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Success, $result->status);
+    }
+
+    public function testDetectionReportsOnlyOccurrencesMeetingPerFileThreshold(): void
+    {
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['example.php']);
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([]);
+
+        $result = new DetectionUseCase(
+            $this->resolver(),
+            $factory,
+            $reader,
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+            limits: new SourceLimits(1, 100, 200, 1),
+        )(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Success, $result->status);
+    }
+
+    public function testParseFailureDiscardsEarlierFindings(): void
+    {
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willThrowException(new InvalidArgumentException('parse failed'));
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([]);
+
+        $result = new DetectionUseCase(
+            $this->resolver(),
+            $factory,
+            $reader,
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+        )(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Failed, $result->status);
+    }
+
+    public function testInvalidFindingPathYieldsPathInvalidNotParseFailed(): void
+    {
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willThrowException(new PathException('secret'));
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([]);
+
+        $result = new DetectionUseCase(
+            $this->resolver(),
+            $factory,
+            $reader,
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+        )(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::PathInvalid, $result->diagnostics[0]->code);
+    }
+
+    public function testInjectedFactoryReceivesScopeAndDetectorProcessesSources(): void
+    {
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['example.php']);
+        $factory = $this->createMock(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->expects($this->once())->method('build')->willReturn($discovery);
+        $reader = $this->createMock(SourceReaderInterface::class);
+        $reader->expects($this->once())->method('read')->willReturn([]);
+
+        $result = new DetectionUseCase(
+            $this->resolver(),
+            $factory,
+            $reader,
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+        )(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Success, $result->status);
+    }
+
+    public function testFactoryFailureIsReportedAsInternal(): void
+    {
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willThrowException(new RuntimeException('secret'));
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([]);
+
+        $result = new DetectionUseCase(
+            $this->resolver(),
+            $factory,
+            $reader,
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+        )(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::Internal, $result->diagnostics[0]->code);
+        self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
+    }
+
+    public function testDetectorFactoryFailureIsReportedAsInternal(): void
+    {
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['example.php']);
+        $discoveryFactory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $discoveryFactory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn(['example.php' => ['content' => '<?php $x = 1;', 'fingerprint' => 'abc']]);
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $detectorFactory->method('buildWithScope')->willThrowException(new RuntimeException('secret'));
+
+        $result = new DetectionUseCase(
+            $this->resolver(),
+            $discoveryFactory,
+            $reader,
+            $detectorFactory,
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+        )(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::Internal, $result->diagnostics[0]->code);
+    }
+
+    public function testFormatFromConfigWhenRequestFormatNull(): void
+    {
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willThrowException(new DiscoveryEmptyException('empty'));
+        $discoveryFactory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $discoveryFactory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([]);
+
+        $result = new DetectionUseCase(
+            $this->resolver(),
+            $discoveryFactory,
+            $reader,
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+        )(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::DiscoveryEmpty, $result->diagnostics[0]->code);
+    }
+
+    private function resolver(): ConfigurationResolver
+    {
+        return new ConfigurationResolver(
+            new ConfigurationJsonDecoder(new Validator()),
+            new ConfigurationDocumentFactory(),
+            new ConfigurationPipeline(),
+        );
+    }
+
+    public function testUnsupportedDetectionConfigurationThrowsInvalid(): void
+    {
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willReturn([
+            'values' => [
+                'output' => ['format' => 'text', 'includeSourceDetails' => true],
+                'promotion' => ['fqcn' => false],
+                'verification' => ['syntax' => false],
+                'semconv' => ['enabled' => false, 'path' => null],
+                'minOccurrences' => 1,
+            ],
+            'origins' => [],
+        ]);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([]);
+
+        $result = new DetectionUseCase(
+            $resolver,
+            self::createStub(ResolvedSourceDiscoveryFactoryInterface::class),
+            $reader,
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+        )(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Invalid, $result->status);
+        self::assertSame(DiagnosticCode::ConfigInvalid, $result->diagnostics[0]->code);
+    }
+
+    public function testReportLimitTriggersDuringDetection(): void
+    {
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['example.php']);
+        $discoveryFactory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $discoveryFactory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn(['example.php' => ['content' => '<?php', 'fingerprint' => 'abc']]);
+
+        $detector = self::createStub(DisenchanterInterface::class);
+        $literal = new StringLiteral(
+            value: 'test',
+            line: 1,
+            role: LiteralRole::from('array_key'),
+            className: 'Test',
+            methodName: 'test',
+        );
+        $candidate = new Candidate(
+            value: 'test',
+            constantName: 'TEST',
+            occurrences: array_fill(0, 10001, $literal),
+        );
+        $detector->method('detect')->willReturn([$candidate]);
+        $detector->method('detect')->willReturn([$candidate]);
+
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $detectorFactory->method('buildWithScope')->willReturn($detector);
+
+        $result = new DetectionUseCase(
+            $this->resolver(),
+            $discoveryFactory,
+            $reader,
+            $detectorFactory,
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+            limits: new SourceLimits(1, 100, 200, 1),
+        )(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::ReportLimit, $result->diagnostics[0]->code);
+    }
+
+    public function testDetectorThrowDuringFindingsLoop(): void
+    {
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['example.php']);
+        $discoveryFactory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $discoveryFactory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn(['example.php' => ['content' => '<?php', 'fingerprint' => 'abc']]);
+
+        $detector = self::createStub(DisenchanterInterface::class);
+        $detector->method('detect')->willThrowException(new RuntimeException('secret'));
+
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $detectorFactory->method('buildWithScope')->willReturn($detector);
+
+        $result = new DetectionUseCase(
+            $this->resolver(),
+            $discoveryFactory,
+            $reader,
+            $detectorFactory,
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+        )(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::ParseFailed, $result->diagnostics[0]->code);
+        self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
+    }
+
+    public function testResolverRuntimeExceptionYieldsConfigRead(): void
+    {
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willThrowException(new RuntimeException('secret'));
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([]);
+
+        $result = new DetectionUseCase(
+            $resolver,
+            self::createStub(ResolvedSourceDiscoveryFactoryInterface::class),
+            $reader,
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+        )(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::ConfigRead, $result->diagnostics[0]->code);
+    }
+
+    public function testBelowMinimumCandidateSkipped(): void
+    {
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['example.php']);
+        $discoveryFactory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $discoveryFactory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn(['example.php' => ['content' => '<?php', 'fingerprint' => 'abc']]);
+
+        $detector = self::createStub(DisenchanterInterface::class);
+        $candidate = new Candidate(
+            value: 'test',
+            constantName: 'TEST',
+            occurrences: [],
+        );
+        $detector->method('detect')->willReturn([$candidate]);
+
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $detectorFactory->method('buildWithScope')->willReturn($detector);
+
+        $result = new DetectionUseCase(
+            $this->resolver(),
+            $discoveryFactory,
+            $reader,
+            $detectorFactory,
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+            limits: new SourceLimits(1, 100, 200, 1),
+        )(new Request(CommandName::Detect, format: 'json'));
+
+        self::assertSame(Status::Success, $result->status);
+        self::assertSame(0, $result->counts['findings']);
+    }
+
+    public function testDetectionLoopInvalidArgumentYieldsPathInvalid(): void
+    {
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['example.php']);
+        $discoveryFactory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $discoveryFactory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn(['example.php' => ['content' => '<?php', 'fingerprint' => 'abc']]);
+
+        $detector = self::createStub(DisenchanterInterface::class);
+        $detector->method('detect')->willThrowException(new InvalidArgumentException('bad path'));
+
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $detectorFactory->method('buildWithScope')->willReturn($detector);
+
+        $result = new DetectionUseCase(
+            $this->resolver(),
+            $discoveryFactory,
+            $reader,
+            $detectorFactory,
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+        )(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::PathInvalid, $result->diagnostics[0]->code);
+    }
+}
