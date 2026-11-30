@@ -6,6 +6,7 @@ namespace Tests\Integration;
 
 use FilesystemIterator;
 use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
+use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Contract\InputLimitException;
 use ItPack\DisenchantItCommand\Core\SourceDiscovery;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -152,6 +153,35 @@ final class FinderDiscoveryFilesystemTest extends TestCase
         try {
             $this->expectExceptionMessage('Unsafe discovery root.');
             $filesystem->inspect('example.php');
+        } finally {
+            unlink($this->root . '/parent');
+            rename($this->root . '/moved', $this->root . '/parent');
+        }
+    }
+
+    public function testReaderRejectsAncestorSymlinkAfterDiscovery(): void
+    {
+        mkdir($this->root . '/parent');
+        mkdir($this->root . '/parent/root');
+        file_put_contents($this->root . '/parent/root/example.php', '<?php');
+        $root = $this->root . '/parent/root';
+        $discovery = new SourceDiscovery(new FinderDiscoveryFilesystem($root, static fn (): Finder => new Finder()));
+        $reader = new SourceReader($root);
+        $paths = $discovery->discover(['example.php']);
+        $snapshot = $reader->read($paths, 10, 10)['example.php'];
+        rename($this->root . '/parent', $this->root . '/moved');
+        symlink($this->root . '/moved', $this->root . '/parent');
+
+        try {
+            foreach ([static fn () => $reader->read($paths, 10, 10),
+                static fn () => $reader->assertUnchanged('example.php', $snapshot, 10)] as $operation) {
+                try {
+                    $operation();
+                    self::fail('Reader accepted a substituted root ancestor.');
+                } catch (RuntimeException $exception) {
+                    self::assertSame('Unsafe source root.', $exception->getMessage());
+                }
+            }
         } finally {
             unlink($this->root . '/parent');
             rename($this->root . '/moved', $this->root . '/parent');

@@ -97,10 +97,9 @@ An explicitly selected excluded path, a missing or unreadable path, or a selecti
 with no matching source files is an error. Explicit non-`.php` files fail; other
 non-`.php` files encountered during traversal are skipped. The defaults allow up to 10,000 files,
 1,000,000 bytes per source file, 100 MiB total input (including an existing registry),
-and 100,000 visited entries. On each path resolution, the discovery adapter checks the
-root's canonical path, device and inode to detect ordinary root or ancestor replacement,
-including an ancestor replaced by a symlink. These checks do not make it a race-proof
-sandbox.
+and 100,000 visited entries. Discovery and source reading check the root's canonical
+path, device and inode to detect ordinary root or ancestor replacement, including an
+ancestor replaced by a symlink. These checks do not make it a race-proof sandbox.
 
 The provisional programmatic contracts in `src/Command/` register individual
 handlers with CommandIt's registry and accept injected use cases without constructing

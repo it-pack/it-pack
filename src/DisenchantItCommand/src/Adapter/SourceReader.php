@@ -130,7 +130,7 @@ final readonly class SourceReader implements SourceReaderInterface
         $current = $this->root === '/' ? '/' : rtrim($this->root, '/');
         clearstatcache(true, $current);
         $root = @lstat($current);
-        if ($root === false || ($root['mode'] & 0o170000) !== 0o040000
+        if (realpath($current) !== $current || $root === false || ($root['mode'] & 0o170000) !== 0o040000
             || $root['dev'] !== $this->rootDevice || $root['ino'] !== $this->rootInode) {
             throw new RuntimeException('Unsafe source root.');
         }

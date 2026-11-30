@@ -24,7 +24,6 @@ if (!is_file($coveragePath)) {
     exit(1);
 }
 
-/** @noinspection PhpComposerExtensionStubsInspection */
 $xml = simplexml_load_string(file_get_contents($coveragePath));
 if ($xml === false) {
     fwrite(STDERR, "FAIL: could not parse coverage report: $coveragePath\n");

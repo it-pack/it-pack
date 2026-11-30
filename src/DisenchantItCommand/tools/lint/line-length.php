@@ -1,4 +1,6 @@
 <?php
+/** @noinspection DuplicatedCode */
+/** @noinspection AutoloadingIssuesInspection */
 
 declare(strict_types=1);
 

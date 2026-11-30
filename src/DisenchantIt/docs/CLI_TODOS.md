@@ -383,24 +383,39 @@ passed separately, as did `composer validate --no-check-publish`.
 
 ### 2.2 Discovery
 
-- [ ] Implement the filesystem traversal adapter using Symfony Finder, with tests for
+- [x] Implement the filesystem traversal adapter using Symfony Finder, with tests for
   the trust model, path handling, exclusions, unreadable inputs and resource limits.
-- [ ] Test explicit test/fixture paths against SDK scope, component-aware containment,
+- [x] Test explicit test/fixture paths against SDK scope, component-aware containment,
   symlink handling and detection of ordinary concurrent changes where applicable.
-- [ ] Implement injected, deterministic discovery with normalized allowed roots,
+- [x] Implement injected, deterministic discovery with normalized allowed roots,
   stable root-relative SDK paths, sorted results and defined separator/case behavior.
-- [ ] Define overlapping roots, duplicate paths, explicit files versus exclusions,
+- [x] Define overlapping roots, duplicate paths, explicit files versus exclusions,
   missing/unreadable files, unsupported extensions and empty-match behavior.
-- [ ] Default to regular `.php` files and no symlink following. Honor caller-configured
+- [x] Default to regular `.php` files and no symlink following. Honor caller-configured
   exclusions and exclude the configured SemConv registry; do not exclude directories
   by name. Reconcile the SDK's separate scope defaults before reporting results.
-- [ ] Enforce canonical root boundaries for input and registry destinations; reject
+- [x] Enforce canonical root boundaries for input and registry destinations; reject
   traversal, detected symlinks and unsafe or conflicting paths, without claiming a
   race-proof sandbox.
-- [ ] Bound file sizes, total bytes and discovery resources; detect invalid input and
+- [x] Bound file sizes, total bytes and discovery resources; detect invalid input and
   fail explicitly instead of silently skipping errors.
-- [ ] Test different invocation directories, nested/overlapping roots, duplicates,
+- [x] Test different invocation directories, nested/overlapping roots, duplicates,
   exclusions, unreadable paths, traversal, symlinks, empty scans and resource limits.
+
+**Phase 2.2 evidence, 2026-11-30:** Discovery uses the injected Symfony Finder adapter;
+the command README defines path bases, exclusions, case, limits and failure behavior.
+Component and executable tests cover deterministic selections, explicit fixture scope,
+different invocation directories, invalid inputs and unchanged source files. The
+reader now also detects replacement of a root ancestor by a symlink between discovery
+and reading; this is an ordinary-change guard, not race-proof containment. The
+mode-000 unreadability test is conditional on the executing account's permissions.
+The separate Phase 2 gate below and Phase 4 dogfooding remain tracked independently.
+On PHP 8.5.13, the full command suite passed 572 tests / 2,175 assertions; style,
+static analysis, architecture, line-length and production audit checks passed.
+Mutation testing passed its 70% thresholds with 75% covered MSI and 52 timeouts.
+An initial `quality` run stopped at coverage isolation: four existing unit classes
+lack coverage attributes. The separately run unit coverage threshold also failed at
+84.97% (554/652 statements) against 95% on that run; these QA issues remain open.
 - [x] Exercise read-only detection on the command's own source after integrating the
   Phase 3 detection path; add CI coverage when supported. `DetectionEndToEndTest`
   invokes the executable on `src`, checks its complete JSON result and file count,
