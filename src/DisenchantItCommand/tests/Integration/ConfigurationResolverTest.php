@@ -173,6 +173,38 @@ final class ConfigurationResolverTest extends TestCase
         }
     }
 
+    public function testTrueEnvironmentSyntaxOverridesFalseFileWithProvenance(): void
+    {
+        $resolver = $this->resolver();
+        $default = $resolver->resolve($this->directory, null);
+        self::assertIsArray($default['values']['verification']);
+        self::assertFalse($default['values']['verification']['syntax']);
+        self::assertSame('default', $default['origins']['verification.syntax']);
+
+        file_put_contents($this->directory . '/disenchant.json', '{"version":1,"verification":{"syntax":false}}');
+        $file = $resolver->resolve($this->directory, null);
+        self::assertIsArray($file['values']['verification']);
+        self::assertFalse($file['values']['verification']['syntax']);
+        self::assertSame('file', $file['origins']['verification.syntax']);
+
+        $environment = ['DISENCHANT_VERIFY_SYNTAX' => 'true'];
+        $overridden = $resolver->resolve($this->directory, null, $environment);
+        self::assertIsArray($overridden['values']['verification']);
+        self::assertTrue($overridden['values']['verification']['syntax']);
+        self::assertSame('environment', $overridden['origins']['verification.syntax']);
+
+        [$exit, $output, $error] = $this->execute('config:explain');
+        self::assertSame(0, $exit, $error);
+        self::assertSame('', $error);
+        self::assertStringContainsString('verification.syntax: false (file)', $output);
+
+        [$exit, $output, $error] = $this->execute('config:explain', [], $environment);
+        self::assertSame(0, $exit, $error);
+        self::assertSame('', $error);
+        self::assertStringContainsString('verification.syntax: true (environment)', $output);
+        self::assertStringNotContainsString($this->directory, $output . $error);
+    }
+
     public function testEnvironmentRejectsInvalidValuesAndUnknownNamesWithoutDisclosure(): void
     {
         foreach ([

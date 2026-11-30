@@ -282,8 +282,23 @@ disclosing the payload or modifying a source fixture. The stale invalid-limit te
 expectation and two existing test import/formatting issues were corrected. On PHP
 8.5.13, the complete test suite passed 556 tests / 1,523 assertions; package style,
 static analysis and architecture checks passed. Mutation and the full quality gate
-were not rerun. The configuration override cases are not yet exercised through the
-executable, and this evidence does not close the Phase 2 gate.
+were not rerun. This evidence does not close the Phase 2 gate.
+
+Executable integration coverage now also checks that invalid lower-precedence file
+paths, exclusions, occurrence limits and syntax settings fail despite CLI or
+environment overrides. It checks exit status, diagnostic and redaction, unchanged
+source bytes, and valid override controls. On PHP 8.5.13, the command package passed
+557 tests / 1,583 assertions, style, static analysis and architecture checks. Mutation
+and the full quality gate were not rerun for this test-only increment. This covers
+specific override cases, not every precedence combination or the Phase 2 gate.
+
+Additional resolver and executable tests cover `DISENCHANT_VERIFY_SYNTAX=true`
+overriding file `false`, with default and file provenance controls and redacted
+explanation output. On PHP 8.5.13, the package suite passed 558 tests / 1,602
+assertions before three test type assertions were added; the focused resolver suite
+then passed 29 tests / 226 assertions. Style, static analysis and architecture
+checks passed. Mutation and the full quality gate were not rerun for this test-only
+increment. The wider precedence matrix and Phase 2 gate remain open.
 
 ### 2.1 Configuration
 
