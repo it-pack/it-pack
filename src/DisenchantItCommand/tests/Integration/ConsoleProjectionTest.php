@@ -281,8 +281,20 @@ final class ConsoleProjectionTest extends TestCase
         $config = $path . '.json';
         self::assertTrue(rename($path, $config));
         try {
-            file_put_contents($config, '{"version":1,"output":{"format":"json"}}');
-            foreach ([[], ['--format=text'], ['--format=json']] as $options) {
+            foreach ([
+                [null, null, 'text', 'default'],
+                ['text', null, 'text', 'file'],
+                ['json', null, 'json', 'file'],
+                [null, 'json', 'json', 'cli'],
+                ['text', 'json', 'json', 'cli'],
+                ['json', 'text', 'text', 'cli'],
+                ['text', 'text', 'text', 'cli'],
+                ['json', 'json', 'json', 'cli'],
+            ] as [$fileFormat, $cliFormat, $expectedFormat, $origin]) {
+                file_put_contents($config, $fileFormat === null
+                    ? '{"version":1}'
+                    : '{"version":1,"output":{"format":"' . $fileFormat . '"}}');
+                $options = $cliFormat === null ? [] : ['--format=' . $cliFormat];
                 $process = proc_open(
                     [
                         PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:explain',
@@ -300,17 +312,16 @@ final class ConsoleProjectionTest extends TestCase
                 fclose($pipes[2]);
                 self::assertSame(0, proc_close($process));
                 self::assertSame('', $stderr);
-                if ($options === ['--format=text']) {
-                    self::assertStringContainsString('output.format: "text" (cli)', $stdout);
+                if ($expectedFormat === 'text') {
+                    self::assertStringContainsString('output.format: "text" (' . $origin . ')', $stdout);
                 } else {
                     $data = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
                     self::assertIsArray($data);
                     self::assertIsArray($data['configuration']);
                     self::assertIsArray($data['configuration']['output.format']);
-                    self::assertSame(
-                        $options === [] ? 'file' : 'cli',
-                        $data['configuration']['output.format']['origin'],
-                    );
+                    self::assertSame('json', $data['configuration']['output.format']['value']);
+                    self::assertIsString($data['configuration']['output.format']['origin']);
+                    self::assertTrue($origin === $data['configuration']['output.format']['origin']);
                 }
             }
         } finally {

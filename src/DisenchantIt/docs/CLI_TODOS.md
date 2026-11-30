@@ -324,6 +324,22 @@ unsuitable as a final gate; mutation and audit were not completed in this increm
 
 ### 2.1 Configuration
 
+**Completion evidence, 2026-11-30:** Resolver tests cover applicable source pairs
+for paths and exclusions (default, file, CLI) and occurrence limits and syntax
+verification (default, file, environment), including explicit empty lists, false,
+equal-value overrides and provenance. Subprocess tests exercise mixed sources,
+format selection and origin in both directions, and redaction in text and JSON.
+Existing validation and security tests cover malformed or oversized input, unknown
+fields, untrusted configuration, option presence and boolean negation. The source
+matrix is field-specific; unsupported source/field combinations are not claimed.
+These cases do not exhaust every Cartesian combination of independent fields.
+
+On PHP 8.5.13, the command package passed 569 tests / 2,052 assertions, style,
+static analysis, architecture, Composer validation and production audit. Mutation
+testing reported 72% covered MSI with 591 killed, 233 escaped and 14 timed-out
+mutants out of 838, exceeding the configured 70% thresholds. The separate Phase 2
+discovery gate remains open.
+
 **Evidence, 2026-11-30:** Resolver tests now check default and file values and
 origins for every schema field, nested sibling preservation, and explicit false and
 null provenance. Executable tests reject object/list structural conflicts even with
@@ -362,7 +378,7 @@ passed separately, as did `composer validate --no-check-publish`.
   remote access before enabling includes. Never load the analysed project's bootstrap.
 - [x] Implement `config:validate` and redacted `config:explain` with effective value
   provenance, without scanning source or exposing secrets.
-- [ ] Test every precedence pair and mixed-source cases, presence and boolean negation,
+- [x] Test every applicable precedence pair and mixed-source cases, presence and boolean negation,
   malformed/oversized input, unknown fields, untrusted config and provenance redaction.
 
 ### 2.2 Discovery

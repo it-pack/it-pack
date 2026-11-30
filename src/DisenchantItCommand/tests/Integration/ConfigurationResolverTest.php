@@ -249,6 +249,100 @@ final class ConfigurationResolverTest extends TestCase
         self::assertSame('default', $mixed['origins']['output.format']);
     }
 
+    public function testApplicableOverridePairsAndOmittedSiblings(): void
+    {
+        $resolver = $this->resolver();
+        $environment = ['DISENCHANT_MIN_OCCURRENCES' => '8', 'DISENCHANT_VERIFY_SYNTAX' => 'true'];
+        $result = $resolver->resolve($this->directory, null, $environment, ['cli.php'], ['cli/**']);
+        self::assertSame(8, $result['values']['minOccurrences']);
+        self::assertSame('environment', $result['origins']['minOccurrences']);
+        self::assertIsArray($result['values']['verification']);
+        self::assertTrue($result['values']['verification']['syntax']);
+        self::assertSame('environment', $result['origins']['verification.syntax']);
+        self::assertSame([$this->directory . '/cli.php'], $result['values']['paths']);
+        self::assertSame(['cli/**'], $result['values']['exclude']);
+        self::assertSame('cli', $result['origins']['paths']);
+        self::assertSame('cli', $result['origins']['exclude']);
+
+        file_put_contents(
+            $this->directory . '/disenchant.json',
+            '{"version":1,"paths":["file.php"],"exclude":["file/**"],"minOccurrences":4,'
+                . '"verification":{"syntax":true},"output":{"format":"json"}}',
+        );
+        foreach ([
+            [null, null, [$this->directory . '/file.php'], ['file/**'], 'file', 'file'],
+            [['cli.php'], null, [$this->directory . '/cli.php'], ['file/**'], 'cli', 'file'],
+            [null, [], [$this->directory . '/file.php'], [], 'file', 'cli'],
+            [[], ['cli/**'], [], ['cli/**'], 'cli', 'cli'],
+        ] as [$paths, $excludes, $expectedPaths, $expectedExcludes, $pathOrigin, $excludeOrigin]) {
+            $result = $resolver->resolve(
+                $this->directory,
+                null,
+                ['DISENCHANT_MIN_OCCURRENCES' => '1', 'DISENCHANT_VERIFY_SYNTAX' => 'false'],
+                $paths,
+                $excludes,
+            );
+            self::assertSame($expectedPaths, $result['values']['paths']);
+            self::assertSame($expectedExcludes, $result['values']['exclude']);
+            self::assertSame($pathOrigin, $result['origins']['paths']);
+            self::assertSame($excludeOrigin, $result['origins']['exclude']);
+            self::assertSame(1, $result['values']['minOccurrences']);
+            self::assertSame('environment', $result['origins']['minOccurrences']);
+            self::assertIsArray($result['values']['verification']);
+            self::assertFalse($result['values']['verification']['syntax']);
+            self::assertSame('environment', $result['origins']['verification.syntax']);
+            self::assertIsArray($result['values']['output']);
+            self::assertSame('json', $result['values']['output']['format']);
+            self::assertSame('file', $result['origins']['output.format']);
+            self::assertFalse($result['values']['output']['includeSourceDetails']);
+            self::assertSame('default', $result['origins']['output.includeSourceDetails']);
+        }
+    }
+
+    public function testExecutableMixedSourcesAndFormatOverride(): void
+    {
+        $source = '<?php class Example { public function value(): string { return "private_token"; } }';
+        file_put_contents($this->directory . '/source.php', $source);
+        file_put_contents(
+            $this->directory . '/disenchant.json',
+            '{"version":1,"paths":["missing.php"],"exclude":["source.php"],"minOccurrences":2,'
+                . '"verification":{"syntax":true},"output":{"format":"text"}}',
+        );
+        $environment = ['DISENCHANT_MIN_OCCURRENCES' => '1', 'DISENCHANT_VERIFY_SYNTAX' => 'false'];
+        [$exit, $output, $error] = $this->execute(
+            'detect',
+            ['--format=json', '--exclude=other.php', 'source.php'],
+            $environment,
+        );
+        self::assertSame(0, $exit, $error);
+        self::assertSame('', $error);
+        $result = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($result);
+        self::assertSame('success', $result['status']);
+        self::assertNotEmpty($result['findings']);
+        self::assertStringNotContainsString('private_token', $output);
+        self::assertStringNotContainsString($this->directory, $output);
+        self::assertSame($source, file_get_contents($this->directory . '/source.php'));
+
+        [$exit, $output, $error] = $this->execute('config:explain', ['--format=json'], $environment);
+        self::assertSame(0, $exit, $error);
+        self::assertSame('', $error);
+        $explanation = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($explanation);
+        self::assertIsArray($explanation['configuration']);
+        self::assertSame(['value' => 1, 'origin' => 'environment'], $explanation['configuration']['minOccurrences']);
+        self::assertSame(['value' => false, 'origin' => 'environment'], $explanation['configuration']['verification.syntax']);
+        self::assertSame(['value' => 'json', 'origin' => 'cli'], $explanation['configuration']['output.format']);
+        self::assertSame(['value' => false, 'origin' => 'default'], $explanation['configuration']['promotion.fqcn']);
+        self::assertStringNotContainsString($this->directory, $output);
+        self::assertStringNotContainsString('missing.php', $output);
+
+        [$exit, $output, $error] = $this->execute('config:explain', [], $environment);
+        self::assertSame(0, $exit, $error);
+        self::assertSame('', $error);
+        self::assertStringContainsString('output.format: "text" (file)', $output);
+    }
+
     public function testFileEmptyListsReplaceDefaultsAndCliPathsUseInvocationDirectory(): void
     {
         mkdir($this->directory . '/nested');
