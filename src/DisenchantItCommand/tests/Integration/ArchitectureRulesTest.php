@@ -169,7 +169,7 @@ final class ArchitectureRulesTest extends TestCase
                 '--autoload=' . $directory . '/autoload.php',
                 '--config=' . $directory . '/phparkitect.php',
                 '--no-ansi',
-            ], $directory);
+            ], $directory, ['SHELL_VERBOSITY' => '0']);
             $process->run();
 
             return [$process->getExitCode(), $process->getOutput() . $process->getErrorOutput()];

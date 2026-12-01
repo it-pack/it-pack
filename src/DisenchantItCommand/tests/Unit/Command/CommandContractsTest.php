@@ -116,7 +116,7 @@ final class CommandContractsTest extends TestCase
 
         self::assertSame(
             '{"command":"fix","paths":["src"],"config":"config.php","dryRun":false,'
-                . '"excludes":["vendor"],"format":null}',
+                . '"excludes":["vendor"],"format":null,"directory":null}',
             json_encode($request, JSON_THROW_ON_ERROR),
         );
     }

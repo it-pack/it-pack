@@ -28,7 +28,7 @@ final readonly class Result implements ResultInterface
         public array $findings = [],
         public array $changes = [],
         public ?ConfigurationExplanation $configuration = null,
-        public string $outputFormat = 'json',
+        public string $outputFormat = 'text',
     ) {
         if (!OutputFormat::isValid($outputFormat)) {
             throw new InvalidArgumentException('Invalid output format.');

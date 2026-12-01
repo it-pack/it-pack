@@ -4,17 +4,20 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Command;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Command\Change;
 use ItPack\DisenchantItCommand\Command\Diagnostic;
 use ItPack\DisenchantItCommand\Command\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Finding;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(Change::class)]
 #[CoversClass(Finding::class)]
 #[CoversClass(Diagnostic::class)]
+#[CoversClass(DiagnosticCode::class)]
 final class ValueObjectTest extends TestCase
 {
     public function testChangeConstruction(): void
@@ -78,5 +81,21 @@ final class ValueObjectTest extends TestCase
     {
         $diagnostic = new Diagnostic(DiagnosticCode::Internal);
         self::assertSame(['code' => 'DIC_INTERNAL'], $diagnostic->jsonSerialize());
+    }
+
+    #[DataProvider('diagnosticCodes')]
+    #[CodeceptionDataProvider('diagnosticCodes')]
+    public function testDiagnosticHasReadableMessage(DiagnosticCode $code): void
+    {
+        self::assertNotSame('', $code->message());
+        self::assertStringNotContainsString('DIC_', $code->message());
+    }
+
+    /** @return iterable<string, array{DiagnosticCode}> */
+    public static function diagnosticCodes(): iterable
+    {
+        foreach (DiagnosticCode::cases() as $code) {
+            yield $code->name => [$code];
+        }
     }
 }

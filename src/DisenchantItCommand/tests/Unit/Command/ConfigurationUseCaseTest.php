@@ -127,6 +127,7 @@ final class ConfigurationUseCaseTest extends TestCase
 
         self::assertSame(Status::Failed, $result->status);
         self::assertSame(DiagnosticCode::ConfigRead, $result->diagnostics[0]->code);
+        self::assertSame('text', $result->outputFormat);
         self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
     }
 
@@ -152,6 +153,7 @@ final class ConfigurationUseCaseTest extends TestCase
 
         self::assertSame(Status::Invalid, $result->status);
         self::assertSame(DiagnosticCode::ConfigInvalid, $result->diagnostics[0]->code);
+        self::assertSame('text', $result->outputFormat);
     }
 
     public function testThrowableIsReportedAsInternal(): void
@@ -166,6 +168,7 @@ final class ConfigurationUseCaseTest extends TestCase
 
         self::assertSame(Status::Failed, $result->status);
         self::assertSame(DiagnosticCode::Internal, $result->diagnostics[0]->code);
+        self::assertSame('text', $result->outputFormat);
         self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
     }
 

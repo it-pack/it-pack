@@ -40,7 +40,7 @@ final class ConfigurationBoundaryConsoleTest extends TestCase
                 'source.php',
             );
             self::assertSame(2, $exit);
-            self::assertSame("DIC_CONFIG_INVALID\n", $stderr);
+            self::assertSame("The configuration is invalid.\n", $stderr);
             $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
             self::assertIsArray($result);
             self::assertSame('invalid', $result['status']);
@@ -83,6 +83,7 @@ final class ConfigurationBoundaryConsoleTest extends TestCase
                 $root,
                 'detect',
                 '--config=config/settings.json',
+                '--format=json',
                 ...$arguments,
             );
             self::assertSame(0, $exit, $stderr);

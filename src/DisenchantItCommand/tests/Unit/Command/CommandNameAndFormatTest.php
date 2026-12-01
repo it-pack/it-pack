@@ -57,12 +57,13 @@ final class CommandNameAndFormatTest extends TestCase
         self::assertSame('DIC_USAGE_INVALID', DiagnosticCode::UsageInvalid->value);
         self::assertSame('DIC_CONFIG_READ', DiagnosticCode::ConfigRead->value);
         self::assertSame('DIC_CONFIG_INVALID', DiagnosticCode::ConfigInvalid->value);
+        self::assertSame('DIC_CONFIG_WRITE', DiagnosticCode::ConfigWrite->value);
         self::assertSame('DIC_PATH_INVALID', DiagnosticCode::PathInvalid->value);
         self::assertSame('DIC_DISCOVERY_EMPTY', DiagnosticCode::DiscoveryEmpty->value);
         self::assertSame('DIC_INPUT_LIMIT', DiagnosticCode::InputLimit->value);
         self::assertSame('DIC_PARSE_FAILED', DiagnosticCode::ParseFailed->value);
         self::assertSame('DIC_REPORT_LIMIT', DiagnosticCode::ReportLimit->value);
         self::assertSame('DIC_INTERNAL', DiagnosticCode::Internal->value);
-        self::assertCount(16, DiagnosticCode::cases());
+        self::assertCount(17, DiagnosticCode::cases());
     }
 }

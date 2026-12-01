@@ -8,6 +8,7 @@ use Closure;
 use ItPack\CommandIt\Contract\Application\CommandRegistryInterface;
 use ItPack\CommandIt\Contract\Command\CommandBusInterface;
 use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
+use ItPack\DisenchantItCommand\Command\DiagnosticCode;
 use Symfony\Component\Console\Application as SymfonyApplication;
 use Symfony\Component\Console\Exception\ExceptionInterface as ConsoleException;
 use Symfony\Component\Console\Exception\RuntimeException as ConsoleRuntimeException;
@@ -46,7 +47,8 @@ final class Application extends SymfonyApplication
             try {
                 if ($output instanceof ConsoleOutputInterface) {
                     $output->getErrorOutput()->writeln(
-                        $throwable instanceof ConsoleException ? 'DIC_USAGE_INVALID' : 'DIC_INTERNAL',
+                        ($throwable instanceof ConsoleException
+                            ? DiagnosticCode::UsageInvalid : DiagnosticCode::Internal)->message(),
                         OutputInterface::OUTPUT_RAW,
                     );
                 }

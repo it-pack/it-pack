@@ -128,6 +128,18 @@ subject to compatibility testing and the final configuration contract:
 | `fix [paths...]`    | Compute, validate and safely apply proposed source and optional SemConv changes | Yes, only after validation |
 | `config:validate`   | Resolve and validate effective configuration without scanning source            | Never                      |
 | `config:explain`    | Show redacted effective values and their provenance                             | Never                      |
+| `init [dir]`        | Create an initial `disenchant.json` in the selected directory                  | Never (writes config)      |
+
+`init` is implemented. Its optional directory argument selects
+where to create `disenchant.json`; when omitted, it uses the invocation working
+directory. A relative directory is resolved from that working directory. Generate
+valid configuration containing explicit defaults for the current schema, usable by
+the existing configuration loader, without scanning or modifying source. Generated
+`paths: ["src"]` is relative to the configuration directory; the omitted-path
+default is relative to the invocation directory. The approved destination policy
+requires an existing non-symlink directory, exclusive creation without overwriting
+an existing destination, and errors for directory or write failures. These checks
+do not make concurrent filesystem changes race-proof.
 
 `fix --dry-run` must be equivalent to `check` for proposed content and zero writes;
 it must not merely invoke the SDK's recorded-plan mode and claim to show the final
@@ -144,6 +156,8 @@ vendor/bin/disenchant check src --config=disenchant.json --format=json
 vendor/bin/disenchant fix src --min-occurrences=2 --verify-syntax
 vendor/bin/disenchant fix src --dry-run
 vendor/bin/disenchant config:explain --config=disenchant.json
+vendor/bin/disenchant init
+vendor/bin/disenchant init path/to/project
 ```
 
 Support path arguments, config location, minimum occurrences, explicit feature and
@@ -165,7 +179,10 @@ Detection returns `0` on successful analysis regardless of findings; it is not a
 gate unless an explicit future policy says otherwise. Publish exact precedence and
 map all typed results consistently; do not rely on the stock bridge's binary exit
 mapping. Machine output goes to stdout, diagnostics to stderr, without ANSI/progress
-contamination. Broken pipes and write failures must not report success.
+contamination. Default to text, including on configuration errors; explicit JSON
+remains available. CLI diagnostics use safe human-readable messages rather than
+internal diagnostic codes, which remain available to programmatic consumers.
+Broken pipes and write failures must not report success.
 
 ## 5. Feature Coverage And Gaps
 
@@ -415,8 +432,13 @@ argument, stream and exit equivalence; no filesystem mutation occurs.
 3. Exercise malformed/untrusted configuration, path traversal, symlinks, unreadable
    files, duplicate paths, invocation from different directories and resource limits.
 4. Integrate enough of Phase 3's read-only detection path to verify the actual
-   configuration-to-discovery-to-SDK flow, including explicitly selected test and
-   fixture paths. This integration may proceed before the Phase 2 gate is closed.
+    configuration-to-discovery-to-SDK flow, including explicitly selected test and
+    fixture paths. This integration may proceed before the Phase 2 gate is closed.
+
+The `init [dir]` configuration-generation command is tracked separately from the
+read-only gate below. Its config-only write and destination policy are documented
+in the command package README; generated configuration is tested through the
+existing loader and schema.
 
 Gate: exact resolved inputs and paths are reproducible; invalid config/discovery fails
 before any writes. Explain output does not reveal secrets. Verify these properties at

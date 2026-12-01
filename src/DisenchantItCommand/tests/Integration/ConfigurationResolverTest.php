@@ -451,14 +451,14 @@ final class ConfigurationResolverTest extends TestCase
         self::assertSame(1, $override['values']['minOccurrences']);
         self::assertSame('environment', $override['origins']['minOccurrences']);
 
-        [$exit, $output, $error] = $this->execute('detect');
+        [$exit, $output, $error] = $this->execute('detect', ['--format=json']);
         self::assertSame(0, $exit, $error);
         self::assertSame('', $error);
         $fileResult = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
         self::assertIsArray($fileResult);
         self::assertSame([], $fileResult['findings']);
 
-        [$exit, $output, $error] = $this->execute('detect', [], $environment);
+        [$exit, $output, $error] = $this->execute('detect', ['--format=json'], $environment);
         self::assertSame(0, $exit, $error);
         self::assertSame('', $error);
         $overrideResult = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
@@ -469,7 +469,7 @@ final class ConfigurationResolverTest extends TestCase
         self::assertStringNotContainsString($this->directory, $output . $error);
         self::assertSame($source, file_get_contents($this->directory . '/source.php'));
 
-        [$exit, $output, $error] = $this->execute('config:explain', [], $environment);
+        [$exit, $output, $error] = $this->execute('config:explain', ['--format=json'], $environment);
         self::assertSame(0, $exit, $error);
         self::assertSame('', $error);
         $explanation = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
@@ -491,13 +491,13 @@ final class ConfigurationResolverTest extends TestCase
 
         [$exit, $output, $error] = $this->execute('detect');
         self::assertSame(2, $exit, $output . $error);
-        self::assertStringContainsString('DIC_CONFIG_INVALID', $output . $error);
+        self::assertStringContainsString('The configuration is invalid.', $output . $error);
         self::assertStringNotContainsString('private_token', $output . $error);
         self::assertStringNotContainsString($this->directory, $output . $error);
         self::assertSame($source, file_get_contents($this->directory . '/source.php'));
 
         $environment = ['DISENCHANT_VERIFY_SYNTAX' => 'false'];
-        [$exit, $output, $error] = $this->execute('detect', [], $environment);
+        [$exit, $output, $error] = $this->execute('detect', ['--format=json'], $environment);
         self::assertSame(0, $exit, $error);
         self::assertSame('', $error);
         $result = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
@@ -508,7 +508,7 @@ final class ConfigurationResolverTest extends TestCase
         self::assertStringNotContainsString($this->directory, $output . $error);
         self::assertSame($source, file_get_contents($this->directory . '/source.php'));
 
-        [$exit, $output, $error] = $this->execute('config:explain', [], $environment);
+        [$exit, $output, $error] = $this->execute('config:explain', ['--format=json'], $environment);
         self::assertSame(0, $exit, $error);
         self::assertSame('', $error);
         $explanation = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
@@ -854,7 +854,7 @@ final class ConfigurationResolverTest extends TestCase
         file_put_contents($this->directory . '/disenchant.json', $json);
         [$exit, $output, $error] = $this->execute('detect', $arguments, $environment);
         self::assertSame(2, $exit, $json . ': ' . $output . $error);
-        self::assertStringContainsString('DIC_CONFIG_INVALID', $output . $error);
+        self::assertStringContainsString('The configuration is invalid.', $output . $error);
         self::assertStringNotContainsString('secret-payload', $output . $error);
         self::assertStringNotContainsString($this->directory, $output . $error);
         self::assertSame($contents, file_get_contents($source));

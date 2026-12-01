@@ -109,7 +109,7 @@ final class ConsoleProjectionTest extends TestCase
             static function (Request $request) use (&$seen): Result {
                 $seen[] = $request;
 
-                return new Result($request->command, Status::Success, true);
+                return new Result($request->command, Status::Success, true, outputFormat: 'json');
             },
         );
         $bus = $this->bus($registry);
@@ -200,7 +200,7 @@ final class ConsoleProjectionTest extends TestCase
         self::assertSame($alternate, $direct->payload());
         $tester = new ApplicationTester($this->application($registry, $bus));
         self::assertSame(3, $tester->run(['command' => 'detect'], ['capture_stderr_separately' => true]));
-        self::assertSame("DIC_INTERNAL\n", $tester->getErrorOutput());
+        self::assertSame("An unexpected error occurred.\n", $tester->getErrorOutput());
         if ($format === 'json') {
             $expected = $base->jsonSerialize();
             unset($expected['diagnostics']);
@@ -227,6 +227,8 @@ final class ConsoleProjectionTest extends TestCase
             [PHP_BINARY, self::BIN, '--version'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
+            null,
+            ['SHELL_VERBOSITY' => '0'],
         );
         self::assertIsResource($process);
         $stdout = stream_get_contents($pipes[1]);
@@ -244,6 +246,8 @@ final class ConsoleProjectionTest extends TestCase
             [PHP_BINARY, self::BIN, 'check'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
+            null,
+            ['SHELL_VERBOSITY' => '0'],
         );
         self::assertIsResource($process);
         $stdout = stream_get_contents($pipes[1]);
@@ -251,10 +255,8 @@ final class ConsoleProjectionTest extends TestCase
         fclose($pipes[1]);
         fclose($pipes[2]);
         self::assertSame(3, proc_close($process));
-        $payload = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
-        self::assertIsArray($payload);
-        self::assertSame('failed', $payload['status']);
-        self::assertStringContainsString('DIC_INTERNAL', $stderr);
+        self::assertSame("check: failed\n", $stdout);
+        self::assertStringContainsString('An unexpected error occurred.', $stderr);
     }
 
     #[DataProvider('configurationCommands')]
@@ -346,7 +348,7 @@ final class ConsoleProjectionTest extends TestCase
         [$code, $stdout, $stderr] = ConsoleProcess::run(sys_get_temp_dir(), 'config:validate', '--format=' . $format);
         self::assertSame($exit, $code);
         self::assertSame($exit === 0 ? "config:validate: success\n" : '', $stdout);
-        self::assertSame($exit === 0 ? '' : "DIC_USAGE_INVALID\n", $stderr);
+        self::assertSame($exit === 0 ? '' : "Invalid command or options. Use --help for usage.\n", $stderr);
     }
 
     /** @return iterable<string, array{string, int}> */
@@ -378,7 +380,7 @@ final class ConsoleProjectionTest extends TestCase
             fclose($pipes[1]);
             fclose($pipes[2]);
             self::assertSame(2, proc_close($process));
-            self::assertSame("DIC_CONFIG_INVALID\n", $stderr);
+            self::assertSame("The configuration is invalid.\n", $stderr);
             self::assertStringNotContainsString('sensitive-value', $stdout . $stderr);
             self::assertStringNotContainsString($path, $stdout . $stderr);
         } finally {
@@ -392,6 +394,8 @@ final class ConsoleProjectionTest extends TestCase
             [PHP_BINARY, self::BIN, 'fix', '--no-dry-run', '--', '-source.php'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
+            null,
+            ['SHELL_VERBOSITY' => '0'],
         );
         self::assertIsResource($process);
         $stdout = stream_get_contents($pipes[1]);
@@ -399,8 +403,8 @@ final class ConsoleProjectionTest extends TestCase
         fclose($pipes[1]);
         fclose($pipes[2]);
         self::assertSame(3, proc_close($process));
-        self::assertStringContainsString('"command":"fix"', $stdout);
-        self::assertStringContainsString('DIC_INTERNAL', $stderr);
+        self::assertSame("fix: failed\n", $stdout);
+        self::assertStringContainsString('An unexpected error occurred.', $stderr);
     }
 
     public function testRealExecutableRejectsUnsupportedOptions(): void
@@ -409,6 +413,8 @@ final class ConsoleProjectionTest extends TestCase
             [PHP_BINARY, self::BIN, 'detect', '--unsupported=a'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
+            null,
+            ['SHELL_VERBOSITY' => '0'],
         );
         self::assertIsResource($process);
         $stdout = stream_get_contents($pipes[1]);
@@ -417,7 +423,7 @@ final class ConsoleProjectionTest extends TestCase
         fclose($pipes[2]);
         self::assertSame(2, proc_close($process));
         self::assertSame('', $stdout);
-        self::assertStringContainsString('DIC_USAGE_INVALID', $stderr);
+        self::assertStringContainsString('Invalid command or options.', $stderr);
     }
 
     public function testSubprocessPreservesRepeatedExcludesWithoutWritingTarget(): void
@@ -455,7 +461,7 @@ final class ConsoleProjectionTest extends TestCase
         [$code, $stdout, $stderr] = $this->fixture('detect', '--config=first', '--config', 'second');
         self::assertSame(2, $code);
         self::assertSame('', $stdout);
-        self::assertSame("DIC_USAGE_INVALID\n", $stderr);
+        self::assertSame("Invalid command or options. Use --help for usage.\n", $stderr);
     }
 
     public function testConflictingBooleanOptionsAreRejectedBeforeDispatch(): void
@@ -464,6 +470,8 @@ final class ConsoleProjectionTest extends TestCase
             [PHP_BINARY, self::BIN, 'fix', '--dry-run', '--no-dry-run'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
+            null,
+            ['SHELL_VERBOSITY' => '0'],
         );
         self::assertIsResource($process);
         $stdout = stream_get_contents($pipes[1]);
@@ -472,7 +480,7 @@ final class ConsoleProjectionTest extends TestCase
         fclose($pipes[2]);
         self::assertSame(2, proc_close($process));
         self::assertSame('', $stdout);
-        self::assertSame("DIC_USAGE_INVALID\n", $stderr);
+        self::assertSame("Invalid command or options. Use --help for usage.\n", $stderr);
     }
 
     public function testOptionLikePathAfterTerminatorIsNotAConflict(): void
@@ -567,12 +575,14 @@ final class ConsoleProjectionTest extends TestCase
             [PHP_BINARY, self::BIN, 'detect'],
             [1 => ['file', '/dev/full', 'w'], 2 => ['pipe', 'w']],
             $pipes,
+            null,
+            ['SHELL_VERBOSITY' => '0'],
         );
         self::assertIsResource($process);
         $stderr = stream_get_contents($pipes[2]);
         fclose($pipes[2]);
         self::assertSame(3, proc_close($process));
-        self::assertStringContainsString('DIC_INTERNAL', $stderr);
+        self::assertStringContainsString('An unexpected error occurred.', $stderr);
     }
 
     public function testSerializedReportLimitBelowLimitExitsZero(): void
@@ -611,7 +621,7 @@ final class ConsoleProjectionTest extends TestCase
         $tester = new ApplicationTester($this->application($registry, $this->bus($registry)));
         self::assertSame(3, $tester->run(['command' => 'detect'], ['capture_stderr_separately' => true]));
         self::assertSame('', $tester->getDisplay());
-        self::assertSame("DIC_REPORT_LIMIT\n", $tester->getErrorOutput());
+        self::assertSame("The report exceeds the allowed size.\n", $tester->getErrorOutput());
     }
 
     /** @param list<Change> $changes */
@@ -682,6 +692,8 @@ final class ConsoleProjectionTest extends TestCase
             [PHP_BINARY, self::CONSOLE, ...array_values($arguments)],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
+            null,
+            ['SHELL_VERBOSITY' => '0'],
         );
         self::assertIsResource($process);
         $stdout = stream_get_contents($pipes[1]);

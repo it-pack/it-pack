@@ -56,7 +56,7 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
             $outputFormat = $request->format !== null
                 && OutputFormat::isValid($request->format)
                 ? $request->format
-                : 'json';
+                : 'text';
             return new Result(
                 $request->command,
                 Status::Invalid,
@@ -68,7 +68,7 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
             $outputFormat = $request->format !== null
                 && OutputFormat::isValid($request->format)
                 ? $request->format
-                : 'json';
+                : 'text';
             return new Result(
                 $request->command,
                 Status::Failed,
@@ -77,7 +77,7 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
                 outputFormat: $outputFormat,
             );
         } catch (Throwable) {
-            $outputFormat = OutputFormat::isValid($request->format) ? $request->format : 'json';
+            $outputFormat = OutputFormat::isValid($request->format) ? $request->format : 'text';
             return new Result(
                 $request->command,
                 Status::Failed,

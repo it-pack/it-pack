@@ -92,7 +92,7 @@ final class DetectionEndToEndTest extends TestCase
         $this->assertPrivate(json_encode($result, JSON_THROW_ON_ERROR));
         [$exit, $stdout, $stderr] = $this->console('tests/fixture/Example.php');
         self::assertSame(3, $exit);
-        self::assertSame("DIC_PARSE_FAILED\n", $stderr);
+        self::assertSame("A source file could not be parsed.\n", $stderr);
         $this->assertPrivate($stdout . $stderr);
         self::assertSame($invalid, file_get_contents($this->root . '/tests/fixture/Example.php'));
     }
@@ -107,8 +107,46 @@ final class DetectionEndToEndTest extends TestCase
         $this->assertPrivate(json_encode($result, JSON_THROW_ON_ERROR));
         [$exit, $stdout, $stderr] = $this->console('tests/fixture/Example.php', 'missing.php');
         self::assertSame(3, $exit);
-        self::assertSame("DIC_PATH_INVALID\n", $stderr);
+        self::assertSame("A specified path is invalid or inaccessible.\n", $stderr);
         $this->assertPrivate($stdout . $stderr);
+        self::assertSame($this->source, file_get_contents($this->root . '/tests/fixture/Example.php'));
+    }
+
+    /** @throws JsonException */
+    public function testJsonParseFailureIsReadableAndPrivate(): void
+    {
+        $invalid = '<?php class Broken { private_detection_token ';
+        file_put_contents($this->root . '/tests/fixture/Example.php', $invalid);
+        $result = $this->detect(['tests/fixture/Example.php']);
+        [$exit, $stdout, $stderr] = $this->console('--format=json', 'tests/fixture/Example.php');
+
+        self::assertSame(3, $exit);
+        $data = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
+        self::assertSame($result->status->value, $data['status']);
+        self::assertSame('failed', $data['status']);
+        self::assertSame("A source file could not be parsed.\n", $stderr);
+        $this->assertPrivate($stdout . $stderr);
+        self::assertStringNotContainsString('tests/fixture/Example.php', $stdout . $stderr);
+        self::assertSame($invalid, file_get_contents($this->root . '/tests/fixture/Example.php'));
+    }
+
+    /** @throws JsonException */
+    public function testJsonPathFailureIsReadableAndPrivate(): void
+    {
+        $missing = 'private-missing-path.php';
+        $result = $this->detect(['tests/fixture/Example.php', $missing]);
+        [$exit, $stdout, $stderr] = $this->console('--format=json', 'tests/fixture/Example.php', $missing);
+
+        self::assertSame(3, $exit);
+        $data = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
+        self::assertSame($result->status->value, $data['status']);
+        self::assertSame('failed', $data['status']);
+        self::assertSame("A specified path is invalid or inaccessible.\n", $stderr);
+        $this->assertPrivate($stdout . $stderr);
+        self::assertStringNotContainsString($missing, $stdout . $stderr);
+        self::assertStringNotContainsString('tests/fixture/Example.php', $stdout . $stderr);
         self::assertSame($this->source, file_get_contents($this->root . '/tests/fixture/Example.php'));
     }
 

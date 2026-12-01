@@ -38,6 +38,7 @@ new Registration(
         'absent' => (int) ($request->excludes === null),
         'ordered' => (int) ($request->excludes === ['first', 'second']),
     ],
+    outputFormat: 'json',
 ));
 $bus = new CommandExecutor(
     $registry,

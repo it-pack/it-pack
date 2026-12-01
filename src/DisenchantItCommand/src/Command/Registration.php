@@ -27,14 +27,19 @@ final readonly class Registration implements RegistrationInterface
         CommandName $name,
         Closure|UseCaseInterface $useCase,
     ): void {
-        $builder = $this->builder
-            ->name($name->value)
-            ->option(
+        $builder = $this->builder->name($name->value);
+        if ($name !== CommandName::Init) {
+            $builder = $builder->option(
                 new Option(
                     OptionName::fromString('config'),
                     description: 'Configuration file',
                 ),
             );
+        } else {
+            $builder = $builder->argument(
+                new Argument(ArgumentName::fromString('dir'), description: 'Destination directory'),
+            );
+        }
         if ($name->supportsFormat()) {
             $builder = $builder->option(
                 new Option(OptionName::fromString('format'), description: 'Output format: text or json'),
