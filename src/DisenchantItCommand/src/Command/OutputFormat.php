@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Command;
 
-final class OutputFormat
+enum OutputFormat: string
 {
-    private const array VALID_FORMATS = ['text', 'json'];
+    public const string DEFAULT = self::TEXT;
+    public const string TEXT = 'text';
+    public const string JSON = 'json';
+
+    case Text = self::TEXT;
+    case Json = self::JSON;
 
     /** @phpstan-assert-if-true 'text'|'json' $format */
     public static function isValid(mixed $format): bool
     {
-        return in_array($format, self::VALID_FORMATS, true);
+        return array_any(
+            self::cases(),
+            fn(self $case) => $format === $case->value
+        );
     }
 }
