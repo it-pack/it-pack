@@ -381,6 +381,24 @@ passed separately, as did `composer validate --no-check-publish`.
 - [x] Test every applicable precedence pair and mixed-source cases, presence and boolean negation,
   malformed/oversized input, unknown fields, untrusted config and provenance redaction.
 
+### Configuration Initialization (Planned)
+
+This new capability is tracked independently of the read-only Phase 2 gate and is
+not implemented yet.
+
+- [ ] Define and implement `init [dir]` to create an initial `disenchant.json` in
+  the supplied directory, or the invocation working directory when `dir` is omitted;
+  resolve relative directories from the invocation working directory.
+- [ ] Generate configuration valid under the current schema and accepted by the
+  existing loader. Do not scan or modify source files.
+- [ ] Specify and approve behavior for an existing destination, missing or unsafe
+  directories, symlinks, and write failures before implementation. Never silently
+  overwrite an existing configuration.
+- [ ] Test omitted, explicit relative and explicit absolute directories; validate
+  the generated file through the existing configuration flow; test destination and
+  write failures, unchanged existing files, and unchanged source files. Document
+  the command and its resulting behavior once implemented.
+
 ### 2.2 Discovery
 
 - [x] Implement the filesystem traversal adapter using Symfony Finder, with tests for

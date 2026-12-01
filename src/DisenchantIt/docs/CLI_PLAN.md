@@ -128,6 +128,15 @@ subject to compatibility testing and the final configuration contract:
 | `fix [paths...]`    | Compute, validate and safely apply proposed source and optional SemConv changes | Yes, only after validation |
 | `config:validate`   | Resolve and validate effective configuration without scanning source            | Never                      |
 | `config:explain`    | Show redacted effective values and their provenance                             | Never                      |
+| `init [dir]`        | Create an initial `disenchant.json` in the selected directory                  | Never (writes config)      |
+
+`init` is planned, not yet implemented. Its optional directory argument selects
+where to create `disenchant.json`; when omitted, it uses the invocation working
+directory. A relative directory is resolved from that working directory. Generate
+valid configuration for the current schema, usable by the existing configuration
+loader, without scanning or modifying source. Specify and approve the behavior for
+existing files, missing or unsafe directories, symlinks, and write failures before
+implementation; do not silently overwrite an existing configuration.
 
 `fix --dry-run` must be equivalent to `check` for proposed content and zero writes;
 it must not merely invoke the SDK's recorded-plan mode and claim to show the final
@@ -144,6 +153,8 @@ vendor/bin/disenchant check src --config=disenchant.json --format=json
 vendor/bin/disenchant fix src --min-occurrences=2 --verify-syntax
 vendor/bin/disenchant fix src --dry-run
 vendor/bin/disenchant config:explain --config=disenchant.json
+vendor/bin/disenchant init
+vendor/bin/disenchant init path/to/project
 ```
 
 Support path arguments, config location, minimum occurrences, explicit feature and
@@ -415,8 +426,12 @@ argument, stream and exit equivalence; no filesystem mutation occurs.
 3. Exercise malformed/untrusted configuration, path traversal, symlinks, unreadable
    files, duplicate paths, invocation from different directories and resource limits.
 4. Integrate enough of Phase 3's read-only detection path to verify the actual
-   configuration-to-discovery-to-SDK flow, including explicitly selected test and
-   fixture paths. This integration may proceed before the Phase 2 gate is closed.
+    configuration-to-discovery-to-SDK flow, including explicitly selected test and
+    fixture paths. This integration may proceed before the Phase 2 gate is closed.
+
+Track the planned `init [dir]` configuration-generation command separately from
+the read-only gate below. Define its destination and failure policy, implement its
+config-only write, and test the generated file with the existing loader and schema.
 
 Gate: exact resolved inputs and paths are reproducible; invalid config/discovery fails
 before any writes. Explain output does not reveal secrets. Verify these properties at
