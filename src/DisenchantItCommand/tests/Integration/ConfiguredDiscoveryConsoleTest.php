@@ -6,13 +6,16 @@ namespace Tests\Integration;
 
 use ItPack\DisenchantItCommand\Contract\SourceLimits;
 use JsonException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\ConsoleProcess;
 
 final class ConfiguredDiscoveryConsoleTest extends TestCase
 {
     /** @throws JsonException */
-    public function testExecutableResolvesPathsFromEachInvocationDirectory(): void
+    #[DataProvider('pathModes')]
+    #[\Codeception\Attribute\DataProvider('pathModes')]
+    public function testExecutableResolvesPathsFromEachInvocationDirectory(bool $explicitFirst): void
     {
         $root = sys_get_temp_dir() . '/discovery-cwd-' . bin2hex(random_bytes(8));
         mkdir($root);
@@ -42,7 +45,8 @@ final class ConfiguredDiscoveryConsoleTest extends TestCase
                 }
                 self::assertStringNotContainsString($root, $stdout);
 
-                foreach ([[], [$expectedPath]] as $paths) {
+                $pathModes = $explicitFirst ? [[$expectedPath], []] : [[], [$expectedPath]];
+                foreach ($pathModes as $paths) {
                     [$exit, $stdout, $stderr] = $this->console($cwd, $configOption, ...$paths);
                     self::assertSame(0, $exit, $stderr);
                     self::assertSame('', $stderr);
@@ -81,9 +85,19 @@ final class ConfiguredDiscoveryConsoleTest extends TestCase
         }
     }
 
-    /** @throws JsonException */
-    public function testExecutableReportsDiscoveryFailuresWithoutPartialResultsOrWrites(): void
+    /** @return array<string, array{bool}> */
+    public static function pathModes(): array
     {
+        return ['configured path first' => [false], 'explicit path first' => [true]];
+    }
+
+    /** @param list<string> $paths @throws JsonException */
+    #[DataProvider('discoveryFailures')]
+    #[\Codeception\Attribute\DataProvider('discoveryFailures')]
+    public function testExecutableReportsDiscoveryFailuresWithoutPartialResultsOrWrites(
+        array $paths,
+        string $code,
+    ): void {
         $root = sys_get_temp_dir() . '/discovery-failures-' . bin2hex(random_bytes(8));
         mkdir($root);
         mkdir($root . '/empty');
@@ -94,24 +108,17 @@ final class ConfiguredDiscoveryConsoleTest extends TestCase
         file_put_contents($root . '/other.txt', 'private_token');
 
         try {
-            foreach ([
-                [['empty'], 'DIC_DISCOVERY_EMPTY'],
-                [['valid.php', 'missing.php'], 'DIC_PATH_INVALID'],
-                [['valid.php', 'other.txt'], 'DIC_PATH_INVALID'],
-                [['valid.php', 'large.php'], 'DIC_INPUT_LIMIT'],
-            ] as [$paths, $code]) {
-                [$exit, $stdout, $stderr] = $this->console($root, '--format=json', ...$paths);
-                self::assertSame(3, $exit);
-                self::assertSame($code . "\n", $stderr);
-                $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
-                self::assertIsArray($result);
-                self::assertSame('failed', $result['status']);
-                self::assertFalse($result['complete']);
-                self::assertSame([], $result['findings']);
-                self::assertSame([], $result['changes']);
-                self::assertStringNotContainsString('private_token', $stdout . $stderr);
-                self::assertStringNotContainsString($root, $stdout . $stderr);
-            }
+            [$exit, $stdout, $stderr] = $this->console($root, '--format=json', ...$paths);
+            self::assertSame(3, $exit);
+            self::assertSame($code . "\n", $stderr);
+            $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($result);
+            self::assertSame('failed', $result['status']);
+            self::assertFalse($result['complete']);
+            self::assertSame([], $result['findings']);
+            self::assertSame([], $result['changes']);
+            self::assertStringNotContainsString('private_token', $stdout . $stderr);
+            self::assertStringNotContainsString($root, $stdout . $stderr);
             self::assertSame($source, file_get_contents($root . '/valid.php'));
             self::assertSame($oversized, file_get_contents($root . '/large.php'));
             self::assertSame('private_token', file_get_contents($root . '/other.txt'));
@@ -122,6 +129,17 @@ final class ConfiguredDiscoveryConsoleTest extends TestCase
             rmdir($root . '/empty');
             rmdir($root);
         }
+    }
+
+    /** @return array<string, array{list<string>, string}> */
+    public static function discoveryFailures(): array
+    {
+        return [
+            'empty directory' => [['empty'], 'DIC_DISCOVERY_EMPTY'],
+            'missing file' => [['valid.php', 'missing.php'], 'DIC_PATH_INVALID'],
+            'non PHP file' => [['valid.php', 'other.txt'], 'DIC_PATH_INVALID'],
+            'oversized file' => [['valid.php', 'large.php'], 'DIC_INPUT_LIMIT'],
+        ];
     }
 
     /** @throws JsonException */

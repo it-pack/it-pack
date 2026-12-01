@@ -4,12 +4,25 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\ConsoleProcess;
 
 final class ConfigurationBoundaryConsoleTest extends TestCase
 {
-    public function testStructuralConflictsAreRejectedDespiteExplicitOverrides(): void
+    /** @return iterable<string, array{string}> */
+    public static function structuralConflicts(): iterable
+    {
+        yield 'paths object' => ['{"version":1,"paths":{},"exclude":["secret-exclusion"]}'];
+        yield 'exclude object' => ['{"version":1,"paths":["source.php"],"exclude":{}}'];
+        yield 'promotion array' => ['{"version":1,"paths":["source.php"],"promotion":[]}'];
+        yield 'output array' => ['{"version":1,"paths":["source.php"],"output":[]}'];
+    }
+
+    #[DataProvider('structuralConflicts')]
+    #[CodeceptionDataProvider('structuralConflicts')]
+    public function testStructuralConflictsAreRejectedDespiteExplicitOverrides(string $config): void
     {
         $root = sys_get_temp_dir() . '/config-boundary-' . bin2hex(random_bytes(8));
         mkdir($root);
@@ -17,33 +30,26 @@ final class ConfigurationBoundaryConsoleTest extends TestCase
         file_put_contents($root . '/source.php', $source);
 
         try {
-            foreach ([
-                '{"version":1,"paths":{},"exclude":["secret-exclusion"]}',
-                '{"version":1,"paths":["source.php"],"exclude":{}}',
-                '{"version":1,"paths":["source.php"],"promotion":[]}',
-                '{"version":1,"paths":["source.php"],"output":[]}',
-            ] as $config) {
-                file_put_contents($root . '/settings.json', $config);
-                [$exit, $stdout, $stderr] = ConsoleProcess::run(
-                    $root,
-                    'detect',
-                    '--config=settings.json',
-                    '--format=json',
-                    '--exclude=other.php',
-                    'source.php',
-                );
-                self::assertSame(2, $exit);
-                self::assertSame("DIC_CONFIG_INVALID\n", $stderr);
-                $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
-                self::assertIsArray($result);
-                self::assertSame('invalid', $result['status']);
-                self::assertSame([], $result['findings']);
-                self::assertStringNotContainsString($root, $stdout . $stderr);
-                self::assertStringNotContainsString('secret-exclusion', $stdout . $stderr);
-                self::assertStringNotContainsString('private_token', $stdout . $stderr);
-                self::assertSame($source, file_get_contents($root . '/source.php'));
-                self::assertSame($config, file_get_contents($root . '/settings.json'));
-            }
+            file_put_contents($root . '/settings.json', $config);
+            [$exit, $stdout, $stderr] = ConsoleProcess::run(
+                $root,
+                'detect',
+                '--config=settings.json',
+                '--format=json',
+                '--exclude=other.php',
+                'source.php',
+            );
+            self::assertSame(2, $exit);
+            self::assertSame("DIC_CONFIG_INVALID\n", $stderr);
+            $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($result);
+            self::assertSame('invalid', $result['status']);
+            self::assertSame([], $result['findings']);
+            self::assertStringNotContainsString($root, $stdout . $stderr);
+            self::assertStringNotContainsString('secret-exclusion', $stdout . $stderr);
+            self::assertStringNotContainsString('private_token', $stdout . $stderr);
+            self::assertSame($source, file_get_contents($root . '/source.php'));
+            self::assertSame($config, file_get_contents($root . '/settings.json'));
         } finally {
             unlink($root . '/settings.json');
             unlink($root . '/source.php');
@@ -51,7 +57,17 @@ final class ConfigurationBoundaryConsoleTest extends TestCase
         }
     }
 
-    public function testFileAndCliPathsUseTheirRespectiveBases(): void
+    /** @return iterable<string, array{list<string>, string}> */
+    public static function pathBases(): iterable
+    {
+        yield 'file' => [[], 'config/file.php'];
+        yield 'cli' => [['cli.php'], 'cli.php'];
+    }
+
+    /** @param list<string> $arguments */
+    #[DataProvider('pathBases')]
+    #[CodeceptionDataProvider('pathBases')]
+    public function testFileAndCliPathsUseTheirRespectiveBases(array $arguments, string $expectedPath): void
     {
         $root = sys_get_temp_dir() . '/config-bases-' . bin2hex(random_bytes(8));
         mkdir($root);
@@ -63,29 +79,24 @@ final class ConfigurationBoundaryConsoleTest extends TestCase
         file_put_contents($root . '/config/settings.json', $config);
 
         try {
-            foreach ([
-                [[], 'config/file.php'],
-                [['cli.php'], 'cli.php'],
-            ] as [$arguments, $expectedPath]) {
-                [$exit, $stdout, $stderr] = ConsoleProcess::run(
-                    $root,
-                    'detect',
-                    '--config=config/settings.json',
-                    ...$arguments,
-                );
-                self::assertSame(0, $exit, $stderr);
-                self::assertSame('', $stderr);
-                $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
-                self::assertIsArray($result);
-                self::assertIsArray($result['findings']);
-                self::assertNotEmpty($result['findings']);
-                foreach ($result['findings'] as $finding) {
-                    self::assertIsArray($finding);
-                    self::assertSame($expectedPath, $finding['path']);
-                }
-                self::assertStringNotContainsString($root, $stdout);
-                self::assertStringNotContainsString('private_token', $stdout);
+            [$exit, $stdout, $stderr] = ConsoleProcess::run(
+                $root,
+                'detect',
+                '--config=config/settings.json',
+                ...$arguments,
+            );
+            self::assertSame(0, $exit, $stderr);
+            self::assertSame('', $stderr);
+            $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($result);
+            self::assertIsArray($result['findings']);
+            self::assertNotEmpty($result['findings']);
+            foreach ($result['findings'] as $finding) {
+                self::assertIsArray($finding);
+                self::assertSame($expectedPath, $finding['path']);
             }
+            self::assertStringNotContainsString($root, $stdout);
+            self::assertStringNotContainsString('private_token', $stdout);
             self::assertSame($source, file_get_contents($root . '/config/file.php'));
             self::assertSame($source, file_get_contents($root . '/cli.php'));
             self::assertSame($config, file_get_contents($root . '/config/settings.json'));

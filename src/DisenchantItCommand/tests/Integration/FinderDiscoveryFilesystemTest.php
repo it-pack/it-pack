@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use FilesystemIterator;
 use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Contract\InputLimitException;
 use ItPack\DisenchantItCommand\Core\SourceDiscovery;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -159,7 +161,16 @@ final class FinderDiscoveryFilesystemTest extends TestCase
         }
     }
 
-    public function testReaderRejectsAncestorSymlinkAfterDiscovery(): void
+    /** @return iterable<string, array{bool}> */
+    public static function readerOperations(): iterable
+    {
+        yield 'read' => [false];
+        yield 'assert unchanged' => [true];
+    }
+
+    #[DataProvider('readerOperations')]
+    #[CodeceptionDataProvider('readerOperations')]
+    public function testReaderRejectsAncestorSymlinkAfterDiscovery(bool $assertUnchanged): void
     {
         mkdir($this->root . '/parent');
         mkdir($this->root . '/parent/root');
@@ -173,14 +184,15 @@ final class FinderDiscoveryFilesystemTest extends TestCase
         symlink($this->root . '/moved', $this->root . '/parent');
 
         try {
-            foreach ([static fn (): array => $reader->read($paths, 10, 10),
-                static fn () => $reader->assertUnchanged('example.php', $snapshot, 10)] as $operation) {
-                try {
-                    $operation();
-                    self::fail('Reader accepted a substituted root ancestor.');
-                } catch (RuntimeException $exception) {
-                    self::assertSame('Unsafe source root.', $exception->getMessage());
+            try {
+                if ($assertUnchanged) {
+                    $reader->assertUnchanged('example.php', $snapshot, 10);
+                } else {
+                    $reader->read($paths, 10, 10);
                 }
+                self::fail('Reader accepted a substituted root ancestor.');
+            } catch (RuntimeException $exception) {
+                self::assertSame('Unsafe source root.', $exception->getMessage());
             }
         } finally {
             unlink($this->root . '/parent');

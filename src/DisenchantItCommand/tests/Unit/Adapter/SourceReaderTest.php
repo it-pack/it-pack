@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Adapter;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Contract\InputLimitException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -123,18 +125,29 @@ final class SourceReaderTest extends TestCase
         self::markTestSkipped('FIFO substitution timing is environment-dependent.');
     }
 
-    public function testRejectsSymlinksAndTraversal(): void
+    /** @return array<string, array{string}> */
+    public static function unsafePaths(): array
+    {
+        return [
+            'symlink' => ['link.php'],
+            'parent traversal' => ['../source.php'],
+            'absolute' => ['/source.php'],
+            'missing' => ['missing.php'],
+        ];
+    }
+
+    #[DataProvider('unsafePaths')]
+    #[CodeceptionDataProvider('unsafePaths')]
+    public function testRejectsSymlinksAndTraversal(string $path): void
     {
         file_put_contents($this->root . '/source.php', 'abc');
         symlink($this->root . '/source.php', $this->root . '/link.php');
         $reader = new SourceReader($this->root);
-        foreach (['link.php', '../source.php', '/source.php', 'missing.php'] as $path) {
-            try {
-                $reader->read([$path], 10, 10);
-                self::fail('Unsafe path was accepted.');
-            } catch (RuntimeException $exception) {
-                self::assertNotSame('', $exception->getMessage());
-            }
+        try {
+            $reader->read([$path], 10, 10);
+            self::fail('Unsafe path was accepted.');
+        } catch (RuntimeException $exception) {
+            self::assertNotSame('', $exception->getMessage());
         }
     }
 

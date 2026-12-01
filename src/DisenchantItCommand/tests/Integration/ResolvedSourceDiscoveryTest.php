@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use FilesystemIterator;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Core\ResolvedSourceDiscovery;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -82,19 +84,26 @@ final class ResolvedSourceDiscoveryTest extends TestCase
         );
     }
 
-    public function testRelativeExclusionsResolveFromFilesystemRoot(): void
+    /** @return iterable<string, array{string}> */
+    public static function origins(): iterable
+    {
+        yield 'default' => ['default'];
+        yield 'cli' => ['cli'];
+        yield 'file' => ['file'];
+    }
+
+    #[DataProvider('origins')]
+    #[CodeceptionDataProvider('origins')]
+    public function testRelativeExclusionsResolveFromFilesystemRoot(string $origin): void
     {
         $integration = $this->discovery('/');
         $source = ltrim($this->root, '/') . '/config/src';
         $configuration = [
             'values' => ['paths' => [$this->root . '/config/src'], 'exclude' => [$source . '/skip'], 'semconv' => []],
-            'origins' => [],
+            'origins' => ['exclude' => $origin],
         ];
 
-        foreach (['default', 'cli', 'file'] as $origin) {
-            $configuration['origins']['exclude'] = $origin;
-            self::assertSame([$source . '/a.php'], $integration->discover($configuration, '/', '/', '/'));
-        }
+        self::assertSame([$source . '/a.php'], $integration->discover($configuration, '/', '/', '/'));
 
         $configuration['values']['exclude'] = ['./' . $source . '/skip'];
         self::assertSame([$source . '/a.php'], $integration->discover($configuration, '/', '/', '/'));

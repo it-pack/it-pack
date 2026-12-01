@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Command;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\OutputFormat;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(CommandName::class)]
@@ -37,13 +39,17 @@ final class CommandNameAndFormatTest extends TestCase
         self::assertFalse(CommandName::Fix->supportsFormat());
     }
 
-    public function testOutputFormatValues(): void
+    /** @return array<string, array{string, bool}> */
+    public static function outputFormats(): array
     {
-        $formats = ['json', 'text', 'not-a-format'];
-        $expected = [true, true, false];
-        foreach ($formats as $i => $format) {
-            self::assertSame($expected[$i], OutputFormat::isValid($format));
-        }
+        return ['json' => ['json', true], 'text' => ['text', true], 'invalid' => ['not-a-format', false]];
+    }
+
+    #[DataProvider('outputFormats')]
+    #[CodeceptionDataProvider('outputFormats')]
+    public function testOutputFormatValues(string $format, bool $expected): void
+    {
+        self::assertSame($expected, OutputFormat::isValid($format));
     }
 
     public function testDiagnosticCodeValues(): void

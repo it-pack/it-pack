@@ -8,6 +8,7 @@ use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 use ValueError;
@@ -34,7 +35,7 @@ final class ConfigurationJsonDecoderTest extends TestCase
     }
 
     /**
-     * @phpstan-return array<int, array<int, string>>
+     * @return array<string, array{string}>
      */
     public static function invalidPathsDataProvider(): array
     {
@@ -45,14 +46,15 @@ final class ConfigurationJsonDecoderTest extends TestCase
                 $json = $field === 'semconv.path'
                     ? '{"semconv":{"path":"' . $control . '"}}'
                     : '{"' . $field . '":["' . $control . '"]}';
-                $data[] = [$json, $field . ' control ' . dechex($i)];
+                $data[$field . ' control ' . dechex($i)] = [$json];
             }
         }
         return $data;
     }
 
+    #[DataProvider('invalidPathsDataProvider')]
     #[CodeceptionDataProvider('invalidPathsDataProvider')]
-    public function testRejectsForbiddenCharactersInPaths(string $json, string $label): void
+    public function testRejectsForbiddenCharactersInPaths(string $json): void
     {
         $this->expectException(ValueError::class);
         new ConfigurationJsonDecoder(new Validator())->decode($json);
