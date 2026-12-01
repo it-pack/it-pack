@@ -40,13 +40,17 @@ use ItPack\DisenchantItCommand\Command\UseCaseInterface;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
 use JsonSchema\Validator;
+use Throwable;
 
 class ApplicationFactory
 {
     public function build(): Application
     {
         $registry = new CommandRegistry();
-        $registration = new Registration(new CommandDefinitionBuilder(), static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase));
+        $registration = new Registration(
+            new CommandDefinitionBuilder(),
+            static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase),
+        );
         $directory = getcwd();
         $environment = [];
         foreach (['DISENCHANT_MIN_OCCURRENCES', 'DISENCHANT_VERIFY_SYNTAX'] as $key) {
@@ -62,15 +66,32 @@ class ApplicationFactory
             $useCase = match ($name) {
                 CommandName::Init => new InitUseCase(new InitialConfigurationWriter(new DefaultStreamAccess()), $directory),
                 CommandName::ConfigValidate, CommandName::ConfigExplain => $configuration,
-                CommandName::Detect => static fn (Request $request): Result => new DetectionUseCase(
+                CommandName::Detect => static function (Request $request) use (
                     $resolver,
-                    ProductionSourceDiscovery::factory(),
-                    new SourceReader($directory),
-                    new DisenchanterFactory(),
-                    $directory,
                     $directory,
                     $environment,
-                )($request),
+                ): Result {
+                    $outputFormat = $request->format ?? 'text';
+                    try {
+                        return new DetectionUseCase(
+                            $resolver,
+                            ProductionSourceDiscovery::factory(),
+                            new SourceReader($directory),
+                            new DisenchanterFactory(),
+                            $directory,
+                            $directory,
+                            $environment,
+                        )($request);
+                    } catch (Throwable) {
+                        return new Result(
+                            CommandName::Detect,
+                            Status::Failed,
+                            false,
+                            diagnostics: [new Diagnostic(DiagnosticCode::Internal)],
+                            outputFormat: $outputFormat,
+                        );
+                    }
+                },
                 default => static fn (Request $request): Result => new Result(
                     $request->command,
                     Status::Failed,

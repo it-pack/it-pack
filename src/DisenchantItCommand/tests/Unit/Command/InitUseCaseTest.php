@@ -8,6 +8,7 @@ use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\ConfigurationUseCase;
+use ItPack\DisenchantItCommand\Command\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\InitRequestInterface;
 use ItPack\DisenchantItCommand\Command\InitUseCase;
 use ItPack\DisenchantItCommand\Command\Request;
@@ -127,5 +128,57 @@ final class InitUseCaseTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         new Request(CommandName::Init, config: 'ignored.json');
+    }
+
+    /** @return iterable<string, array{?string, ?string, ?string, bool}> */
+    /* @param ?string $workingDirectory
+     * @param ?string $directory
+     * @param ?string $expectedWrittenDirectory
+     * @param bool $expectsWrite
+     */
+    public static function initDirectoryContainmentCases(): iterable
+    {
+        yield 'root accepts absolute child' => ['/work', '/work/sub', '/work/sub', true];
+        yield 'root rejects sibling' => ['/work', '/work-other', null, false];
+        yield 'root slash accepts absolute child' => ['/', '/tmp', '/tmp', true];
+        yield 'trailing slash root accepts child' => ['/work/', '/work/sub', '/work/sub', true];
+        yield 'empty directory rejected' => ['/work', '', null, false];
+        yield 'dot dot rejected' => ['/work', '/work/../etc', null, false];
+        yield 'missing root is not bypassed' => ['', '/tmp', null, false];
+    }
+
+    /**
+     * @param ?string $workingDirectory
+     * @param ?string $directory
+     * @param ?string $expectedWrittenDirectory
+     * @param bool $expectsWrite
+     */
+    #[DataProvider('initDirectoryContainmentCases')]
+    #[CodeceptionDataProvider('initDirectoryContainmentCases')]
+    public function testInitDirectoryContainment(
+        ?string $workingDirectory,
+        ?string $directory,
+        ?string $expectedWrittenDirectory,
+        bool $expectsWrite,
+    ): void {
+        $request = new Request(CommandName::Init, directory: $directory);
+        $writer = $this->createMock(InitialConfigurationWriterInterface::class);
+        if ($expectsWrite) {
+            $writer->expects($this->once())->method('write')->with($expectedWrittenDirectory);
+        } else {
+            $writer->expects($this->never())->method('write');
+        }
+        $result = new InitUseCase(
+            $writer,
+            $workingDirectory ?? '',
+            new ResultFactory(),
+        )($request);
+        self::assertSame($expectsWrite ? Status::Success : Status::Invalid, $result->status);
+        if (!$expectsWrite) {
+            self::assertSame([DiagnosticCode::PathInvalid], array_map(
+                static fn (mixed $diagnostic): mixed => $diagnostic->code,
+                $result->diagnostics,
+            ));
+        }
     }
 }

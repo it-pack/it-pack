@@ -6,7 +6,6 @@ namespace ItPack\DisenchantItCommand\Command;
 
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Contract\InitialConfigurationWriterInterface;
-use RuntimeException;
 use Throwable;
 
 final readonly class InitUseCase implements UseCaseInterface
@@ -37,19 +36,20 @@ final readonly class InitUseCase implements UseCaseInterface
             if ($directory === '') {
                 throw new InvalidArgumentException('Invalid working directory.');
             }
-            if (!str_starts_with($directory, '/')) {
-                $directory = ($this->workingDirectory !== '' ? $this->workingDirectory : getcwd()) . '/' . $directory;
-            }
-            if (!str_starts_with($directory, '/')) {
+            $root = $this->workingDirectory !== '' ? $this->workingDirectory : getcwd();
+            if (!is_string($root) || !str_starts_with($root, '/')) {
                 throw new InvalidArgumentException('Invalid working directory.');
+            }
+            $root = rtrim($root, '/');
+            if (!str_starts_with($directory, '/')) {
+                $directory = $root . '/' . $directory;
             }
             foreach (explode('/', $directory) as $component) {
                 if ($component === '..') {
                     throw new InvalidArgumentException('Invalid working directory.');
                 }
             }
-            $root = $this->workingDirectory !== '' ? $this->workingDirectory : getcwd();
-            if ($directory !== $root && !str_starts_with($directory, $root . '/')) {
+            if ($directory !== ($root === '' ? '/' : $root) && !str_starts_with($directory, $root . '/')) {
                 throw new InvalidArgumentException('Invalid working directory.');
             }
             $this->writer->write($directory);
@@ -67,7 +67,7 @@ final readonly class InitUseCase implements UseCaseInterface
                 diagnostics: [DiagnosticCode::PathInvalid],
                 outputFormat: $outputFormat,
             );
-        } catch (RuntimeException|Throwable) {
+        } catch (Throwable) {
             return $this->resultFactory->withDiagnosticCodes(
                 $request->command,
                 Status::Failed,
