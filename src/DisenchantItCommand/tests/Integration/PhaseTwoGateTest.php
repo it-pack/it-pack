@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use FilesystemIterator;
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Core\ResolvedSourceDiscovery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -89,53 +91,64 @@ final class PhaseTwoGateTest extends TestCase
         self::assertSame($original, file_get_contents($source));
     }
 
-    public function testExplainRedactsFilePathsInBothFormats(): void
+    /** @return iterable<string, array{string}> */
+    public static function formats(): iterable
+    {
+        yield 'text' => ['text'];
+        yield 'json' => ['json'];
+    }
+
+    #[DataProvider('formats')]
+    #[CodeceptionDataProvider('formats')]
+    public function testExplainRedactsFilePathsInBothFormats(string $format): void
     {
         $config = $this->root . '/config/settings.json';
         file_put_contents($config, '{"version":1,"paths":["file-secret"],"exclude":["exclude-secret"],'
             . '"semconv":{"path":"registry-secret.php"}}');
-        foreach (['text', 'json'] as $format) {
-            $process = proc_open(
-                [
-                    PHP_BINARY,
-                    __DIR__ . '/../../bin/disenchant',
-                    'config:explain',
-                    '--config=' . $config,
-                    '--format=' . $format,
-                ],
-                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-                $pipes,
-                $this->root,
-                ['DISENCHANT_MIN_OCCURRENCES' => '7'],
+        $process = proc_open(
+            [
+                PHP_BINARY,
+                __DIR__ . '/../../bin/disenchant',
+                'config:explain',
+                '--config=' . $config,
+                '--format=' . $format,
+            ],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+            $this->root,
+            ['DISENCHANT_MIN_OCCURRENCES' => '7'],
+        );
+        self::assertIsResource($process);
+        $output = stream_get_contents($pipes[1]);
+        $error = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        self::assertSame(0, proc_close($process));
+        self::assertIsString($output);
+        self::assertSame('', $error);
+        foreach ([$this->root, 'file-secret', 'exclude-secret', 'registry-secret'] as $secret) {
+            self::assertStringNotContainsString($secret, $output);
+        }
+        self::assertStringContainsString('[redacted]', $output);
+        self::assertStringContainsString('file', $output);
+        if ($format === 'json') {
+            $result = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($result);
+            self::assertIsArray($result['configuration']);
+            self::assertSame(['value' => 7, 'origin' => 'environment'], $result['configuration']['minOccurrences']);
+            self::assertSame(['value' => 'json', 'origin' => 'cli'], $result['configuration']['output.format']);
+            self::assertSame(['value' => '[redacted]', 'origin' => 'file'], $result['configuration']['paths']);
+            self::assertSame(['value' => '[redacted]', 'origin' => 'file'], $result['configuration']['exclude']);
+            self::assertSame(
+                ['value' => '[redacted]', 'origin' => 'file'],
+                $result['configuration']['semconv.path'],
             );
-            self::assertIsResource($process);
-            $output = stream_get_contents($pipes[1]);
-            $error = stream_get_contents($pipes[2]);
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            self::assertSame(0, proc_close($process));
-            self::assertIsString($output);
-            self::assertSame('', $error);
-            foreach ([$this->root, 'file-secret', 'exclude-secret', 'registry-secret'] as $secret) {
-                self::assertStringNotContainsString($secret, $output);
-            }
-            self::assertStringContainsString('[redacted]', $output);
-            self::assertStringContainsString('file', $output);
-            if ($format === 'json') {
-                $result = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
-                self::assertIsArray($result);
-                self::assertIsArray($result['configuration']);
-                self::assertSame(['value' => 7, 'origin' => 'environment'], $result['configuration']['minOccurrences']);
-                self::assertSame(['value' => 'json', 'origin' => 'cli'], $result['configuration']['output.format']);
-                self::assertSame(
-                    ['value' => '[redacted]', 'origin' => 'file'],
-                    $result['configuration']['semconv.path'],
-                );
-            } else {
-                self::assertStringContainsString('minOccurrences: 7 (environment)', $output);
-                self::assertStringContainsString('output.format: "text" (cli)', $output);
-                self::assertStringContainsString('semconv.path: "[redacted]" (file)', $output);
-            }
+        } else {
+            self::assertStringContainsString('minOccurrences: 7 (environment)', $output);
+            self::assertStringContainsString('output.format: "text" (cli)', $output);
+            self::assertStringContainsString('paths: "[redacted]" (file)', $output);
+            self::assertStringContainsString('exclude: "[redacted]" (file)', $output);
+            self::assertStringContainsString('semconv.path: "[redacted]" (file)', $output);
         }
     }
 

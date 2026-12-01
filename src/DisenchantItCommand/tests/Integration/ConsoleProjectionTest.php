@@ -43,6 +43,7 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Tester\ApplicationTester;
+use Tests\Support\ConsoleProcess;
 
 final class ConsoleProjectionTest extends TestCase
 {
@@ -135,82 +136,89 @@ final class ConsoleProjectionTest extends TestCase
         self::assertSame('', $tester->getErrorOutput());
     }
 
-    public function testAlternateResultIsRenderableThroughBothDispatchPaths(): void
+    #[DataProvider('renderingFormats')]
+    #[CodeceptionDataProvider('renderingFormats')]
+    public function testAlternateResultIsRenderableThroughBothDispatchPaths(string $format): void
     {
-        foreach (['json', 'text'] as $format) {
-            $base = new Result(
-                CommandName::Detect,
-                Status::Failed,
-                false,
-                counts: ['files' => 1],
-                diagnostics: [new Diagnostic(DiagnosticCode::Internal)],
-                findings: [new Finding('src/File.php')],
-                outputFormat: $format,
-            );
-            $alternate = new class ($base) implements ResultInterface {
-                public CommandName $command { get => $this->base->command; }
+        $base = new Result(
+            CommandName::Detect,
+            Status::Failed,
+            false,
+            counts: ['files' => 1],
+            diagnostics: [new Diagnostic(DiagnosticCode::Internal)],
+            findings: [new Finding('src/File.php')],
+            outputFormat: $format,
+        );
+        $alternate = new class ($base) implements ResultInterface {
+            public CommandName $command { get => $this->base->command; }
 
-                public Status $status { get => $this->base->status; }
+            public Status $status { get => $this->base->status; }
 
-                public string $outputFormat { get => $this->base->outputFormat; }
+            public string $outputFormat { get => $this->base->outputFormat; }
 
-                /** @var array<string, int> */
-                public array $counts { get => $this->base->counts; }
+            /** @var array<string, int> */
+            public array $counts { get => $this->base->counts; }
 
-                /** @var list<JsonSerializable> */
-                public array $diagnostics { get => $this->base->diagnostics; }
+            /** @var list<JsonSerializable> */
+            public array $diagnostics { get => $this->base->diagnostics; }
 
-                /** @var list<JsonSerializable> */
-                public array $findings { get => $this->base->findings; }
+            /** @var list<JsonSerializable> */
+            public array $findings { get => $this->base->findings; }
 
-                /** @var list<JsonSerializable> */
-                public array $changes { get => $this->base->changes; }
+            /** @var list<JsonSerializable> */
+            public array $changes { get => $this->base->changes; }
 
-                public ?JsonSerializable $configuration { get => $this->base->configuration; }
+            public ?JsonSerializable $configuration { get => $this->base->configuration; }
 
-                public function __construct(private readonly Result $base)
-                {
-                }
-
-                public function jsonSerialize(): array
-                {
-                    return $this->base->jsonSerialize();
-                }
-            };
-            $useCase = new readonly class ($alternate) implements UseCaseInterface {
-                public function __construct(private ResultInterface $result)
-                {
-                }
-
-                public function __invoke(RequestInterface $request): ResultInterface
-                {
-                    return $this->result;
-                }
-            };
-            $registry = new CommandRegistry();
-            $this->registration()->register($registry, CommandName::Detect, $useCase);
-            $bus = $this->bus($registry);
-            $direct = $bus->dispatch(new Command(
-                $registry->definition('detect')->name(),
-                new CommandInput(),
-                new Request(CommandName::Detect),
-            ));
-            self::assertSame($alternate, $direct->payload());
-            $tester = new ApplicationTester($this->application($registry, $bus));
-            self::assertSame(3, $tester->run(['command' => 'detect'], ['capture_stderr_separately' => true]));
-            self::assertSame("DIC_INTERNAL\n", $tester->getErrorOutput());
-            if ($format === 'json') {
-                $expected = $base->jsonSerialize();
-                unset($expected['diagnostics']);
-                self::assertEquals(
-                    json_decode(json_encode($expected, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR),
-                    json_decode($tester->getDisplay(), true, flags: JSON_THROW_ON_ERROR),
-                );
-            } else {
-                self::assertStringContainsString("detect: failed\nfiles: 1\n", $tester->getDisplay());
-                self::assertStringContainsString('src/File.php', $tester->getDisplay());
+            public function __construct(private readonly Result $base)
+            {
             }
+
+            public function jsonSerialize(): array
+            {
+                return $this->base->jsonSerialize();
+            }
+        };
+        $useCase = new readonly class ($alternate) implements UseCaseInterface {
+            public function __construct(private ResultInterface $result)
+            {
+            }
+
+            public function __invoke(RequestInterface $request): ResultInterface
+            {
+                return $this->result;
+            }
+        };
+        $registry = new CommandRegistry();
+        $this->registration()->register($registry, CommandName::Detect, $useCase);
+        $bus = $this->bus($registry);
+        $direct = $bus->dispatch(new Command(
+            $registry->definition('detect')->name(),
+            new CommandInput(),
+            new Request(CommandName::Detect),
+        ));
+        self::assertSame($alternate, $direct->payload());
+        $tester = new ApplicationTester($this->application($registry, $bus));
+        self::assertSame(3, $tester->run(['command' => 'detect'], ['capture_stderr_separately' => true]));
+        self::assertSame("DIC_INTERNAL\n", $tester->getErrorOutput());
+        if ($format === 'json') {
+            $expected = $base->jsonSerialize();
+            unset($expected['diagnostics']);
+            self::assertEquals(
+                json_decode(json_encode($expected, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR),
+                json_decode($tester->getDisplay(), true, flags: JSON_THROW_ON_ERROR),
+            );
+        } else {
+            self::assertStringContainsString("detect: failed\nfiles: 1\n", $tester->getDisplay());
+            self::assertStringContainsString('src/File.php', $tester->getDisplay());
         }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function renderingFormats(): iterable
+    {
+        yield 'json' => ['json'];
+        yield 'text' => ['text'];
     }
 
     public function testRealExecutableProvidesVersionWithoutConfiguration(): void
@@ -249,112 +257,104 @@ final class ConsoleProjectionTest extends TestCase
         self::assertStringContainsString('DIC_INTERNAL', $stderr);
     }
 
-    public function testRealConfigurationCommandsDoNotScanAndExplainRedactsPaths(): void
+    #[DataProvider('configurationCommands')]
+    #[CodeceptionDataProvider('configurationCommands')]
+    public function testRealConfigurationCommandsDoNotScanAndExplainRedactsPaths(string $command): void
     {
-        foreach (['config:validate', 'config:explain'] as $command) {
-            $process = proc_open(
-                [PHP_BINARY, self::BIN, $command, '--format=json'],
-                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-                $pipes,
-                sys_get_temp_dir(),
-                [],
-            );
-            self::assertIsResource($process);
-            $stdout = stream_get_contents($pipes[1]);
-            $stderr = stream_get_contents($pipes[2]);
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            self::assertSame(0, proc_close($process));
-            self::assertSame('', $stderr);
-            $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
-            self::assertIsArray($result);
-            self::assertSame('success', $result['status']);
-            if ($command === 'config:explain') {
-                self::assertIsArray($result['configuration']);
-                self::assertIsArray($result['configuration']['paths']);
-                self::assertSame('[redacted]', $result['configuration']['paths']['value']);
-                self::assertSame('default', $result['configuration']['paths']['origin']);
-                self::assertStringNotContainsString(sys_get_temp_dir(), $stdout);
-            } else {
-                self::assertArrayNotHasKey('configuration', $result);
-            }
+        [$code, $stdout, $stderr] = ConsoleProcess::run(sys_get_temp_dir(), $command, '--format=json');
+        self::assertSame(0, $code);
+        self::assertSame('', $stderr);
+        $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($result);
+        self::assertSame('success', $result['status']);
+        if ($command === 'config:explain') {
+            self::assertIsArray($result['configuration']);
+            self::assertIsArray($result['configuration']['paths']);
+            self::assertSame('[redacted]', $result['configuration']['paths']['value']);
+            self::assertSame('default', $result['configuration']['paths']['origin']);
+            self::assertStringNotContainsString(sys_get_temp_dir(), $stdout);
+        } else {
+            self::assertArrayNotHasKey('configuration', $result);
         }
     }
 
-    public function testConfigurationFormatsAndPrecedence(): void
+    /** @return iterable<string, array{string}> */
+    public static function configurationCommands(): iterable
     {
+        yield 'validate' => ['config:validate'];
+        yield 'explain' => ['config:explain'];
+    }
+
+    #[DataProvider('configurationFormatCases')]
+    #[CodeceptionDataProvider('configurationFormatCases')]
+    public function testConfigurationFormatsAndPrecedence(
+        ?string $fileFormat,
+        ?string $cliFormat,
+        string $expectedFormat,
+        string $origin,
+    ): void {
         $path = tempnam(sys_get_temp_dir(), 'disenchant-format-');
         self::assertIsString($path);
         $config = $path . '.json';
         self::assertTrue(rename($path, $config));
         try {
-            foreach ([
-                [null, null, 'text', 'default'],
-                ['text', null, 'text', 'file'],
-                ['json', null, 'json', 'file'],
-                [null, 'json', 'json', 'cli'],
-                ['text', 'json', 'json', 'cli'],
-                ['json', 'text', 'text', 'cli'],
-                ['text', 'text', 'text', 'cli'],
-                ['json', 'json', 'json', 'cli'],
-            ] as [$fileFormat, $cliFormat, $expectedFormat, $origin]) {
-                file_put_contents($config, $fileFormat === null
-                    ? '{"version":1}'
-                    : '{"version":1,"output":{"format":"' . $fileFormat . '"}}');
-                $options = $cliFormat === null ? [] : ['--format=' . $cliFormat];
-                $process = proc_open(
-                    [
-                        PHP_BINARY, self::BIN, 'config:explain',
-                        '--config=' . $config, ...$options,
-                    ],
-                    [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-                    $pipes,
-                    sys_get_temp_dir(),
-                    [],
-                );
-                self::assertIsResource($process);
-                $stdout = stream_get_contents($pipes[1]);
-                $stderr = stream_get_contents($pipes[2]);
-                fclose($pipes[1]);
-                fclose($pipes[2]);
-                self::assertSame(0, proc_close($process));
-                self::assertSame('', $stderr);
-                if ($expectedFormat === 'text') {
-                    self::assertStringContainsString('output.format: "text" (' . $origin . ')', $stdout);
-                } else {
-                    $data = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
-                    self::assertIsArray($data);
-                    self::assertIsArray($data['configuration']);
-                    self::assertIsArray($data['configuration']['output.format']);
-                    self::assertSame('json', $data['configuration']['output.format']['value']);
-                    self::assertIsString($data['configuration']['output.format']['origin']);
-                    self::assertTrue($origin === $data['configuration']['output.format']['origin']);
-                }
+            file_put_contents($config, $fileFormat === null
+                ? '{"version":1}'
+                : '{"version":1,"output":{"format":"' . $fileFormat . '"}}');
+            $options = $cliFormat === null ? [] : ['--format=' . $cliFormat];
+            [$code, $stdout, $stderr] = ConsoleProcess::run(
+                sys_get_temp_dir(),
+                'config:explain',
+                '--config=' . $config,
+                ...$options,
+            );
+            self::assertSame(0, $code);
+            self::assertSame('', $stderr);
+            if ($expectedFormat === 'text') {
+                self::assertStringContainsString('output.format: "text" (' . $origin . ')', $stdout);
+            } else {
+                $data = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+                self::assertIsArray($data);
+                self::assertIsArray($data['configuration']);
+                self::assertIsArray($data['configuration']['output.format']);
+                self::assertSame('json', $data['configuration']['output.format']['value']);
+                self::assertIsString($data['configuration']['output.format']['origin']);
+                self::assertTrue($origin === $data['configuration']['output.format']['origin']);
             }
         } finally {
             unlink($config);
         }
     }
 
-    public function testDefaultAndInvalidConfigurationFormats(): void
+    /** @return iterable<string, array{?string, ?string, string, string}> */
+    public static function configurationFormatCases(): iterable
     {
-        foreach ([['text', 0], ['invalid', 2], ['', 2]] as [$format, $exit]) {
-            $process = proc_open(
-                [PHP_BINARY, self::BIN, 'config:validate', '--format=' . $format],
-                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-                $pipes,
-                sys_get_temp_dir(),
-                [],
-            );
-            self::assertIsResource($process);
-            $stdout = stream_get_contents($pipes[1]);
-            $stderr = stream_get_contents($pipes[2]);
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            self::assertSame($exit, proc_close($process));
-            self::assertSame($exit === 0 ? "config:validate: success\n" : '', $stdout);
-            self::assertSame($exit === 0 ? '' : "DIC_USAGE_INVALID\n", $stderr);
-        }
+        yield 'default' => [null, null, 'text', 'default'];
+        yield 'file text' => ['text', null, 'text', 'file'];
+        yield 'file json' => ['json', null, 'json', 'file'];
+        yield 'cli json' => [null, 'json', 'json', 'cli'];
+        yield 'cli json overrides file text' => ['text', 'json', 'json', 'cli'];
+        yield 'cli text overrides file json' => ['json', 'text', 'text', 'cli'];
+        yield 'cli text matches file text' => ['text', 'text', 'text', 'cli'];
+        yield 'cli json matches file json' => ['json', 'json', 'json', 'cli'];
+    }
+
+    #[DataProvider('validationFormatCases')]
+    #[CodeceptionDataProvider('validationFormatCases')]
+    public function testDefaultAndInvalidConfigurationFormats(string $format, int $exit): void
+    {
+        [$code, $stdout, $stderr] = ConsoleProcess::run(sys_get_temp_dir(), 'config:validate', '--format=' . $format);
+        self::assertSame($exit, $code);
+        self::assertSame($exit === 0 ? "config:validate: success\n" : '', $stdout);
+        self::assertSame($exit === 0 ? '' : "DIC_USAGE_INVALID\n", $stderr);
+    }
+
+    /** @return iterable<string, array{string, int}> */
+    public static function validationFormatCases(): iterable
+    {
+        yield 'text' => ['text', 0];
+        yield 'invalid' => ['invalid', 2];
+        yield 'empty' => ['', 2];
     }
 
     public function testRealConfigurationCommandRejectsInvalidFileWithoutLeakingContent(): void

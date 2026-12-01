@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
@@ -11,13 +12,32 @@ use ItPack\DisenchantItCommand\Command\Finding;
 use ItPack\DisenchantItCommand\Contract\DiscoveryFilesystemInterface;
 use ItPack\DisenchantItCommand\Core\SourceDiscovery;
 use ItPack\DisenchantItCommand\ValueObject\RelativePathPolicy;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Finder\Finder;
 
 final class RelativePathPolicyTest extends TestCase
 {
-    public function testInvalidPathsAreRejectedAtEveryStage(): void
+    /** @return iterable<string, array{string, string}> */
+    public static function invalidPathsAndStages(): iterable
+    {
+        $paths = [
+            'zero width' => "bad\u{200b}.php", 'invalid utf8' => "bad\xff.php", 'control' => "bad\x1f.php",
+            'traversal' => '../x.php', 'dot component' => 'a/./x.php', 'empty component' => 'a//x.php',
+            'absolute' => '/x.php', 'trailing slash' => 'x.php/', 'backslash' => 'a\\b.php',
+            'colon' => 'a:b.php', 'too long' => str_repeat('a', 4097),
+        ];
+        foreach ($paths as $label => $path) {
+            foreach (['discovery', 'filesystem', 'reader', 'finding'] as $stage) {
+                yield $label . ' ' . $stage => [$path, $stage];
+            }
+        }
+    }
+
+    #[DataProvider('invalidPathsAndStages')]
+    #[CodeceptionDataProvider('invalidPathsAndStages')]
+    public function testInvalidPathsAreRejectedAtEveryStage(string $path, string $stage): void
     {
         $root = realpath(sys_get_temp_dir());
         self::assertIsString($root);
@@ -25,35 +45,19 @@ final class RelativePathPolicyTest extends TestCase
         $reader = new SourceReader($root);
         $discovery = new SourceDiscovery(self::createStub(DiscoveryFilesystemInterface::class));
 
-        foreach (
-            [
-                "bad\u{200b}.php",
-                "bad\xff.php",
-                "bad\x1f.php",
-                '../x.php',
-                'a/./x.php',
-                'a//x.php',
-                '/x.php',
-                'x.php/',
-                'a\\b.php',
-                'a:b.php',
-                str_repeat('a', 4097),
-            ] as $path
-        ) {
-            foreach ([
-                static fn (): array => $discovery->discover([$path]),
-                static fn (): array => $filesystem->inspect($path),
-                static fn (): array => $reader->read([$path], 100, 100),
-                static fn (): Finding => new Finding($path),
-            ] as $operation) {
-                try {
-                    $operation();
-                    self::fail('Invalid path was accepted.');
-                } catch (RuntimeException|InvalidArgumentException $exception) {
-                    self::assertNotSame('', $exception->getMessage());
-                }
-            }
+        try {
+            match ($stage) {
+                'discovery' => $discovery->discover([$path]),
+                'filesystem' => $filesystem->inspect($path),
+                'reader' => $reader->read([$path], 100, 100),
+                'finding' => new Finding($path),
+                default => self::fail('Unknown stage.'),
+            };
+        } catch (RuntimeException|InvalidArgumentException $exception) {
+            self::assertNotSame('', $exception->getMessage());
+            return;
         }
+        self::fail('Invalid path was accepted.');
     }
 
     public function testUnicodeFilePassesAllStagesAndRootIsDiscoveryOnly(): void

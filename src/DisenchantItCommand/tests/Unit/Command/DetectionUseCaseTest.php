@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Command;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use InvalidArgumentException;
 use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
@@ -31,6 +32,7 @@ use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use JsonSchema\Validator;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use ValueError;
@@ -61,44 +63,57 @@ final class DetectionUseCaseTest extends TestCase
         self::assertSame(Status::Success, $result->status);
     }
 
-    public function testDiscoveryAndReaderFailuresAreClassifiedAndRedacted(): void
+    /** @return array<string, array{class-string<\Throwable>, DiagnosticCode, string}> */
+    public static function discoveryAndReaderFailures(): array
     {
-        foreach ([
-            [new PathException('secret'), DiagnosticCode::PathInvalid],
-            [new DiscoveryEmptyException('secret'), DiagnosticCode::DiscoveryEmpty],
-            [new InputLimitException('secret'), DiagnosticCode::InputLimit],
-            [new LogicException('secret'), DiagnosticCode::Internal],
-        ] as [$exception, $code]) {
-            foreach (['discovery', 'reader'] as $stage) {
-                $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
-                if ($stage === 'discovery') {
-                    $discovery->method('discover')->willThrowException($exception);
-                } else {
-                    $discovery->method('discover')->willReturn(['example.php']);
-                }
-                $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
-                $factory->method('build')->willReturn($discovery);
-                $reader = self::createStub(SourceReaderInterface::class);
-                if ($stage === 'reader') {
-                    $reader->method('read')->willThrowException($exception);
-                } else {
-                    $reader->method('read')->willReturn([]);
-                }
+        return [
+            'discovery path' => [PathException::class, DiagnosticCode::PathInvalid, 'discovery'],
+            'reader path' => [PathException::class, DiagnosticCode::PathInvalid, 'reader'],
+            'discovery empty' => [DiscoveryEmptyException::class, DiagnosticCode::DiscoveryEmpty, 'discovery'],
+            'reader empty' => [DiscoveryEmptyException::class, DiagnosticCode::DiscoveryEmpty, 'reader'],
+            'discovery limit' => [InputLimitException::class, DiagnosticCode::InputLimit, 'discovery'],
+            'reader limit' => [InputLimitException::class, DiagnosticCode::InputLimit, 'reader'],
+            'discovery internal' => [LogicException::class, DiagnosticCode::Internal, 'discovery'],
+            'reader internal' => [LogicException::class, DiagnosticCode::Internal, 'reader'],
+        ];
+    }
 
-                $result = new DetectionUseCase(
-                    $this->resolver(),
-                    $factory,
-                    $reader,
-                    new DisenchanterFactory(),
-                    sys_get_temp_dir(),
-                    sys_get_temp_dir(),
-                )(new Request(CommandName::Detect));
-
-                self::assertSame(Status::Failed, $result->status);
-                self::assertSame($code, $result->diagnostics[0]->code);
-                self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
-            }
+    /** @param class-string<\Throwable> $exceptionClass */
+    #[DataProvider('discoveryAndReaderFailures')]
+    #[CodeceptionDataProvider('discoveryAndReaderFailures')]
+    public function testDiscoveryAndReaderFailuresAreClassifiedAndRedacted(
+        string $exceptionClass,
+        DiagnosticCode $code,
+        string $stage,
+    ): void {
+        $exception = new $exceptionClass('secret');
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        if ($stage === 'discovery') {
+            $discovery->method('discover')->willThrowException($exception);
+        } else {
+            $discovery->method('discover')->willReturn(['example.php']);
         }
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        if ($stage === 'reader') {
+            $reader->method('read')->willThrowException($exception);
+        } else {
+            $reader->method('read')->willReturn([]);
+        }
+
+        $result = new DetectionUseCase(
+            $this->resolver(),
+            $factory,
+            $reader,
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+        )(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame($code, $result->diagnostics[0]->code);
+        self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
     }
 
     public function testResolverFailureAndInvalidRequestFormatsUseSafeOutput(): void

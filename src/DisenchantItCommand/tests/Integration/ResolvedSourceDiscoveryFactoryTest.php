@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
 use ItPack\DisenchantItCommand\Adapter\RootBoundSourceDiscovery;
@@ -13,6 +14,7 @@ use ItPack\DisenchantItCommand\Core\SourceDiscovery;
 use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
 use ItPack\DisenchantItCommand\Factory\ResolvedSourceDiscoveryFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Finder\Finder;
@@ -47,18 +49,25 @@ final class ResolvedSourceDiscoveryFactoryTest extends TestCase
         $discovery->discover($configuration, dirname($this->root), $this->root, $this->root);
     }
 
-    public function testRootSymlinkAndAncestorSymlinkAreRejected(): void
+    /** @return iterable<string, array{string}> */
+    public static function symlinkRoots(): iterable
+    {
+        yield 'root' => [''];
+        yield 'ancestor' => ['/subdir'];
+    }
+
+    #[DataProvider('symlinkRoots')]
+    #[CodeceptionDataProvider('symlinkRoots')]
+    public function testRootSymlinkAndAncestorSymlinkAreRejected(string $suffix): void
     {
         $link = $this->root . '-link';
         symlink($this->root, $link);
         try {
-            foreach ([$link, $link . '/subdir'] as $path) {
-                try {
-                    $this->factory()->build($path);
-                    self::fail('Expected an unsafe root to be rejected.');
-                } catch (RuntimeException $exception) {
-                    self::assertSame('Symlink in discovery root.', $exception->getMessage());
-                }
+            try {
+                $this->factory()->build($link . $suffix);
+                self::fail('Expected an unsafe root to be rejected.');
+            } catch (RuntimeException $exception) {
+                self::assertSame('Symlink in discovery root.', $exception->getMessage());
             }
         } finally {
             unlink($link);

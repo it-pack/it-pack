@@ -11,6 +11,7 @@ use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Command\ConfigurationExplanation;
 use JsonSchema\Validator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use ValueError;
@@ -98,37 +99,44 @@ final class ConfigurationResolverTest extends TestCase
         }
     }
 
-    public function testNestedFileFieldsKeepSiblingDefaultsAndOrigins(): void
+    /** @param array<string, array<string, bool|string>> $fields */
+    #[DataProvider('nestedFields')]
+    #[\Codeception\Attribute\DataProvider('nestedFields')]
+    public function testNestedFileFieldsKeepSiblingDefaultsAndOrigins(array $fields): void
     {
         $resolver = $this->resolver();
+        file_put_contents(
+            $this->directory . '/disenchant.json',
+            json_encode(['version' => 1] + $fields, JSON_THROW_ON_ERROR),
+        );
+        $result = $resolver->resolve($this->directory, null);
         foreach ([
-            ['output' => ['format' => 'json']],
-            ['output' => ['includeSourceDetails' => true]],
-            ['semconv' => ['enabled' => true]],
-            ['semconv' => ['path' => 'registry.php']],
-        ] as $fields) {
-            file_put_contents(
-                $this->directory . '/disenchant.json',
-                json_encode(['version' => 1] + $fields, JSON_THROW_ON_ERROR),
-            );
-            $result = $resolver->resolve($this->directory, null);
-            foreach ([
-                'output.format' => 'text',
-                'output.includeSourceDetails' => false,
-                'semconv.enabled' => false,
-                'semconv.path' => null,
-            ] as $field => $default) {
-                [$section, $name] = explode('.', $field);
-                $present = array_key_exists($name, $fields[$section] ?? []);
-                $value = $fields[$section][$name] ?? $default;
-                if ($field === 'semconv.path' && $present) {
-                    $value = $this->directory . '/registry.php';
-                }
-                self::assertIsArray($result['values'][$section]);
-                self::assertSame($value, $result['values'][$section][$name], $field);
-                self::assertSame($present ? 'file' : 'default', $result['origins'][$field], $field);
+            'output.format' => 'text',
+            'output.includeSourceDetails' => false,
+            'semconv.enabled' => false,
+            'semconv.path' => null,
+        ] as $field => $default) {
+            [$section, $name] = explode('.', $field);
+            $present = array_key_exists($name, $fields[$section] ?? []);
+            $value = $fields[$section][$name] ?? $default;
+            if ($field === 'semconv.path' && $present) {
+                $value = $this->directory . '/registry.php';
             }
+            self::assertIsArray($result['values'][$section]);
+            self::assertSame($value, $result['values'][$section][$name], $field);
+            self::assertSame($present ? 'file' : 'default', $result['origins'][$field], $field);
         }
+    }
+
+    /** @return array<string, array{array<string, array<string, bool|string>>}> */
+    public static function nestedFields(): array
+    {
+        return [
+            'output format' => [['output' => ['format' => 'json']]],
+            'output source details' => [['output' => ['includeSourceDetails' => true]]],
+            'semconv enabled' => [['semconv' => ['enabled' => true]]],
+            'semconv path' => [['semconv' => ['path' => 'registry.php']]],
+        ];
     }
 
     public function testExplicitFileFalsyFieldsRetainFileProvenance(): void
@@ -154,16 +162,22 @@ final class ConfigurationResolverTest extends TestCase
         self::assertSame('default', $result['origins']['output.format']);
     }
 
-    public function testInvocationDirectoryMustBeSafeEvenWhenPathsAreOverridden(): void
+    #[DataProvider('unsafeDirectorySuffixes')]
+    #[\Codeception\Attribute\DataProvider('unsafeDirectorySuffixes')]
+    public function testInvocationDirectoryMustBeSafeEvenWhenPathsAreOverridden(string $suffix): void
     {
-        foreach (["\n", ':', '\\', "\xff"] as $suffix) {
-            try {
-                $this->resolver()->resolve($this->directory . $suffix, null, paths: []);
-                self::fail('Expected invalid configuration.');
-            } catch (InvalidArgumentException $error) {
-                self::assertSame('Invalid configuration.', $error->getMessage());
-            }
+        try {
+            $this->resolver()->resolve($this->directory . $suffix, null, paths: []);
+            self::fail('Expected invalid configuration.');
+        } catch (InvalidArgumentException $error) {
+            self::assertSame('Invalid configuration.', $error->getMessage());
         }
+    }
+
+    /** @return array<string, array{string}> */
+    public static function unsafeDirectorySuffixes(): array
+    {
+        return ['newline' => ["\n"], 'colon' => [':'], 'backslash' => ['\\'], 'invalid utf8' => ["\xff"]];
     }
 
     public function testDefaultPathLengthIncludesInvocationDirectory(): void
@@ -249,8 +263,22 @@ final class ConfigurationResolverTest extends TestCase
         self::assertSame('default', $mixed['origins']['output.format']);
     }
 
-    public function testApplicableOverridePairsAndOmittedSiblings(): void
-    {
+    /**
+     * @param list<string>|null $paths
+     * @param list<string>|null $excludes
+     * @param list<string> $expectedPaths
+     * @param list<string> $expectedExcludes
+     */
+    #[DataProvider('overridePairs')]
+    #[\Codeception\Attribute\DataProvider('overridePairs')]
+    public function testApplicableOverridePairsAndOmittedSiblings(
+        ?array $paths,
+        ?array $excludes,
+        array $expectedPaths,
+        array $expectedExcludes,
+        string $pathOrigin,
+        string $excludeOrigin,
+    ): void {
         $resolver = $this->resolver();
         $environment = ['DISENCHANT_MIN_OCCURRENCES' => '8', 'DISENCHANT_VERIFY_SYNTAX' => 'true'];
         $result = $resolver->resolve($this->directory, null, $environment, ['cli.php'], ['cli/**']);
@@ -269,34 +297,41 @@ final class ConfigurationResolverTest extends TestCase
             '{"version":1,"paths":["file.php"],"exclude":["file/**"],"minOccurrences":4,'
                 . '"verification":{"syntax":true},"output":{"format":"json"}}',
         );
-        foreach ([
-            [null, null, [$this->directory . '/file.php'], ['file/**'], 'file', 'file'],
-            [['cli.php'], null, [$this->directory . '/cli.php'], ['file/**'], 'cli', 'file'],
-            [null, [], [$this->directory . '/file.php'], [], 'file', 'cli'],
-            [[], ['cli/**'], [], ['cli/**'], 'cli', 'cli'],
-        ] as [$paths, $excludes, $expectedPaths, $expectedExcludes, $pathOrigin, $excludeOrigin]) {
-            $result = $resolver->resolve(
-                $this->directory,
-                null,
-                ['DISENCHANT_MIN_OCCURRENCES' => '1', 'DISENCHANT_VERIFY_SYNTAX' => 'false'],
-                $paths,
-                $excludes,
-            );
-            self::assertSame($expectedPaths, $result['values']['paths']);
-            self::assertSame($expectedExcludes, $result['values']['exclude']);
-            self::assertSame($pathOrigin, $result['origins']['paths']);
-            self::assertSame($excludeOrigin, $result['origins']['exclude']);
-            self::assertSame(1, $result['values']['minOccurrences']);
-            self::assertSame('environment', $result['origins']['minOccurrences']);
-            self::assertIsArray($result['values']['verification']);
-            self::assertFalse($result['values']['verification']['syntax']);
-            self::assertSame('environment', $result['origins']['verification.syntax']);
-            self::assertIsArray($result['values']['output']);
-            self::assertSame('json', $result['values']['output']['format']);
-            self::assertSame('file', $result['origins']['output.format']);
-            self::assertFalse($result['values']['output']['includeSourceDetails']);
-            self::assertSame('default', $result['origins']['output.includeSourceDetails']);
-        }
+        $result = $resolver->resolve(
+            $this->directory,
+            null,
+            ['DISENCHANT_MIN_OCCURRENCES' => '1', 'DISENCHANT_VERIFY_SYNTAX' => 'false'],
+            $paths,
+            $excludes,
+        );
+        self::assertSame(
+            array_map(fn (string $path): string => $this->directory . '/' . $path, $expectedPaths),
+            $result['values']['paths'],
+        );
+        self::assertSame($expectedExcludes, $result['values']['exclude']);
+        self::assertSame($pathOrigin, $result['origins']['paths']);
+        self::assertSame($excludeOrigin, $result['origins']['exclude']);
+        self::assertSame(1, $result['values']['minOccurrences']);
+        self::assertSame('environment', $result['origins']['minOccurrences']);
+        self::assertIsArray($result['values']['verification']);
+        self::assertFalse($result['values']['verification']['syntax']);
+        self::assertSame('environment', $result['origins']['verification.syntax']);
+        self::assertIsArray($result['values']['output']);
+        self::assertSame('json', $result['values']['output']['format']);
+        self::assertSame('file', $result['origins']['output.format']);
+        self::assertFalse($result['values']['output']['includeSourceDetails']);
+        self::assertSame('default', $result['origins']['output.includeSourceDetails']);
+    }
+
+    /** @return array<string, array{?list<string>, ?list<string>, list<string>, list<string>, string, string}> */
+    public static function overridePairs(): array
+    {
+        return [
+            'file defaults' => [null, null, ['file.php'], ['file/**'], 'file', 'file'],
+            'cli path' => [['cli.php'], null, ['cli.php'], ['file/**'], 'cli', 'file'],
+            'empty cli exclusions' => [null, [], ['file.php'], [], 'file', 'cli'],
+            'empty cli paths' => [[], ['cli/**'], [], ['cli/**'], 'cli', 'cli'],
+        ];
     }
 
     public function testExecutableMixedSourcesAndFormatOverride(): void
@@ -486,24 +521,31 @@ final class ConfigurationResolverTest extends TestCase
         self::assertStringNotContainsString($this->directory, $output . $error);
     }
 
-    public function testEnvironmentRejectsInvalidValuesAndUnknownNamesWithoutDisclosure(): void
+    /** @param array<string, string> $environment */
+    #[DataProvider('invalidEnvironments')]
+    #[\Codeception\Attribute\DataProvider('invalidEnvironments')]
+    public function testEnvironmentRejectsInvalidValuesAndUnknownNamesWithoutDisclosure(array $environment): void
     {
-        foreach ([
-            ['DISENCHANT_MIN_OCCURRENCES' => '0'],
-            ['DISENCHANT_MIN_OCCURRENCES' => '01'],
-            ['DISENCHANT_MIN_OCCURRENCES' => '1000000'],
-            ['DISENCHANT_MIN_OCCURRENCES' => "2\nSECRET=payload"],
-            ['DISENCHANT_VERIFY_SYNTAX' => 'TRUE'],
-            ['DISENCHANT_VERIFY_SYNTAX' => ''],
-            ['SECRET_NAME' => 'secret-payload'],
-        ] as $environment) {
-            try {
-                $this->resolver()->resolve($this->directory, null, $environment);
-                self::fail('Expected invalid environment.');
-            } catch (InvalidArgumentException $error) {
-                self::assertSame('Invalid configuration.', $error->getMessage());
-            }
+        try {
+            $this->resolver()->resolve($this->directory, null, $environment);
+            self::fail('Expected invalid environment.');
+        } catch (InvalidArgumentException $error) {
+            self::assertSame('Invalid configuration.', $error->getMessage());
         }
+    }
+
+    /** @return array<string, array{array<string, string>}> */
+    public static function invalidEnvironments(): array
+    {
+        return [
+            'zero' => [['DISENCHANT_MIN_OCCURRENCES' => '0']],
+            'leading zero' => [['DISENCHANT_MIN_OCCURRENCES' => '01']],
+            'too large' => [['DISENCHANT_MIN_OCCURRENCES' => '1000000']],
+            'newline' => [['DISENCHANT_MIN_OCCURRENCES' => "2\nSECRET=payload"]],
+            'uppercase boolean' => [['DISENCHANT_VERIFY_SYNTAX' => 'TRUE']],
+            'empty boolean' => [['DISENCHANT_VERIFY_SYNTAX' => '']],
+            'unknown name' => [['SECRET_NAME' => 'secret-payload']],
+        ];
     }
 
     public function testExplicitFilePathsResolveFromFileDirectory(): void
@@ -558,77 +600,98 @@ final class ConfigurationResolverTest extends TestCase
         self::assertSame(['tests/?oo'], $result['values']['exclude']);
     }
 
-    public function testRejectsUnsafeFilePathsBeforeCliOverrides(): void
+    /** @param array<string, array<string, string>|list<string>> $fields */
+    #[DataProvider('unsafeFileFields')]
+    #[\Codeception\Attribute\DataProvider('unsafeFileFields')]
+    public function testRejectsUnsafeFilePathsBeforeCliOverrides(array $fields): void
     {
-        foreach ([
-            ['paths' => ['../secret']],
-            ['paths' => ['src/../secret']],
-            ['paths' => ['src:secret']],
-            ['paths' => ['src\\secret']],
-            ['exclude' => ['vendor/[ab]']],
-            ['exclude' => ['../vendor']],
-            ['semconv' => ['path' => 'src/../registry.php']],
-        ] as $fields) {
-            file_put_contents(
-                $this->directory . '/disenchant.json',
-                json_encode(['version' => 1] + $fields, JSON_THROW_ON_ERROR),
-            );
-            try {
-                $this->resolver()->resolve($this->directory, null, paths: ['src'], excludes: []);
-                self::fail('Expected invalid configuration.');
-            } catch (InvalidArgumentException $error) {
-                self::assertSame('Invalid configuration.', $error->getMessage());
-            }
-            [$exit] = $this->execute('config:validate');
-            self::assertSame(2, $exit);
+        file_put_contents(
+            $this->directory . '/disenchant.json',
+            json_encode(['version' => 1] + $fields, JSON_THROW_ON_ERROR),
+        );
+        try {
+            $this->resolver()->resolve($this->directory, null, paths: ['src'], excludes: []);
+            self::fail('Expected invalid configuration.');
+        } catch (InvalidArgumentException $error) {
+            self::assertSame('Invalid configuration.', $error->getMessage());
         }
+        [$exit] = $this->execute('config:validate');
+        self::assertSame(2, $exit);
     }
 
-    public function testRejectsSchemaInvalidFileBeforeHigherPrecedenceOverrides(): void
+    /** @return array<string, array{array<string, array<string, string>|list<string>>}> */
+    public static function unsafeFileFields(): array
+    {
+        return [
+            'parent path' => [['paths' => ['../secret']]],
+            'nested parent path' => [['paths' => ['src/../secret']]],
+            'colon path' => [['paths' => ['src:secret']]],
+            'backslash path' => [['paths' => ['src\\secret']]],
+            'exclusion character class' => [['exclude' => ['vendor/[ab]']]],
+            'parent exclusion' => [['exclude' => ['../vendor']]],
+            'semconv parent path' => [['semconv' => ['path' => 'src/../registry.php']]],
+        ];
+    }
+
+    #[DataProvider('schemaInvalidFiles')]
+    #[\Codeception\Attribute\DataProvider('schemaInvalidFiles')]
+    public function testRejectsSchemaInvalidFileBeforeHigherPrecedenceOverrides(string $json): void
     {
         $source = $this->directory . '/source.php';
         $contents = '<?php $token = "unchanged";';
         file_put_contents($source, $contents);
-        foreach ([
-            '{"version":1,"paths":{},"exclude":[]}',
-            '{"version":1,"paths":["src"],"exclude":{}}',
-            '{"version":1,"minOccurrences":"secret-payload"}',
-            '{"version":1,"verification":{"syntax":"secret-payload"}}',
-        ] as $json) {
-            file_put_contents($this->directory . '/disenchant.json', $json);
-            try {
-                $this->resolver()->resolve(
-                    $this->directory,
-                    null,
-                    ['DISENCHANT_MIN_OCCURRENCES' => '2', 'DISENCHANT_VERIFY_SYNTAX' => 'false'],
-                    ['source.php'],
-                    [],
-                );
-                self::fail('Expected invalid configuration.');
-            } catch (ValueError $error) {
-                self::assertSame('Invalid configuration.', $error->getMessage());
-            }
-            self::assertSame($contents, file_get_contents($source));
+        file_put_contents($this->directory . '/disenchant.json', $json);
+        try {
+            $this->resolver()->resolve(
+                $this->directory,
+                null,
+                ['DISENCHANT_MIN_OCCURRENCES' => '2', 'DISENCHANT_VERIFY_SYNTAX' => 'false'],
+                ['source.php'],
+                [],
+            );
+            self::fail('Expected invalid configuration.');
+        } catch (ValueError $error) {
+            self::assertSame('Invalid configuration.', $error->getMessage());
+        }
+        self::assertSame($contents, file_get_contents($source));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function schemaInvalidFiles(): array
+    {
+        return [
+            'paths object' => ['{"version":1,"paths":{},"exclude":[]}'],
+            'exclude object' => ['{"version":1,"paths":["src"],"exclude":{}}'],
+            'threshold string' => ['{"version":1,"minOccurrences":"secret-payload"}'],
+            'syntax string' => ['{"version":1,"verification":{"syntax":"secret-payload"}}'],
+        ];
+    }
+
+    #[DataProvider('unsafeCliPaths')]
+    #[\Codeception\Attribute\DataProvider('unsafeCliPaths')]
+    public function testRejectsUnsafeCliPathsAndExclusions(string $path, bool $exclusion): void
+    {
+        try {
+            $this->resolver()->resolve(
+                $this->directory,
+                null,
+                paths: $exclusion ? null : [$path],
+                excludes: $exclusion ? [$path] : null,
+            );
+            self::fail('Expected invalid configuration.');
+        } catch (InvalidArgumentException $error) {
+            self::assertSame('Invalid configuration.', $error->getMessage());
         }
     }
 
-    public function testRejectsUnsafeCliPathsAndExclusions(): void
+    /** @return array<string, array{string, bool}> */
+    public static function unsafeCliPaths(): array
     {
-        foreach ([
-            ['../secret', false], ['src:secret', false], ['src\\secret', false], ["\xff", false], ['vendor/[ab]', true],
-        ] as [$path, $exclusion]) {
-            try {
-                $this->resolver()->resolve(
-                    $this->directory,
-                    null,
-                    paths: $exclusion ? null : [$path],
-                    excludes: $exclusion ? [$path] : null,
-                );
-                self::fail('Expected invalid configuration.');
-            } catch (InvalidArgumentException $error) {
-                self::assertSame('Invalid configuration.', $error->getMessage());
-            }
-        }
+        return [
+            'parent' => ['../secret', false], 'colon' => ['src:secret', false],
+            'backslash' => ['src\\secret', false], 'invalid utf8' => ["\xff", false],
+            'exclusion character class' => ['vendor/[ab]', true],
+        ];
     }
 
     public function testPathLimitsUseBytesEvenWhenMultibyteFileValueIsOverridden(): void
@@ -778,7 +841,9 @@ final class ConfigurationResolverTest extends TestCase
         self::assertStringNotContainsString('secret-payload', $output . $error);
     }
 
-    public function testExecutableRejectsInvalidFileValuesEvenWhenOverridden(): void
+    #[DataProvider('executableInvalidFiles')]
+    #[\Codeception\Attribute\DataProvider('executableInvalidFiles')]
+    public function testExecutableRejectsInvalidFileValuesEvenWhenOverridden(string $json): void
     {
         $source = $this->directory . '/source.php';
         $contents = '<?php class Example { public function value(): string { return "token"; } }';
@@ -786,22 +851,13 @@ final class ConfigurationResolverTest extends TestCase
         $environment = ['DISENCHANT_MIN_OCCURRENCES' => '2', 'DISENCHANT_VERIFY_SYNTAX' => 'false'];
         $arguments = ['--exclude=other.php', 'source.php'];
 
-        foreach ([
-            '{"version":1,"paths":{}}',
-            '{"version":1,"exclude":{}}',
-            '{"version":1,"paths":["../secret-payload"]}',
-            '{"version":1,"exclude":["../secret-payload"]}',
-            '{"version":1,"minOccurrences":"secret-payload"}',
-            '{"version":1,"verification":{"syntax":"secret-payload"}}',
-        ] as $json) {
-            file_put_contents($this->directory . '/disenchant.json', $json);
-            [$exit, $output, $error] = $this->execute('detect', $arguments, $environment);
-            self::assertSame(2, $exit, $json . ': ' . $output . $error);
-            self::assertStringContainsString('DIC_CONFIG_INVALID', $output . $error);
-            self::assertStringNotContainsString('secret-payload', $output . $error);
-            self::assertStringNotContainsString($this->directory, $output . $error);
-            self::assertSame($contents, file_get_contents($source));
-        }
+        file_put_contents($this->directory . '/disenchant.json', $json);
+        [$exit, $output, $error] = $this->execute('detect', $arguments, $environment);
+        self::assertSame(2, $exit, $json . ': ' . $output . $error);
+        self::assertStringContainsString('DIC_CONFIG_INVALID', $output . $error);
+        self::assertStringNotContainsString('secret-payload', $output . $error);
+        self::assertStringNotContainsString($this->directory, $output . $error);
+        self::assertSame($contents, file_get_contents($source));
 
         file_put_contents(
             $this->directory . '/disenchant.json',
@@ -817,6 +873,19 @@ final class ConfigurationResolverTest extends TestCase
         self::assertSame(0, $exit, $error);
         self::assertStringContainsString('minOccurrences: 2 (environment)', $output);
         self::assertStringContainsString('verification.syntax: false (environment)', $output);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function executableInvalidFiles(): array
+    {
+        return [
+            'paths object' => ['{"version":1,"paths":{}}'],
+            'exclude object' => ['{"version":1,"exclude":{}}'],
+            'unsafe path' => ['{"version":1,"paths":["../secret-payload"]}'],
+            'unsafe exclusion' => ['{"version":1,"exclude":["../secret-payload"]}'],
+            'threshold string' => ['{"version":1,"minOccurrences":"secret-payload"}'],
+            'syntax string' => ['{"version":1,"verification":{"syntax":"secret-payload"}}'],
+        ];
     }
 
     private function resolver(): ConfigurationResolver
