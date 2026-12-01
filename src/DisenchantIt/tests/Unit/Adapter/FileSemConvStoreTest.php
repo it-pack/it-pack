@@ -101,14 +101,27 @@ final class FileSemConvStoreTest extends Unit
     {
         $dir = sys_get_temp_dir() . '/semconvw_' . uniqid();
         mkdir($dir);
+        $resolvedDir = realpath($dir);
+        self::assertIsString($resolvedDir);
+        $path = $resolvedDir . '/registry.php';
+        file_put_contents($path, 'partial');
         set_error_handler(static fn (int $errno, string $errstr): bool => true);
         try {
-            $store = new FileSemConvStore($dir);
-            $this->expectException(RuntimeException::class);
-            $store->save('x');
+            chmod($path, 0o444);
+            $store = new FileSemConvStore($path);
+            $threw = false;
+            try {
+                $store->save('x');
+            } catch (RuntimeException) {
+                $threw = true;
+            }
+            self::assertTrue($threw);
+            self::assertFileDoesNotExist($path);
         } finally {
             restore_error_handler();
-            @rmdir($dir);
+            @chmod($path, 0o644);
+            @unlink($path);
+            @rmdir($resolvedDir);
         }
     }
 }

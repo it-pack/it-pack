@@ -39,8 +39,8 @@ final readonly class DetectionUseCase implements UseCaseInterface
             throw new ValueError('Unsupported detection command.');
         }
 
-        $format = $request->format ?? 'text';
-        if (!OutputFormat::isValid($format)) {
+        $outputFormat = $request->format ?? 'text';
+        if (!OutputFormat::isValid($outputFormat)) {
             throw new InvalidArgumentException('Invalid output format.');
         }
         try {
@@ -67,13 +67,13 @@ final readonly class DetectionUseCase implements UseCaseInterface
                 || ($verification['syntax'] ?? null) !== false || ($semconv['enabled'] ?? null) !== false) {
                 throw new InvalidArgumentException('Unsupported detection configuration.');
             }
-            $format = $request->format ?? $configFormat ?? 'text';
+            $outputFormat = $request->format ?? $configFormat ?? 'text';
         } catch (InvalidArgumentException | ValueError) {
-            return $this->failure(Status::Invalid, DiagnosticCode::ConfigInvalid, $format);
+            return $this->failure(Status::Invalid, DiagnosticCode::ConfigInvalid, $outputFormat);
         } catch (RuntimeException) {
-            return $this->failure(Status::Failed, DiagnosticCode::ConfigRead, $format);
+            return $this->failure(Status::Failed, DiagnosticCode::ConfigRead, $outputFormat);
         } catch (Throwable) {
-            return $this->failure(Status::Failed, DiagnosticCode::Internal, $format);
+            return $this->failure(Status::Failed, DiagnosticCode::Internal, $outputFormat);
         }
 
         try {
@@ -95,20 +95,20 @@ final readonly class DetectionUseCase implements UseCaseInterface
             );
             $sources = $this->reader->read($paths, $this->limits->maxFileBytes, $this->limits->maxTotalBytes);
         } catch (PathException) {
-            return $this->failure(Status::Failed, DiagnosticCode::PathInvalid, $format);
+            return $this->failure(Status::Failed, DiagnosticCode::PathInvalid, $outputFormat);
         } catch (DiscoveryEmptyException) {
-            return $this->failure(Status::Failed, DiagnosticCode::DiscoveryEmpty, $format);
+            return $this->failure(Status::Failed, DiagnosticCode::DiscoveryEmpty, $outputFormat);
         } catch (InputLimitException) {
-            return $this->failure(Status::Failed, DiagnosticCode::InputLimit, $format);
+            return $this->failure(Status::Failed, DiagnosticCode::InputLimit, $outputFormat);
         } catch (Throwable) {
-            return $this->failure(Status::Failed, DiagnosticCode::Internal, $format);
+            return $this->failure(Status::Failed, DiagnosticCode::Internal, $outputFormat);
         }
 
         try {
             $scope = new DisenchantScope(convertFqcnToClassConst: $promotion['fqcn']);
             $detector = $this->detectorFactory->buildWithScope($scope);
         } catch (Throwable) {
-            return $this->failure(Status::Failed, DiagnosticCode::Internal, $format);
+            return $this->failure(Status::Failed, DiagnosticCode::Internal, $outputFormat);
         }
 
         $findings = [];
@@ -120,7 +120,7 @@ final readonly class DetectionUseCase implements UseCaseInterface
                     }
                     foreach ($candidate->occurrences as $literal) {
                         if (count($findings) >= 10000) {
-                            return $this->failure(Status::Failed, DiagnosticCode::ReportLimit, $format);
+                            return $this->failure(Status::Failed, DiagnosticCode::ReportLimit, $outputFormat);
                         }
                         $findings[] = new Finding($path, $literal->line, $literal->role->value);
                     }
@@ -130,7 +130,7 @@ final readonly class DetectionUseCase implements UseCaseInterface
             $code = $throwable instanceof InvalidArgumentException
                 ? DiagnosticCode::PathInvalid
                 : DiagnosticCode::ParseFailed;
-            return $this->failure(Status::Failed, $code, $format);
+            return $this->failure(Status::Failed, $code, $outputFormat);
         }
 
         return new Result(
@@ -139,18 +139,18 @@ final readonly class DetectionUseCase implements UseCaseInterface
             true,
             counts: ['files' => count($sources), 'findings' => count($findings)],
             findings: $findings,
-            outputFormat: $format,
+            outputFormat: $outputFormat,
         );
     }
 
-    private function failure(Status $status, DiagnosticCode $code, string $format): Result
+    private function failure(Status $status, DiagnosticCode $code, string $outputFormat): Result
     {
         return new Result(
             CommandName::Detect,
             $status,
             false,
             diagnostics: [new Diagnostic($code)],
-            outputFormat: $format,
+            outputFormat: $outputFormat,
         );
     }
 }

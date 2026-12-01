@@ -52,6 +52,7 @@ final readonly class FileSemConvStore implements SemConvStoreInterface
         /** @phpstan-ignore-next-line */
         $written = file_put_contents($this->path, $source);
         if ($written === false) {
+            @unlink($this->path);
             throw new RuntimeException("Failed to write SemConv store: {$this->path}");
         }
     }
