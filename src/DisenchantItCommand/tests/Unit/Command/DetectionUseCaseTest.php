@@ -35,6 +35,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Throwable;
 use ValueError;
 
 #[CoversClass(DetectionUseCase::class)]
@@ -63,7 +64,7 @@ final class DetectionUseCaseTest extends TestCase
         self::assertSame(Status::Success, $result->status);
     }
 
-    /** @return array<string, array{class-string<\Throwable>, DiagnosticCode, string}> */
+    /** @return array<string, array{class-string<Throwable>, DiagnosticCode, string}> */
     public static function discoveryAndReaderFailures(): array
     {
         return [
@@ -78,7 +79,7 @@ final class DetectionUseCaseTest extends TestCase
         ];
     }
 
-    /** @param class-string<\Throwable> $exceptionClass */
+    /** @param class-string<Throwable> $exceptionClass */
     #[DataProvider('discoveryAndReaderFailures')]
     #[CodeceptionDataProvider('discoveryAndReaderFailures')]
     public function testDiscoveryAndReaderFailuresAreClassifiedAndRedacted(

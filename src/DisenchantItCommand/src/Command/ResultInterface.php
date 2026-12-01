@@ -24,16 +24,16 @@ interface ResultInterface extends JsonSerializable
     /** @var array<string, int> */
     public array $counts { get; }
 
-    /** @var list<JsonSerializable> */
+    /** @var list<DiagnosticInterface> */
     public array $diagnostics { get; }
 
-    /** @var list<JsonSerializable> */
+    /** @var list<FindingInterface> */
     public array $findings { get; }
 
-    /** @var list<JsonSerializable> */
+    /** @var list<ChangeInterface> */
     public array $changes { get; }
 
-    public ?JsonSerializable $configuration { get; }
+    public ?ConfigurationExplanationInterface $configuration { get; }
 
     /** @return array<string, mixed> */
     public function jsonSerialize(): array;

@@ -84,9 +84,7 @@ final class InitialConfigurationWriterTest extends TestCase
             ->method('open')
             ->willReturnCallback(
                 /** @param string $path @param string $mode @return resource|false */
-                function (string $path, string $mode): mixed {
-                    return @fopen($path, 'cb+');
-                },
+                fn (string $path, string $mode): mixed => @fopen($path, 'cb+'),
             );
         $streamAccess->method('write')->willReturn(0);
         $streamAccess->method('flush')->willReturn(true);

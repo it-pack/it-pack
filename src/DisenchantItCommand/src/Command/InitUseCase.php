@@ -7,45 +7,73 @@ namespace ItPack\DisenchantItCommand\Command;
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Contract\InitialConfigurationWriterInterface;
 use RuntimeException;
+use Throwable;
 
 final readonly class InitUseCase implements UseCaseInterface
 {
-    public function __construct(private InitialConfigurationWriterInterface $writer, private string $workingDirectory)
-    {
+    public function __construct(
+        private InitialConfigurationWriterInterface $writer,
+        private string $workingDirectory,
+        private ResultFactoryInterface $resultFactory = new ResultFactory(),
+    ) {
     }
 
-    public function __invoke(RequestInterface $request): Result
+    public function __invoke(RequestInterface $request): ResultInterface
     {
-        if (!$request instanceof InitRequestInterface || $request->command !== CommandName::Init
-            || $request->config !== null || $request->paths !== null || $request->excludes !== null
-            || $request->dryRun !== null || ($request->format !== null && !OutputFormat::isValid($request->format))) {
+        if (
+            !$request instanceof InitRequestInterface
+            || $request->command !== CommandName::Init
+            || $request->config !== null
+            || $request->paths !== null
+            || $request->excludes !== null
+            || $request->dryRun !== null
+            || ($request->format !== null && !OutputFormat::isValid($request->format))
+        ) {
             throw new InvalidArgumentException('Unsupported initialization command.');
         }
+        $outputFormat = $request->format ?? OutputFormat::DEFAULT;
         $directory = $request->directory ?? $this->workingDirectory;
-        if ($directory !== '' && $this->workingDirectory !== '' && !str_starts_with($directory, '/')) {
-            $directory = $this->workingDirectory . '/' . $directory;
-        }
         try {
-            if ($directory === '' || !str_starts_with($directory, '/')) {
+            if ($directory === '') {
+                throw new InvalidArgumentException('Invalid working directory.');
+            }
+            if (!str_starts_with($directory, '/')) {
+                $directory = ($this->workingDirectory !== '' ? $this->workingDirectory : getcwd()) . '/' . $directory;
+            }
+            if (!str_starts_with($directory, '/')) {
+                throw new InvalidArgumentException('Invalid working directory.');
+            }
+            foreach (explode('/', $directory) as $component) {
+                if ($component === '..') {
+                    throw new InvalidArgumentException('Invalid working directory.');
+                }
+            }
+            $root = $this->workingDirectory !== '' ? $this->workingDirectory : getcwd();
+            if ($directory !== $root && !str_starts_with($directory, $root . '/')) {
                 throw new InvalidArgumentException('Invalid working directory.');
             }
             $this->writer->write($directory);
-            return new Result($request->command, Status::Success, true, outputFormat: $request->format ?? 'text');
+            return $this->resultFactory->build(
+                $request->command,
+                Status::Success,
+                true,
+                outputFormat: $outputFormat,
+            );
         } catch (InvalidArgumentException) {
-            return new Result(
+            return $this->resultFactory->withDiagnosticCodes(
                 $request->command,
                 Status::Invalid,
                 false,
-                diagnostics: [new Diagnostic(DiagnosticCode::PathInvalid)],
-                outputFormat: $request->format ?? 'text',
+                diagnostics: [DiagnosticCode::PathInvalid],
+                outputFormat: $outputFormat,
             );
-        } catch (RuntimeException) {
-            return new Result(
+        } catch (RuntimeException|Throwable) {
+            return $this->resultFactory->withDiagnosticCodes(
                 $request->command,
                 Status::Failed,
                 false,
-                diagnostics: [new Diagnostic(DiagnosticCode::ConfigWrite)],
-                outputFormat: $request->format ?? 'text',
+                diagnostics: [DiagnosticCode::ConfigWrite],
+                outputFormat: $outputFormat,
             );
         }
     }

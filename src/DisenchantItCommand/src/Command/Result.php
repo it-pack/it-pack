@@ -13,9 +13,9 @@ final readonly class Result implements ResultInterface
 
     /**
      * @param array<string, int> $counts
-     * @param list<Diagnostic> $diagnostics
-     * @param list<Finding> $findings
-     * @param list<Change> $changes
+     * @param list<DiagnosticInterface> $diagnostics
+     * @param list<FindingInterface> $findings
+     * @param list<ChangeInterface> $changes
      */
     public function __construct(
         public CommandName $command,
@@ -27,7 +27,7 @@ final readonly class Result implements ResultInterface
         public ApplicationStatus $application = ApplicationStatus::NotAttempted,
         public array $findings = [],
         public array $changes = [],
-        public ?ConfigurationExplanation $configuration = null,
+        public ?ConfigurationExplanationInterface $configuration = null,
         public string $outputFormat = 'text',
     ) {
         if (!OutputFormat::isValid($outputFormat)) {
@@ -36,21 +36,21 @@ final readonly class Result implements ResultInterface
         if (
             count($diagnostics) > 1000
             || !array_is_list($diagnostics)
-            || array_any($diagnostics, static fn (mixed $d): bool => !$d instanceof Diagnostic)
+            || array_any($diagnostics, static fn (mixed $d): bool => !$d instanceof DiagnosticInterface)
         ) {
             throw new InvalidArgumentException('Diagnostics must be a list of at most 1000 entries.');
         }
         if (
             count($findings) > 10000
             || !array_is_list($findings)
-            || array_any($findings, static fn (mixed $f): bool => !$f instanceof Finding)
+            || array_any($findings, static fn (mixed $f): bool => !$f instanceof FindingInterface)
         ) {
             throw new InvalidArgumentException('Findings must be a list of at most 10000 entries.');
         }
         if (
             count($changes) > 1000
             || !array_is_list($changes)
-            || array_any($changes, static fn (mixed $c): bool => !$c instanceof Change)
+            || array_any($changes, static fn (mixed $c): bool => !$c instanceof ChangeInterface)
         ) {
             throw new InvalidArgumentException('Changes must be a list of at most 1000 entries.');
         }
@@ -96,7 +96,7 @@ final readonly class Result implements ResultInterface
             'verification' => $this->verification->value,
             'application' => $this->application->value,
         ];
-        if ($this->configuration instanceof ConfigurationExplanation) {
+        if ($this->configuration instanceof ConfigurationExplanationInterface) {
             $result['configuration'] = $this->configuration;
         }
 

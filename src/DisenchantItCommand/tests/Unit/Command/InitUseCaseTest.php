@@ -12,6 +12,7 @@ use ItPack\DisenchantItCommand\Command\InitRequestInterface;
 use ItPack\DisenchantItCommand\Command\InitUseCase;
 use ItPack\DisenchantItCommand\Command\Request;
 use ItPack\DisenchantItCommand\Command\RequestInterface;
+use ItPack\DisenchantItCommand\Command\ResultFactory;
 use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use ItPack\DisenchantItCommand\Contract\InitialConfigurationWriterInterface;
@@ -26,10 +27,15 @@ final class InitUseCaseTest extends TestCase
     {
         $request = new class () implements RequestInterface {
             public CommandName $command { get => CommandName::ConfigValidate; }
+
             public ?array $paths { get => null; }
+
             public ?string $config { get => null; }
+
             public ?bool $dryRun { get => null; }
+
             public ?array $excludes { get => null; }
+
             public ?string $format { get => null; }
         };
         $resolver = self::createStub(ConfigurationResolverInterface::class);
@@ -44,16 +50,25 @@ final class InitUseCaseTest extends TestCase
     {
         $request = new class () implements RequestInterface {
             public CommandName $command { get => CommandName::Init; }
+
             public ?array $paths { get => null; }
+
             public ?string $config { get => null; }
+
             public ?bool $dryRun { get => null; }
+
             public ?array $excludes { get => null; }
+
             public ?string $format { get => null; }
         };
         $writer = $this->createMock(InitialConfigurationWriterInterface::class);
         $writer->expects($this->never())->method('write');
         $this->expectException(InvalidArgumentException::class);
-        new InitUseCase($writer, '/tmp')($request);
+        new InitUseCase(
+            $writer,
+            '/tmp',
+            new ResultFactory(),
+        )($request);
     }
 
     /** @return iterable<string, array{?array<int, string>, ?string, ?bool, ?array<int, string>, ?string}> */
@@ -83,6 +98,7 @@ final class InitUseCaseTest extends TestCase
     ): void {
         $request = new class ($paths, $config, $dryRun, $excludes, $format) implements InitRequestInterface {
             public CommandName $command { get => CommandName::Init; }
+
             public ?string $directory { get => null; }
 
             /** @param ?list<string> $paths
@@ -100,7 +116,11 @@ final class InitUseCaseTest extends TestCase
         $writer = $this->createMock(InitialConfigurationWriterInterface::class);
         $writer->expects($this->never())->method('write');
         $this->expectException(InvalidArgumentException::class);
-        new InitUseCase($writer, '/tmp')($request);
+        new InitUseCase(
+            $writer,
+            '/tmp',
+            new ResultFactory(),
+        )($request);
     }
 
     public function testInitRequestRejectsConfig(): void

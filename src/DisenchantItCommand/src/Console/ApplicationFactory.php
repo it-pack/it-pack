@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ItPack\DisenchantItCommand\Console;
+
+use Closure;
+use Composer\InstalledVersions;
+use ItPack\CommandIt\Adapter\Common\RandomIdentifierGenerator;
+use ItPack\CommandIt\Adapter\Common\SystemClock;
+use ItPack\CommandIt\Adapter\Context\AmbientContextStorage;
+use ItPack\CommandIt\Adapter\Memory\InMemoryCommandExecutionStorage;
+use ItPack\CommandIt\Adapter\Reporting\CollectingExecutionReporter;
+use ItPack\CommandIt\Application\CommandExecutionCoordinator;
+use ItPack\CommandIt\Application\CommandExecutor;
+use ItPack\CommandIt\Application\CommandRegistry;
+use ItPack\CommandIt\Application\HandlerResolver;
+use ItPack\CommandIt\Contract\Command\CommandBusInterface;
+use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
+use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
+use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
+use ItPack\ConfigureIt\Core\ConfigurationPipeline;
+use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
+use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
+use ItPack\DisenchantItCommand\Adapter\DefaultStreamAccess;
+use ItPack\DisenchantItCommand\Adapter\InitialConfigurationWriter;
+use ItPack\DisenchantItCommand\Adapter\SourceReader;
+use ItPack\DisenchantItCommand\Command\CommandName;
+use ItPack\DisenchantItCommand\Command\ConfigurationUseCase;
+use ItPack\DisenchantItCommand\Command\DetectionUseCase;
+use ItPack\DisenchantItCommand\Command\Diagnostic;
+use ItPack\DisenchantItCommand\Command\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Handler;
+use ItPack\DisenchantItCommand\Command\InitUseCase;
+use ItPack\DisenchantItCommand\Command\Registration;
+use ItPack\DisenchantItCommand\Command\Request;
+use ItPack\DisenchantItCommand\Command\Result;
+use ItPack\DisenchantItCommand\Command\Status;
+use ItPack\DisenchantItCommand\Command\UseCaseInterface;
+use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
+use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
+use JsonSchema\Validator;
+
+class ApplicationFactory
+{
+    public function build(): Application
+    {
+        $registry = new CommandRegistry();
+        $registration = new Registration(new CommandDefinitionBuilder(), static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase));
+        $directory = getcwd();
+        $environment = [];
+        foreach (['DISENCHANT_MIN_OCCURRENCES', 'DISENCHANT_VERIFY_SYNTAX'] as $key) {
+            $value = getenv($key);
+            if ($value !== false) {
+                $environment[$key] = $value;
+            }
+        }
+        $directory = $directory === false ? '' : $directory;
+        $resolver = new ConfigurationResolver(new ConfigurationJsonDecoder(new Validator()), new ConfigurationDocumentFactory(), new ConfigurationPipeline());
+        $configuration = new ConfigurationUseCase($resolver, $directory, $environment);
+        foreach (CommandName::cases() as $name) {
+            $useCase = match ($name) {
+                CommandName::Init => new InitUseCase(new InitialConfigurationWriter(new DefaultStreamAccess()), $directory),
+                CommandName::ConfigValidate, CommandName::ConfigExplain => $configuration,
+                CommandName::Detect => static fn (Request $request): Result => new DetectionUseCase(
+                    $resolver,
+                    ProductionSourceDiscovery::factory(),
+                    new SourceReader($directory),
+                    new DisenchanterFactory(),
+                    $directory,
+                    $directory,
+                    $environment,
+                )($request),
+                default => static fn (Request $request): Result => new Result(
+                    $request->command,
+                    Status::Failed,
+                    false,
+                    diagnostics: [new Diagnostic(DiagnosticCode::Internal)],
+                ),
+            };
+            $registration->register($registry, $name, $useCase);
+        }
+        $bus = new CommandExecutor(
+            $registry,
+            new HandlerResolver($registry),
+            new CommandExecutionCoordinator(new CollectingExecutionReporter()),
+            new AmbientContextStorage(),
+            new InMemoryCommandExecutionStorage(),
+            new SystemClock(),
+            new RandomIdentifierGenerator(),
+        );
+        $version = InstalledVersions::getPrettyVersion('it-pack/disenchant-it-command') ?? 'development';
+
+        return new Application(
+            $registry,
+            $bus,
+            $version,
+            static fn (CommandDefinitionInterface $definition, CommandBusInterface $bus): ProjectedCommand
+                => new ProjectedCommand($definition, $bus),
+        );
+    }
+}

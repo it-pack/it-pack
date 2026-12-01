@@ -42,7 +42,11 @@ final class CommandNameAndFormatTest extends TestCase
     /** @return array<string, array{string, bool}> */
     public static function outputFormats(): array
     {
-        return ['json' => ['json', true], 'text' => ['text', true], 'invalid' => ['not-a-format', false]];
+        return [
+            'json' => ['json', true],
+            'text' => ['text', true],
+            'invalid' => ['not-a-format', false],
+        ];
     }
 
     #[DataProvider('outputFormats')]

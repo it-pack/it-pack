@@ -7,7 +7,9 @@ namespace ItPack\DisenchantItCommand\Command;
 enum OutputFormat: string
 {
     public const string DEFAULT = self::TEXT;
+
     public const string TEXT = 'text';
+
     public const string JSON = 'json';
 
     case Text = self::TEXT;
@@ -18,7 +20,7 @@ enum OutputFormat: string
     {
         return array_any(
             self::cases(),
-            fn(self $case) => $format === $case->value
+            fn (self $case): bool => $format === $case->value,
         );
     }
 }

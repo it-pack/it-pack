@@ -1,0 +1,11 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ItPack\DisenchantItCommand\Command;
+
+use JsonSerializable;
+
+interface ConfigurationExplanationInterface extends JsonSerializable
+{
+}

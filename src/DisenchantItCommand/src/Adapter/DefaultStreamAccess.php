@@ -9,8 +9,6 @@ use ItPack\DisenchantItCommand\Contract\StreamAccessInterface;
 final readonly class DefaultStreamAccess implements StreamAccessInterface
 {
     /**
-     * @param string $path
-     * @param string $mode
      * @return resource|false
      */
     public function open(string $path, string $mode): mixed
@@ -20,7 +18,6 @@ final readonly class DefaultStreamAccess implements StreamAccessInterface
 
     /**
      * @param resource $stream
-     * @param string $data
      * @return int|false
      */
     public function write(mixed $stream, string $data): mixed
@@ -30,7 +27,6 @@ final readonly class DefaultStreamAccess implements StreamAccessInterface
 
     /**
      * @param resource $stream
-     * @return bool
      */
     public function flush(mixed $stream): bool
     {
@@ -39,7 +35,6 @@ final readonly class DefaultStreamAccess implements StreamAccessInterface
 
     /**
      * @param resource $stream
-     * @return bool
      */
     public function close(mixed $stream): bool
     {
