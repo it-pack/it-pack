@@ -116,7 +116,9 @@ final class DetectionUseCaseTest extends TestCase
         self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
     }
 
-    public function testResolverFailureAndInvalidRequestFormatsUseSafeOutput(): void
+    #[DataProvider('failureFormats')]
+    #[CodeceptionDataProvider('failureFormats')]
+    public function testResolverFailureUsesRequestedOrDefaultFormat(?string $format, string $expected): void
     {
         $resolver = self::createStub(ConfigurationResolverInterface::class);
         $resolver->method('resolve')->willThrowException(new LogicException('secret'));
@@ -130,11 +132,19 @@ final class DetectionUseCaseTest extends TestCase
             new DisenchanterFactory(),
             sys_get_temp_dir(),
             sys_get_temp_dir(),
-        )(new Request(CommandName::Detect, format: 'json'));
+        )(new Request(CommandName::Detect, format: $format));
 
         self::assertSame(Status::Failed, $result->status);
         self::assertSame(DiagnosticCode::Internal, $result->diagnostics[0]->code);
+        self::assertSame($expected, $result->outputFormat);
         self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
+    }
+
+    /** @return iterable<string, array{?string, string}> */
+    public static function failureFormats(): iterable
+    {
+        yield 'default' => [null, 'text'];
+        yield 'json' => ['json', 'json'];
     }
 
     public function testUnsupportedCommandFailsBeforeDiscovery(): void

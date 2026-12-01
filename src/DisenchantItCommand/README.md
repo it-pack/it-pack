@@ -4,10 +4,29 @@ This package contains the in-progress command and console for DisenchantIt. It i
 not ready for production use. `detect` scans source read-only; `check` and `fix`
 still dispatch placeholder handlers that return an error. `config:validate`
 resolves configuration without scanning source, and `config:explain` reports
-redacted effective values and their origins.
+redacted effective values and their origins. `init` creates an initial configuration
+without scanning or modifying source.
 
-Configuration commands accept `--config=FILE` and `--format=text|json`, with
-results on stdout and diagnostic codes on stderr. Without `--config`, only `disenchant.json` in the
+```sh
+vendor/bin/disenchant init
+vendor/bin/disenchant init path/to/project
+```
+
+`init [dir]` creates `disenchant.json` in the supplied directory, or the current
+working directory if omitted. Relative directories are resolved from the current
+working directory. The directory must exist and must not be a symlink; creation
+is exclusive and does not overwrite an existing destination. Directory and write
+errors are reported. The initial file contains `version: 1` and explicit defaults
+for paths, exclusions, occurrence threshold, promotion, output, verification, and
+SemConv. Its `src` path is relative to the generated configuration directory;
+when no paths are configured at all, the resolver instead defaults to `src` under
+the invocation directory. Explicit values have file provenance and can replace
+lower-priority values.
+An unsuccessful write or close can leave a partial newly created file. Filesystem
+checks are not a race-proof sandbox; use a stable, isolated checkout.
+
+The `config:validate` and `config:explain` commands accept `--config=FILE` and `--format=text|json`, with
+results on stdout and human-readable diagnostics on stderr. Without `--config`, only `disenchant.json` in the
 invocation directory is considered; no parent-directory search is performed. Files
 must be JSON, contain integer `version: 1`, and pass
 [`schema/configuration.schema.json`](schema/configuration.schema.json). The maximum
@@ -19,7 +38,7 @@ between validation and open; filesystem races are not otherwise eliminated.
 
 Resolution precedence is defaults, selected file, allowlisted environment, then
 explicitly supplied paths and exclusions passed to the resolver. Configuration
-commands expose `--config` and `--format`, not path or exclusion options. `detect`
+inspection commands expose `--config` and `--format`, not path or exclusion options. `detect`
 accepts positional paths, repeatable `--exclude`, `--config` and `--format`.
 Supplied lists replace lower-priority
 lists. File-relative source and registry paths are based on the file's directory;
@@ -28,8 +47,10 @@ under the invocation directory. `DISENCHANT_MIN_OCCURRENCES` accepts integers fr
 1 through 999999; `DISENCHANT_VERIFY_SYNTAX` accepts exactly `true` or `false`.
 Explanation redacts paths and arbitrary strings. Configuration commands do not scan
 source. The format defaults to text and can be selected by `output.format` in the
-configuration file or overridden with `--format`; resolution errors default to JSON
-unless a format was explicitly supplied.
+configuration file or overridden with `--format`; resolution errors default to text
+unless a format was explicitly supplied. `init` also accepts `--format=text|json`.
+Programmatic diagnostic codes remain available in command results, but CLI error
+messages no longer expose those codes on stderr, including in JSON output mode.
 
 The applicable sources differ by field. A higher-priority source only overrides a
 field it actually supplies; omitted values retain the lower-priority value.

@@ -11,11 +11,12 @@ enum CommandName: string
     case Fix = 'fix';
     case ConfigValidate = 'config:validate';
     case ConfigExplain = 'config:explain';
+    case Init = 'init';
 
     public function supportsFormat(): bool
     {
         return match ($this) {
-            self::Detect, self::ConfigValidate, self::ConfigExplain => true,
+            self::Detect, self::ConfigValidate, self::ConfigExplain, self::Init => true,
             self::Check, self::Fix => false,
         };
     }
@@ -24,7 +25,7 @@ enum CommandName: string
     {
         return match ($this) {
             self::Detect, self::Check, self::Fix => true,
-            self::ConfigValidate, self::ConfigExplain => false,
+            self::ConfigValidate, self::ConfigExplain, self::Init => false,
         };
     }
 

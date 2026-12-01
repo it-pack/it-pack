@@ -381,23 +381,35 @@ passed separately, as did `composer validate --no-check-publish`.
 - [x] Test every applicable precedence pair and mixed-source cases, presence and boolean negation,
   malformed/oversized input, unknown fields, untrusted config and provenance redaction.
 
-### Configuration Initialization (Planned)
+### Configuration Initialization
 
-This new capability is tracked independently of the read-only Phase 2 gate and is
-not implemented yet.
+This capability is tracked independently of the read-only Phase 2 gate and is
+implemented through the command bus and console.
 
-- [ ] Define and implement `init [dir]` to create an initial `disenchant.json` in
+- [x] Define and implement `init [dir]` to create an initial `disenchant.json` in
   the supplied directory, or the invocation working directory when `dir` is omitted;
   resolve relative directories from the invocation working directory.
-- [ ] Generate configuration valid under the current schema and accepted by the
+- [x] Generate configuration valid under the current schema and accepted by the
   existing loader. Do not scan or modify source files.
-- [ ] Specify and approve behavior for an existing destination, missing or unsafe
-  directories, symlinks, and write failures before implementation. Never silently
-  overwrite an existing configuration.
-- [ ] Test omitted, explicit relative and explicit absolute directories; validate
+- [x] Approve the destination policy: require an existing non-symlink directory,
+  create exclusively without overwriting, and report directory and write failures.
+  Filesystem checks do not provide race-proof containment.
+- [x] Test omitted, explicit relative and explicit absolute directories; validate
   the generated file through the existing configuration flow; test destination and
   write failures, unchanged existing files, and unchanged source files. Document
-  the command and its resulting behavior once implemented.
+  the command and its resulting behavior.
+
+Initialization writes the explicit configuration defaults. Its `src` path is based
+on the configuration directory; the resolver's omitted-path default is based on the
+invocation directory. It refuses existing destinations and symlink components, but filesystem
+checks are not race-proof; a failed write or close can leave a partial new file.
+The package README documents usage and the failure boundary.
+
+**Verification, 2026-12-01:** The command suite passed 716 tests and 2,605
+assertions with one FIFO test skipped. Style, static analysis, architecture,
+line-length and coverage-isolation checks passed. `composer quality` stopped at
+unit coverage: 89.47% (994/1,111), below the 95% threshold, so it did not reach
+mutation or audit. The production dependency audit passed separately.
 
 ### 2.2 Discovery
 

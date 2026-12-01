@@ -88,8 +88,9 @@ final class ProjectedCommand extends SymfonyCommand
             $dryRun = $options['dry-run'] ?? null;
             $excludes = $options['exclude'] ?? null;
             $format = $options['format'] ?? null;
+            $directory = $arguments['dir'] ?? null;
             if ($format !== null && (!is_string($format) || !OutputFormat::isValid($format))) {
-                $this->write($this->errorOutput($output), 'DIC_USAGE_INVALID');
+                $this->write($this->errorOutput($output), DiagnosticCode::UsageInvalid->message());
 
                 return 2;
             }
@@ -115,6 +116,7 @@ final class ProjectedCommand extends SymfonyCommand
                 || (
                     $dryRun !== null && !is_bool($dryRun)
                 )
+                || ($directory !== null && !is_string($directory))
             ) {
                 throw new InvalidArgumentException('Invalid input.');
             }
@@ -145,6 +147,7 @@ final class ProjectedCommand extends SymfonyCommand
                 $dryRun,
                 $validatedExcludes,
                 $format,
+                $directory,
             );
             $result = $this
                 ->bus
@@ -178,7 +181,7 @@ final class ProjectedCommand extends SymfonyCommand
                 if (!$diagnostic instanceof Diagnostic) {
                     throw new UnexpectedValueException('Invalid diagnostic.');
                 }
-                $this->write($this->errorOutput($output), $diagnostic->code->value);
+                $this->write($this->errorOutput($output), $diagnostic->code->message());
             }
 
             return match ($result->status) {
@@ -198,7 +201,7 @@ final class ProjectedCommand extends SymfonyCommand
             };
         } catch (Throwable) {
             try {
-                $this->write($this->errorOutput($output), 'DIC_INTERNAL');
+                $this->write($this->errorOutput($output), DiagnosticCode::Internal->message());
             } catch (Throwable) {
                 // Reporting itself may fail, including when the pipe is closed.
             }
@@ -261,7 +264,7 @@ final class ProjectedCommand extends SymfonyCommand
 
     private function writeReportLimit(OutputInterface $output): void
     {
-        $this->write($this->errorOutput($output), DiagnosticCode::ReportLimit->value);
+        $this->write($this->errorOutput($output), DiagnosticCode::ReportLimit->message());
     }
 
     private function errorOutput(OutputInterface $output): OutputInterface

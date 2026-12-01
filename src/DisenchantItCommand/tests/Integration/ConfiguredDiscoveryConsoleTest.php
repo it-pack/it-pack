@@ -135,10 +135,10 @@ final class ConfiguredDiscoveryConsoleTest extends TestCase
     public static function discoveryFailures(): array
     {
         return [
-            'empty directory' => [['empty'], 'DIC_DISCOVERY_EMPTY'],
-            'missing file' => [['valid.php', 'missing.php'], 'DIC_PATH_INVALID'],
-            'non PHP file' => [['valid.php', 'other.txt'], 'DIC_PATH_INVALID'],
-            'oversized file' => [['valid.php', 'large.php'], 'DIC_INPUT_LIMIT'],
+            'empty directory' => [['empty'], 'No source files were found.'],
+            'missing file' => [['valid.php', 'missing.php'], 'A specified path is invalid or inaccessible.'],
+            'non PHP file' => [['valid.php', 'other.txt'], 'A specified path is invalid or inaccessible.'],
+            'oversized file' => [['valid.php', 'large.php'], 'The input exceeds the allowed limit.'],
         ];
     }
 
@@ -216,7 +216,7 @@ final class ConfiguredDiscoveryConsoleTest extends TestCase
             self::assertFalse($result['complete']);
             self::assertSame([], $result['findings']);
             self::assertSame([], $result['changes']);
-            self::assertSame("DIC_PATH_INVALID\n", $stderr);
+            self::assertSame("A specified path is invalid or inaccessible.\n", $stderr);
             self::assertStringNotContainsString('private_token', $stdout . $stderr);
             self::assertStringNotContainsString($root, $stdout . $stderr);
             self::assertSame($source, file_get_contents($root . '/source.php'));
@@ -258,7 +258,7 @@ final class ConfiguredDiscoveryConsoleTest extends TestCase
 
             [$exit, $stdout, $stderr] = $this->console($root, '--config=settings.json', 'source/b.php');
             self::assertSame(3, $exit);
-            self::assertSame("DIC_PATH_INVALID\n", $stderr);
+            self::assertSame("A specified path is invalid or inaccessible.\n", $stderr);
 
             [$exit, $stdout, $stderr] = $this->console(
                 $root,

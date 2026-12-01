@@ -20,6 +20,7 @@ use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
+use ItPack\DisenchantItCommand\Adapter\InitialConfigurationWriter;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\ConfigurationUseCase;
@@ -27,6 +28,7 @@ use ItPack\DisenchantItCommand\Command\DetectionUseCase;
 use ItPack\DisenchantItCommand\Command\Diagnostic;
 use ItPack\DisenchantItCommand\Command\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Handler;
+use ItPack\DisenchantItCommand\Command\InitUseCase;
 use ItPack\DisenchantItCommand\Command\Registration;
 use ItPack\DisenchantItCommand\Command\Request;
 use ItPack\DisenchantItCommand\Command\Result;
@@ -55,6 +57,7 @@ $resolver = new ConfigurationResolver(new ConfigurationJsonDecoder(new Validator
 $configuration = new ConfigurationUseCase($resolver, $directory, $environment);
 foreach (CommandName::cases() as $name) {
     $useCase = match ($name) {
+        CommandName::Init => new InitUseCase(new InitialConfigurationWriter(), $directory),
         CommandName::ConfigValidate, CommandName::ConfigExplain => $configuration,
         CommandName::Detect => static fn (Request $request): Result => new DetectionUseCase(
             $resolver,

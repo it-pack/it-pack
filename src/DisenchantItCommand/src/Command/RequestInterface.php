@@ -19,4 +19,5 @@ interface RequestInterface
     public ?array $excludes { get; }
 
     public ?string $format { get; }
+
 }

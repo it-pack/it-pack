@@ -53,7 +53,7 @@ final class ApplicationFailureTest extends TestCase
         $application = $this->application($registry, $bus);
 
         self::assertSame(2, $application->doRun(new ArgvInput(['disenchant', 'fix', ...$arguments]), $output));
-        self::assertSame("DIC_USAGE_INVALID\n", $error->fetch());
+        self::assertSame("Invalid command or options. Use --help for usage.\n", $error->fetch());
     }
 
     /** @return iterable<string, array{list<string>}> */
@@ -81,8 +81,10 @@ final class ApplicationFailureTest extends TestCase
     /** @return iterable<string, array{Throwable, int, string}> */
     public static function failures(): iterable
     {
-        yield 'usage' => [new ConsoleRuntimeException('sensitive'), 2, 'DIC_USAGE_INVALID'];
-        yield 'internal' => [new RuntimeException('sensitive'), 3, 'DIC_INTERNAL'];
+        yield 'usage' => [
+            new ConsoleRuntimeException('sensitive'), 2, 'Invalid command or options. Use --help for usage.',
+        ];
+        yield 'internal' => [new RuntimeException('sensitive'), 3, 'An unexpected error occurred.'];
     }
 
     public function testErrorOutputFailureMapsToInternalFailure(): void

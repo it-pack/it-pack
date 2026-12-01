@@ -491,7 +491,7 @@ final class ConfigurationResolverTest extends TestCase
 
         [$exit, $output, $error] = $this->execute('detect');
         self::assertSame(2, $exit, $output . $error);
-        self::assertStringContainsString('DIC_CONFIG_INVALID', $output . $error);
+        self::assertStringContainsString('The configuration is invalid.', $output . $error);
         self::assertStringNotContainsString('private_token', $output . $error);
         self::assertStringNotContainsString($this->directory, $output . $error);
         self::assertSame($source, file_get_contents($this->directory . '/source.php'));
@@ -854,7 +854,7 @@ final class ConfigurationResolverTest extends TestCase
         file_put_contents($this->directory . '/disenchant.json', $json);
         [$exit, $output, $error] = $this->execute('detect', $arguments, $environment);
         self::assertSame(2, $exit, $json . ': ' . $output . $error);
-        self::assertStringContainsString('DIC_CONFIG_INVALID', $output . $error);
+        self::assertStringContainsString('The configuration is invalid.', $output . $error);
         self::assertStringNotContainsString('secret-payload', $output . $error);
         self::assertStringNotContainsString($this->directory, $output . $error);
         self::assertSame($contents, file_get_contents($source));

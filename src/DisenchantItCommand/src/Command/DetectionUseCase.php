@@ -39,7 +39,7 @@ final readonly class DetectionUseCase implements UseCaseInterface
             throw new ValueError('Unsupported detection command.');
         }
 
-        $failureFormat = OutputFormat::isValid($request->format) ? $request->format : 'json';
+        $failureFormat = OutputFormat::isValid($request->format) ? $request->format : 'text';
         try {
             $configuration = $this->resolver->resolve(
                 $this->directory,

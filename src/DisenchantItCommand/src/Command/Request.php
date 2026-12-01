@@ -8,7 +8,7 @@ use InvalidArgumentException;
 use JsonSerializable;
 
 /** Programmatic input; null lists mean absent, [] means explicitly empty. */
-final readonly class Request implements RequestInterface, JsonSerializable
+final readonly class Request implements InitRequestInterface, JsonSerializable
 {
     /**
      * @param ?list<string> $paths
@@ -21,6 +21,7 @@ final readonly class Request implements RequestInterface, JsonSerializable
         public ?bool $dryRun = null,
         public ?array $excludes = null,
         public ?string $format = null,
+        public ?string $directory = null,
     ) {
         if ($paths !== null
             && (!array_is_list($paths) || array_any($paths, static fn (mixed $path): bool => !is_string($path)))) {
@@ -42,11 +43,17 @@ final readonly class Request implements RequestInterface, JsonSerializable
         if ($format !== null && (!$command->supportsFormat() || !OutputFormat::isValid($format))) {
             throw new InvalidArgumentException('Invalid output format.');
         }
+        if ($directory !== null && $command !== CommandName::Init) {
+            throw new InvalidArgumentException('Directory is only supported by init.');
+        }
+        if ($command === CommandName::Init && $config !== null) {
+            throw new InvalidArgumentException('Init does not accept a configuration file.');
+        }
     }
 
     /**
      * @return array{command: string, paths: ?list<string>, config: ?string, dryRun: ?bool,
-     *     excludes: ?list<string>, format: ?string}
+     *     excludes: ?list<string>, format: ?string, directory: ?string}
      */
     public function jsonSerialize(): array
     {
@@ -57,6 +64,7 @@ final readonly class Request implements RequestInterface, JsonSerializable
             'dryRun' => $this->dryRun,
             'excludes' => $this->excludes,
             'format' => $this->format,
+            'directory' => $this->directory,
         ];
     }
 }

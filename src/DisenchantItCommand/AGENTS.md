@@ -30,7 +30,8 @@ this command package.
   production dependency or a filesystem sandbox. Installation is intended via
   `require-dev`; Composer keywords are a reminder, not enforcement.
 - `detect` scans source read-only. `config:validate` and `config:explain` resolve
-  configuration without scanning source. `check` and `fix` currently return
+  configuration without scanning source; `init` creates configuration without
+  scanning source. `check` and `fix` currently return
   placeholder errors. Do not describe planned behavior as implemented.
 - CommandIt, ConfigureIt, Symfony Console and Finder, and the DisenchantIt SDK
   are current integrations. Full optional RunIt integration is not implemented;
@@ -77,8 +78,9 @@ current implementation. Do not invent missing documentation or contracts.
 
 ## Safety And Configuration
 
-- Preserve read-only behavior for detection and configuration commands. Any future
-  mutation belongs to explicitly implemented and tested workflows, not detection.
+- Preserve read-only behavior for detection and configuration inspection commands.
+  Configuration creation belongs to the explicitly tested `init` workflow; any
+  future source mutation belongs to explicit workflows, not detection.
   Relocating literals must not change program behavior.
 - Respect the documented configuration precedence, per-field overrides,
   provenance, schema version, size limits, and path origins. Omitted lists and
