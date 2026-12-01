@@ -444,9 +444,29 @@ line-length, and PhpArkitect checks all pass.
 
 **Gate**
 
-- [ ] Resolved configuration and discovered paths are reproducible; invalid input fails
+- [x] Resolved configuration and discovered paths are reproducible; invalid input fails
   before writes, and explain output does not disclose secrets. Verify the read-only
   executable flow as well as component behavior; check/fix safety remains in Phase 4.
+
+**Gate evidence, 2026-12-01:** `ConfiguredDiscoveryConsoleTest` compares redacted
+configuration explanations and complete read-only detection results from different
+invocation directories, accounting for the documented invocation-relative finding
+paths. It checks that source and configuration bytes are unchanged. `PhaseTwoGateTest`
+also checks that file-provided paths and exclusions are redacted in both explanation
+formats while retaining their provenance. Existing component and executable tests
+cover invalid configuration and discovery inputs, failures without partial findings,
+and unchanged source files. This is evidence for the read-only Phase 2 gate, not a
+race-proof containment guarantee or evidence for the unimplemented Phase 4 check/fix
+and dry-run operations; their dogfooding item above remains open.
+
+On PHP 8.5.13, the command package test suite passed 555 tests / 2,201 assertions with
+one environment-dependent FIFO timing test skipped. Static analysis, architecture,
+coding style, line-length, Composer validation and production dependency audit passed.
+The full dependency audit found no vulnerabilities and reported the abandoned dev
+dependency `doctrine/annotations`. `composer coverage` passed and coverage isolation
+passed, but the unit statement threshold failed at 91.83% (966/1,052) against 95%.
+Mutation and the complete `composer quality` pipeline were not rerun; the package-wide
+quality gate therefore remains unverified and the coverage threshold remains open.
 
 ## Phase 3: Detection And Reporting
 

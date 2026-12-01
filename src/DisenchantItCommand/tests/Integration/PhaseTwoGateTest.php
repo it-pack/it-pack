@@ -127,6 +127,8 @@ final class PhaseTwoGateTest extends TestCase
                 self::assertIsArray($result['configuration']);
                 self::assertSame(['value' => 7, 'origin' => 'environment'], $result['configuration']['minOccurrences']);
                 self::assertSame(['value' => 'json', 'origin' => 'cli'], $result['configuration']['output.format']);
+                self::assertSame(['value' => '[redacted]', 'origin' => 'file'], $result['configuration']['paths']);
+                self::assertSame(['value' => '[redacted]', 'origin' => 'file'], $result['configuration']['exclude']);
                 self::assertSame(
                     ['value' => '[redacted]', 'origin' => 'file'],
                     $result['configuration']['semconv.path'],
@@ -134,6 +136,8 @@ final class PhaseTwoGateTest extends TestCase
             } else {
                 self::assertStringContainsString('minOccurrences: 7 (environment)', $output);
                 self::assertStringContainsString('output.format: "text" (cli)', $output);
+                self::assertStringContainsString('paths: "[redacted]" (file)', $output);
+                self::assertStringContainsString('exclude: "[redacted]" (file)', $output);
                 self::assertStringContainsString('semconv.path: "[redacted]" (file)', $output);
             }
         }

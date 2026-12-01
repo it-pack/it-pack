@@ -24,10 +24,24 @@ final class ConfiguredDiscoveryConsoleTest extends TestCase
         file_put_contents($root . '/project/settings.json', $config);
 
         try {
+            $baseline = null;
+            $explanation = null;
             foreach ([
                 [$root, '--config=project/settings.json', 'project/source/a.php'],
                 [$root . '/project', '--config=settings.json', 'source/a.php'],
             ] as [$cwd, $configOption, $expectedPath]) {
+                [$exit, $stdout, $stderr] = ConsoleProcess::run($cwd, 'config:explain', $configOption, '--format=json');
+                self::assertSame(0, $exit, $stderr);
+                self::assertSame('', $stderr);
+                $resolved = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+                self::assertIsArray($resolved);
+                if ($explanation === null) {
+                    $explanation = $resolved;
+                } else {
+                    self::assertSame($explanation, $resolved);
+                }
+                self::assertStringNotContainsString($root, $stdout);
+
                 foreach ([[], [$expectedPath]] as $paths) {
                     [$exit, $stdout, $stderr] = $this->console($cwd, $configOption, ...$paths);
                     self::assertSame(0, $exit, $stderr);
@@ -40,9 +54,16 @@ final class ConfiguredDiscoveryConsoleTest extends TestCase
                     self::assertSame(1, $result['counts']['files']);
                     self::assertIsArray($result['findings']);
                     self::assertNotEmpty($result['findings']);
-                    foreach ($result['findings'] as $finding) {
+                    foreach ($result['findings'] as $index => $finding) {
                         self::assertIsArray($finding);
                         self::assertSame($expectedPath, $finding['path']);
+                        $finding['path'] = 'source/a.php';
+                        $result['findings'][$index] = $finding;
+                    }
+                    if ($baseline === null) {
+                        $baseline = $result;
+                    } else {
+                        self::assertSame($baseline, $result);
                     }
                     self::assertSame([], $result['changes']);
                     self::assertStringNotContainsString('private_token', $stdout);
