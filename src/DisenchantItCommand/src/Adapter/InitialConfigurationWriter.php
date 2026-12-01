@@ -6,10 +6,14 @@ namespace ItPack\DisenchantItCommand\Adapter;
 
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Contract\InitialConfigurationWriterInterface;
+use ItPack\DisenchantItCommand\Contract\StreamAccessInterface;
 use RuntimeException;
 
 final readonly class InitialConfigurationWriter implements InitialConfigurationWriterInterface
 {
+    public function __construct(private StreamAccessInterface $streamAccess)
+    {
+    }
     public function write(string $directory): void
     {
         if ($directory === '' || str_contains($directory, "\0") || str_contains($directory, '://')
@@ -32,7 +36,7 @@ final readonly class InitialConfigurationWriter implements InitialConfigurationW
         if (is_link($path)) {
             throw new RuntimeException('Cannot create configuration.');
         }
-        $stream = @fopen($path, 'xb');
+        $stream = $this->streamAccess->open($path, 'xb');
         if ($stream === false) {
             throw new RuntimeException('Cannot create configuration.');
         }
@@ -49,10 +53,11 @@ final readonly class InitialConfigurationWriter implements InitialConfigurationW
             }
             JSON;
         $contents .= "\n";
-        $written = @fwrite($stream, $contents);
-        $flushed = @fflush($stream);
-        $closed = @fclose($stream);
+        $written = $this->streamAccess->write($stream, $contents);
+        $flushed = $this->streamAccess->flush($stream);
+        $closed = $this->streamAccess->close($stream);
         if ($written !== strlen($contents) || !$flushed || !$closed) {
+            @unlink($path);
             throw new RuntimeException('Cannot write configuration.');
         }
     }

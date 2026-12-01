@@ -6,10 +6,13 @@ namespace Tests\Unit\Adapter;
 
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use InvalidArgumentException;
+use ItPack\DisenchantItCommand\Adapter\DefaultStreamAccess;
 use ItPack\DisenchantItCommand\Adapter\InitialConfigurationWriter;
+use ItPack\DisenchantItCommand\Contract\StreamAccessInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 #[CoversClass(InitialConfigurationWriter::class)]
 final class InitialConfigurationWriterTest extends TestCase
@@ -36,7 +39,7 @@ final class InitialConfigurationWriterTest extends TestCase
         try {
             self::assertTrue(chdir($root));
             try {
-                new InitialConfigurationWriter()->write($destination);
+                new InitialConfigurationWriter(new DefaultStreamAccess())->write($destination);
                 self::fail('Symlink destination was accepted.');
             } catch (InvalidArgumentException) {
                 self::assertFileDoesNotExist($root . '/target/disenchant.json');
@@ -60,13 +63,48 @@ final class InitialConfigurationWriterTest extends TestCase
         mkdir($root . '/target');
         try {
             self::assertTrue(chdir($root));
-            new InitialConfigurationWriter()->write('target');
+            new InitialConfigurationWriter(new DefaultStreamAccess())->write('target');
             self::assertFileExists($root . '/target/disenchant.json');
         } finally {
             chdir($cwd);
             @unlink($root . '/target/disenchant.json');
             rmdir($root . '/target');
             rmdir($root);
+        }
+    }
+
+    public function testFailedWriteRemovesPartialConfiguration(): void
+    {
+        $directory = sys_get_temp_dir() . '/init-writer-' . bin2hex(random_bytes(8));
+        mkdir($directory);
+        $path = $directory . '/disenchant.json';
+
+        $streamAccess = $this->createMock(StreamAccessInterface::class);
+        $streamAccess
+            ->method('open')
+            ->willReturnCallback(
+                /** @param string $path @param string $mode @return resource|false */
+                function (string $path, string $mode): mixed {
+                    return @fopen($path, 'c+');
+                },
+            );
+        $streamAccess->method('write')->willReturn(0);
+        $streamAccess->method('flush')->willReturn(true);
+        $streamAccess->method('close')->willReturn(true);
+
+        try {
+            $writer = new InitialConfigurationWriter($streamAccess);
+            try {
+                $writer->write($directory);
+                self::fail('Expected write to fail.');
+            } catch (RuntimeException $e) {
+                self::assertSame('Cannot write configuration.', $e->getMessage());
+            }
+
+            self::assertFileDoesNotExist($path);
+        } finally {
+            @unlink($path);
+            rmdir($directory);
         }
     }
 }
