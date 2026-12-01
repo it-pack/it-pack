@@ -143,12 +143,8 @@ final class SourceReaderTest extends TestCase
         file_put_contents($this->root . '/source.php', 'abc');
         symlink($this->root . '/source.php', $this->root . '/link.php');
         $reader = new SourceReader($this->root);
-        try {
-            $reader->read([$path], 10, 10);
-            self::fail('Unsafe path was accepted.');
-        } catch (RuntimeException $exception) {
-            self::assertNotSame('', $exception->getMessage());
-        }
+        $this->expectException(RuntimeException::class);
+        $reader->read([$path], 10, 10);
     }
 
     public function testRejectsInvalidRoot(): void

@@ -43,9 +43,10 @@ final class ConfigurationJsonDecoderTest extends TestCase
         for ($i = 0; $i <= 31; $i++) {
             $control = chr($i);
             foreach (['paths', 'exclude', 'semconv.path'] as $field) {
-                $json = $field === 'semconv.path'
-                    ? '{"semconv":{"path":"' . $control . '"}}'
-                    : '{"' . $field . '":["' . $control . '"]}';
+                $config = $field === 'semconv.path'
+                    ? ['version' => 1, 'semconv' => ['path' => $control]]
+                    : ['version' => 1, $field => [$control]];
+                $json = json_encode($config, JSON_THROW_ON_ERROR);
                 $data[$field . ' control ' . dechex($i)] = [$json];
             }
         }

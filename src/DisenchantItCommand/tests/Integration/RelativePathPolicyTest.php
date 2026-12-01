@@ -53,10 +53,11 @@ final class RelativePathPolicyTest extends TestCase
                 'finding' => new Finding($path),
                 default => self::fail('Unknown stage.'),
             };
-            self::fail('Invalid path was accepted.');
         } catch (RuntimeException|InvalidArgumentException $exception) {
             self::assertNotSame('', $exception->getMessage());
+            return;
         }
+        self::fail('Invalid path was accepted.');
     }
 
     public function testUnicodeFilePassesAllStagesAndRootIsDiscoveryOnly(): void
