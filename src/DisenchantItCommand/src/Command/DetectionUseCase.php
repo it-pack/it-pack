@@ -67,6 +67,7 @@ final readonly class DetectionUseCase implements UseCaseInterface
                 || ($verification['syntax'] ?? null) !== false || ($semconv['enabled'] ?? null) !== false) {
                 throw new InvalidArgumentException('Unsupported detection configuration.');
             }
+            $format = $request->format ?? $configFormat ?? 'text';
         } catch (InvalidArgumentException | ValueError) {
             return $this->failure(Status::Invalid, DiagnosticCode::ConfigInvalid, $format);
         } catch (RuntimeException) {

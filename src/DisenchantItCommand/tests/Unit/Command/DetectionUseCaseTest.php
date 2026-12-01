@@ -317,6 +317,17 @@ final class DetectionUseCaseTest extends TestCase
 
     public function testFormatFromConfigWhenRequestFormatNull(): void
     {
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willReturn([
+            'values' => [
+                'output' => ['format' => 'json', 'includeSourceDetails' => false],
+                'promotion' => ['fqcn' => false],
+                'verification' => ['syntax' => false],
+                'semconv' => ['enabled' => false, 'path' => null],
+                'minOccurrences' => 1,
+            ],
+            'origins' => [],
+        ]);
         $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
         $discovery->method('discover')->willThrowException(new DiscoveryEmptyException('empty'));
         $discoveryFactory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
@@ -325,7 +336,7 @@ final class DetectionUseCaseTest extends TestCase
         $reader->method('read')->willReturn([]);
 
         $result = new DetectionUseCase(
-            $this->resolver(),
+            $resolver,
             $discoveryFactory,
             $reader,
             new DisenchanterFactory(),
@@ -335,6 +346,7 @@ final class DetectionUseCaseTest extends TestCase
 
         self::assertSame(Status::Failed, $result->status);
         self::assertSame(DiagnosticCode::DiscoveryEmpty, $result->diagnostics[0]->code);
+        self::assertSame('json', $result->outputFormat);
     }
 
     private function resolver(): ConfigurationResolver
