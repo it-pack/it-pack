@@ -105,9 +105,9 @@ final class FileSemConvStoreTest extends Unit
         self::assertIsString($resolvedDir);
         $path = $resolvedDir . '/registry.php';
         file_put_contents($path, 'partial');
+        chmod($dir, 0o555);
         set_error_handler(static fn (int $errno, string $errstr): bool => true);
         try {
-            chmod($path, 0o444);
             $store = new FileSemConvStore($path);
             $threw = false;
             try {
@@ -116,10 +116,10 @@ final class FileSemConvStoreTest extends Unit
                 $threw = true;
             }
             self::assertTrue($threw);
-            self::assertFileDoesNotExist($path);
+            self::assertSame('partial', file_get_contents($path));
         } finally {
             restore_error_handler();
-            @chmod($path, 0o644);
+            @chmod($dir, 0o777);
             @unlink($path);
             @rmdir($resolvedDir);
         }

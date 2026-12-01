@@ -49,10 +49,11 @@ final readonly class FileSemConvStore implements SemConvStoreInterface
             }
         }
 
+        $tmp = $this->path . '.tmp.' . bin2hex(random_bytes(4));
         /** @phpstan-ignore-next-line */
-        $written = file_put_contents($this->path, $source);
-        if ($written === false) {
-            @unlink($this->path);
+        $written = file_put_contents($tmp, $source);
+        if ($written === false || !rename($tmp, $this->path)) {
+            @unlink($tmp);
             throw new RuntimeException("Failed to write SemConv store: {$this->path}");
         }
     }
