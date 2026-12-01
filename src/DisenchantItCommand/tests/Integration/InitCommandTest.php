@@ -114,9 +114,11 @@ final class InitCommandTest extends TestCase
 
     public function testAbsoluteDirectory(): void
     {
-        [$exit, , $error] = ConsoleProcess::run($this->root, 'init', $this->root . '/target');
+        $root = realpath($this->root);
+        self::assertIsString($root);
+        [$exit, , $error] = ConsoleProcess::run($root, 'init', $root . '/target');
         self::assertSame(0, $exit, $error);
-        self::assertFileExists($this->root . '/target/disenchant.json');
+        self::assertFileExists($root . '/target/disenchant.json');
     }
 
     public function testExistingFileIsNeverOverwritten(): void

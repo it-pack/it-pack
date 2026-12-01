@@ -39,7 +39,7 @@ final readonly class DetectionUseCase implements UseCaseInterface
             throw new ValueError('Unsupported detection command.');
         }
 
-        $failureFormat = OutputFormat::isValid($request->format) ? $request->format : 'text';
+        $format = 'text';
         try {
             $configuration = $this->resolver->resolve(
                 $this->directory,
@@ -54,22 +54,23 @@ final readonly class DetectionUseCase implements UseCaseInterface
             $verification = $values['verification'] ?? null;
             $semconv = $values['semconv'] ?? null;
             $minimum = $values['minOccurrences'] ?? null;
+            $requestedFormat = $request->format ?? (is_array($output) ? ($output['format'] ?? 'text') : 'text');
+            if (!OutputFormat::isValid($requestedFormat)) {
+                throw new InvalidArgumentException('Invalid output format.');
+            }
+            $format = $requestedFormat;
             if (!is_array($output) || !is_array($promotion) || !is_array($verification) || !is_array($semconv)
                 || !is_int($minimum) || $minimum < 1 || !is_bool($promotion['fqcn'] ?? null)
                 || ($output['includeSourceDetails'] ?? null) !== false
                 || ($verification['syntax'] ?? null) !== false || ($semconv['enabled'] ?? null) !== false) {
                 throw new InvalidArgumentException('Unsupported detection configuration.');
             }
-            $format = $request->format ?? ($output['format'] ?? null);
-            if (!OutputFormat::isValid($format)) {
-                throw new InvalidArgumentException('Invalid output format.');
-            }
         } catch (InvalidArgumentException | ValueError) {
-            return $this->failure(Status::Invalid, DiagnosticCode::ConfigInvalid, $failureFormat);
+            return $this->failure(Status::Invalid, DiagnosticCode::ConfigInvalid, $format);
         } catch (RuntimeException) {
-            return $this->failure(Status::Failed, DiagnosticCode::ConfigRead, $failureFormat);
+            return $this->failure(Status::Failed, DiagnosticCode::ConfigRead, 'text');
         } catch (Throwable) {
-            return $this->failure(Status::Failed, DiagnosticCode::Internal, $failureFormat);
+            return $this->failure(Status::Failed, DiagnosticCode::Internal, 'text');
         }
 
         try {
