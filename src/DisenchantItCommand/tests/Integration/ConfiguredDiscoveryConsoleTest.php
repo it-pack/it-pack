@@ -47,7 +47,7 @@ final class ConfiguredDiscoveryConsoleTest extends TestCase
 
                 $pathModes = $explicitFirst ? [[$expectedPath], []] : [[], [$expectedPath]];
                 foreach ($pathModes as $paths) {
-                    [$exit, $stdout, $stderr] = $this->console($cwd, $configOption, ...$paths);
+                    [$exit, $stdout, $stderr] = $this->console($cwd, $configOption, '--format=json', ...$paths);
                     self::assertSame(0, $exit, $stderr);
                     self::assertSame('', $stderr);
                     $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
@@ -159,6 +159,7 @@ final class ConfiguredDiscoveryConsoleTest extends TestCase
             [$firstExit, $first, $firstError] = $this->console(
                 $root,
                 '--config=settings.json',
+                '--format=json',
                 'source/b.php',
                 'source',
                 'source/a.php',
@@ -166,6 +167,7 @@ final class ConfiguredDiscoveryConsoleTest extends TestCase
             [$secondExit, $second, $secondError] = $this->console(
                 $root,
                 '--config=settings.json',
+                '--format=json',
                 'source/a.php',
                 'source/b.php',
                 'source',
@@ -242,7 +244,7 @@ final class ConfiguredDiscoveryConsoleTest extends TestCase
             . '"exclude":["source/b.php"],"output":{"format":"json"}}');
 
         try {
-            [$exit, $stdout, $stderr] = $this->console($root, '--config=settings.json');
+            [$exit, $stdout, $stderr] = $this->console($root, '--config=settings.json', '--format=json');
             self::assertSame(0, $exit, $stderr);
             self::assertSame('', $stderr);
             $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
@@ -263,6 +265,7 @@ final class ConfiguredDiscoveryConsoleTest extends TestCase
             [$exit, $stdout, $stderr] = $this->console(
                 $root,
                 '--config=settings.json',
+                '--format=json',
                 '--exclude=source/a.php',
                 'source/b.php',
             );

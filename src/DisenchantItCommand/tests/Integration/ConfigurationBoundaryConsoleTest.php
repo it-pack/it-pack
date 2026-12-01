@@ -83,6 +83,7 @@ final class ConfigurationBoundaryConsoleTest extends TestCase
                 $root,
                 'detect',
                 '--config=config/settings.json',
+                '--format=json',
                 ...$arguments,
             );
             self::assertSame(0, $exit, $stderr);
