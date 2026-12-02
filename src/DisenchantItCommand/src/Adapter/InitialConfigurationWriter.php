@@ -14,6 +14,7 @@ final readonly class InitialConfigurationWriter implements InitialConfigurationW
     public function __construct(private StreamAccessInterface $streamAccess)
     {
     }
+
     public function write(string $directory): void
     {
         if ($directory === '' || str_contains($directory, "\0") || str_contains($directory, '://')

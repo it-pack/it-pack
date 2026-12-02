@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Command;
 
-use JsonSerializable;
-
 /** Diagnostics contain codes only; renderers own safe, fixed messages. */
-final readonly class Diagnostic implements JsonSerializable
+final readonly class Diagnostic implements DiagnosticInterface
 {
     public function __construct(public DiagnosticCode $code)
     {

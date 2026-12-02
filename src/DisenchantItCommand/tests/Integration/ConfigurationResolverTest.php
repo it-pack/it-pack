@@ -169,8 +169,8 @@ final class ConfigurationResolverTest extends TestCase
         try {
             $this->resolver()->resolve($this->directory . $suffix, null, paths: []);
             self::fail('Expected invalid configuration.');
-        } catch (InvalidArgumentException $error) {
-            self::assertSame('Invalid configuration.', $error->getMessage());
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            self::assertSame('Invalid configuration.', $invalidArgumentException->getMessage());
         }
     }
 
@@ -529,8 +529,8 @@ final class ConfigurationResolverTest extends TestCase
         try {
             $this->resolver()->resolve($this->directory, null, $environment);
             self::fail('Expected invalid environment.');
-        } catch (InvalidArgumentException $error) {
-            self::assertSame('Invalid configuration.', $error->getMessage());
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            self::assertSame('Invalid configuration.', $invalidArgumentException->getMessage());
         }
     }
 
@@ -612,8 +612,8 @@ final class ConfigurationResolverTest extends TestCase
         try {
             $this->resolver()->resolve($this->directory, null, paths: ['src'], excludes: []);
             self::fail('Expected invalid configuration.');
-        } catch (InvalidArgumentException $error) {
-            self::assertSame('Invalid configuration.', $error->getMessage());
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            self::assertSame('Invalid configuration.', $invalidArgumentException->getMessage());
         }
         [$exit] = $this->execute('config:validate');
         self::assertSame(2, $exit);
@@ -650,8 +650,8 @@ final class ConfigurationResolverTest extends TestCase
                 [],
             );
             self::fail('Expected invalid configuration.');
-        } catch (ValueError $error) {
-            self::assertSame('Invalid configuration.', $error->getMessage());
+        } catch (ValueError $valueError) {
+            self::assertSame('Invalid configuration.', $valueError->getMessage());
         }
         self::assertSame($contents, file_get_contents($source));
     }
@@ -679,8 +679,8 @@ final class ConfigurationResolverTest extends TestCase
                 excludes: $exclusion ? [$path] : null,
             );
             self::fail('Expected invalid configuration.');
-        } catch (InvalidArgumentException $error) {
-            self::assertSame('Invalid configuration.', $error->getMessage());
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            self::assertSame('Invalid configuration.', $invalidArgumentException->getMessage());
         }
     }
 

@@ -8,10 +8,12 @@ use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\ConfigurationUseCase;
+use ItPack\DisenchantItCommand\Command\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\InitRequestInterface;
 use ItPack\DisenchantItCommand\Command\InitUseCase;
 use ItPack\DisenchantItCommand\Command\Request;
 use ItPack\DisenchantItCommand\Command\RequestInterface;
+use ItPack\DisenchantItCommand\Command\ResultFactory;
 use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use ItPack\DisenchantItCommand\Contract\InitialConfigurationWriterInterface;
@@ -26,10 +28,15 @@ final class InitUseCaseTest extends TestCase
     {
         $request = new class () implements RequestInterface {
             public CommandName $command { get => CommandName::ConfigValidate; }
+
             public ?array $paths { get => null; }
+
             public ?string $config { get => null; }
+
             public ?bool $dryRun { get => null; }
+
             public ?array $excludes { get => null; }
+
             public ?string $format { get => null; }
         };
         $resolver = self::createStub(ConfigurationResolverInterface::class);
@@ -44,16 +51,25 @@ final class InitUseCaseTest extends TestCase
     {
         $request = new class () implements RequestInterface {
             public CommandName $command { get => CommandName::Init; }
+
             public ?array $paths { get => null; }
+
             public ?string $config { get => null; }
+
             public ?bool $dryRun { get => null; }
+
             public ?array $excludes { get => null; }
+
             public ?string $format { get => null; }
         };
         $writer = $this->createMock(InitialConfigurationWriterInterface::class);
         $writer->expects($this->never())->method('write');
         $this->expectException(InvalidArgumentException::class);
-        new InitUseCase($writer, '/tmp')($request);
+        new InitUseCase(
+            $writer,
+            '/tmp',
+            new ResultFactory(),
+        )($request);
     }
 
     /** @return iterable<string, array{?array<int, string>, ?string, ?bool, ?array<int, string>, ?string}> */
@@ -83,6 +99,7 @@ final class InitUseCaseTest extends TestCase
     ): void {
         $request = new class ($paths, $config, $dryRun, $excludes, $format) implements InitRequestInterface {
             public CommandName $command { get => CommandName::Init; }
+
             public ?string $directory { get => null; }
 
             /** @param ?list<string> $paths
@@ -100,12 +117,77 @@ final class InitUseCaseTest extends TestCase
         $writer = $this->createMock(InitialConfigurationWriterInterface::class);
         $writer->expects($this->never())->method('write');
         $this->expectException(InvalidArgumentException::class);
-        new InitUseCase($writer, '/tmp')($request);
+        new InitUseCase(
+            $writer,
+            '/tmp',
+            new ResultFactory(),
+        )($request);
     }
 
     public function testInitRequestRejectsConfig(): void
     {
         $this->expectException(InvalidArgumentException::class);
         new Request(CommandName::Init, config: 'ignored.json');
+    }
+
+    /** @return iterable<string, array{?string, ?string, ?string, bool}> */
+    /* @param ?string $workingDirectory
+     * @param ?string $directory
+     * @param ?string $expectedWrittenDirectory
+     * @param bool $expectsWrite
+     */
+    public static function initDirectoryContainmentCases(): iterable
+    {
+        yield 'root accepts absolute child' => ['/work', '/work/sub', '/work/sub', true];
+        yield 'root rejects sibling' => ['/work', '/work-other', null, false];
+        yield 'root slash accepts absolute child' => ['/', '/tmp', '/tmp', true];
+        yield 'trailing slash root accepts child' => ['/work/', '/work/sub', '/work/sub', true];
+        yield 'empty directory rejected' => ['/work', '', null, false];
+        yield 'dot dot rejected' => ['/work', '/work/../etc', null, false];
+        yield 'missing root is not bypassed' => ['', '/tmp', null, false];
+    }
+
+    /**
+     * @param ?string $workingDirectory
+     * @param ?string $directory
+     * @param ?string $expectedWrittenDirectory
+     * @param bool $expectsWrite
+     */
+    #[DataProvider('initDirectoryContainmentCases')]
+    #[CodeceptionDataProvider('initDirectoryContainmentCases')]
+    public function testInitDirectoryContainment(
+        ?string $workingDirectory,
+        ?string $directory,
+        ?string $expectedWrittenDirectory,
+        bool $expectsWrite,
+    ): void {
+        $originalCwd = getcwd();
+        if ($originalCwd === false) {
+            $originalCwd = '/';
+        }
+        try {
+            chdir('/usr');
+            $request = new Request(CommandName::Init, directory: $directory);
+            $writer = $this->createMock(InitialConfigurationWriterInterface::class);
+            if ($expectsWrite) {
+                $writer->expects($this->once())->method('write')->with($expectedWrittenDirectory);
+            } else {
+                $writer->expects($this->never())->method('write');
+            }
+            $result = new InitUseCase(
+                $writer,
+                $workingDirectory ?? '',
+                new ResultFactory(),
+            )($request);
+            self::assertSame($expectsWrite ? Status::Success : Status::Invalid, $result->status);
+            if (!$expectsWrite) {
+                self::assertSame([DiagnosticCode::PathInvalid], array_map(
+                    static fn (mixed $diagnostic): mixed => $diagnostic->code,
+                    $result->diagnostics,
+                ));
+            }
+        } finally {
+            chdir($originalCwd);
+        }
     }
 }

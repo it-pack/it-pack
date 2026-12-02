@@ -21,10 +21,14 @@ use ItPack\CommandIt\Domain\Command;
 use ItPack\CommandIt\Domain\CommandInput;
 use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
 use ItPack\DisenchantItCommand\Command\Change;
+use ItPack\DisenchantItCommand\Command\ChangeInterface;
 use ItPack\DisenchantItCommand\Command\CommandName;
+use ItPack\DisenchantItCommand\Command\ConfigurationExplanationInterface;
 use ItPack\DisenchantItCommand\Command\Diagnostic;
 use ItPack\DisenchantItCommand\Command\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\DiagnosticInterface;
 use ItPack\DisenchantItCommand\Command\Finding;
+use ItPack\DisenchantItCommand\Command\FindingInterface;
 use ItPack\DisenchantItCommand\Command\Handler;
 use ItPack\DisenchantItCommand\Command\Registration;
 use ItPack\DisenchantItCommand\Command\Request;
@@ -35,7 +39,6 @@ use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Command\UseCaseInterface;
 use ItPack\DisenchantItCommand\Console\Application;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
-use JsonSerializable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -159,16 +162,16 @@ final class ConsoleProjectionTest extends TestCase
             /** @var array<string, int> */
             public array $counts { get => $this->base->counts; }
 
-            /** @var list<JsonSerializable> */
+            /** @var list<DiagnosticInterface> */
             public array $diagnostics { get => $this->base->diagnostics; }
 
-            /** @var list<JsonSerializable> */
+            /** @var list<FindingInterface> */
             public array $findings { get => $this->base->findings; }
 
-            /** @var list<JsonSerializable> */
+            /** @var list<ChangeInterface> */
             public array $changes { get => $this->base->changes; }
 
-            public ?JsonSerializable $configuration { get => $this->base->configuration; }
+            public ?ConfigurationExplanationInterface $configuration { get => $this->base->configuration; }
 
             public function __construct(private readonly Result $base)
             {

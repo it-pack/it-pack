@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Command;
 
 use InvalidArgumentException;
-use JsonSerializable;
 
 /** A planned destination, never proposed source bytes. */
-final readonly class Change implements JsonSerializable
+final readonly class Change implements ChangeInterface
 {
     use ReportMetadataValidation;
 

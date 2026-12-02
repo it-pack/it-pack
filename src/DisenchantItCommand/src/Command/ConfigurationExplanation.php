@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Command;
 
 use InvalidArgumentException;
-use JsonSerializable;
 
 /** A deliberately lossy report: paths and arbitrary strings are never disclosed. */
-final readonly class ConfigurationExplanation implements JsonSerializable
+final readonly class ConfigurationExplanation implements ConfigurationExplanationInterface
 {
     private const array FIELDS = [
         'version', 'paths', 'exclude', 'minOccurrences', 'promotion.fqcn',

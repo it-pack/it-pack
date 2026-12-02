@@ -10,6 +10,9 @@ use ItPack\CommandIt\Contract\Command\CommandResultInterface;
 use ItPack\CommandIt\Domain\ValueObject\CommandName as CommandItCommandName;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\ConfigurationExplanation;
+use ItPack\DisenchantItCommand\Command\ConfigurationExplanationInterface;
+use ItPack\DisenchantItCommand\Command\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\DiagnosticInterface;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
@@ -20,7 +23,9 @@ use ReflectionMethod;
 use RuntimeException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
 use UnexpectedValueException;
 
 #[CoversClass(ProjectedCommand::class)]
@@ -91,6 +96,66 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
         $text = $method->invoke($command, $result);
         self::assertIsString($text);
         self::assertStringContainsString('config:explain: success', $text);
+    }
+
+    public function testExecuteAcceptsAlternateDiagnosticImplementation(): void
+    {
+        $definition = $this->definition();
+        $bus = $this->bus();
+        $result = new Result(
+            CommandName::Detect,
+            Status::Invalid,
+            false,
+            diagnostics: [
+                new class (DiagnosticCode::Internal) implements DiagnosticInterface {
+                    public function __construct(public DiagnosticCode $code)
+                    {
+                    }
+                    /** @return array{code: string} */
+                    public function jsonSerialize(): array
+                    {
+                        return ['code' => $this->code->value];
+                    }
+                },
+            ],
+        );
+        $bus->method('dispatch')->willReturn($this->payloadResult($result));
+
+        $command = new ProjectedCommand($definition, $bus);
+        $method = new ReflectionMethod($command, 'execute');
+
+        $input = new ArrayInput([]);
+        $output = new ConsoleOutput(OutputInterface::VERBOSITY_NORMAL);
+
+        $exitCode = $method->invoke($command, $input, $output);
+        self::assertSame(2, $exitCode);
+    }
+
+    public function testFormatTextAcceptsAlternateConfigurationExplanation(): void
+    {
+        $definition = $this->definition();
+        $command = new ProjectedCommand($definition, $this->bus());
+
+        $explanation = new class () implements ConfigurationExplanationInterface {
+            /** @return array<string, array{value: string, origin: string}> */
+            public function jsonSerialize(): array
+            {
+                return ['output.format' => ['value' => 'json', 'origin' => 'default']];
+            }
+        };
+        $result = new Result(
+            CommandName::ConfigExplain,
+            Status::Success,
+            true,
+            configuration: $explanation,
+        );
+
+        $method = new ReflectionMethod($command, 'formatText');
+
+        $text = $method->invoke($command, $result);
+        self::assertIsString($text);
+        self::assertStringContainsString('config:explain: success', $text);
+        self::assertStringContainsString('output.format: "json" (default)', $text);
     }
 
     public function testSerializePayloadNonArrayFindingsThrowsUnexpectedValueException(): void
