@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
-use ItPack\DisenchantItCommand\Command\CommandName;
-use ItPack\DisenchantItCommand\Command\RequestInterface;
+use ItPack\DisenchantItCommand\Command\Request\CommandName;
+use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
 
 final readonly class ConfigurationRequestFixture implements RequestInterface
 {

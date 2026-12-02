@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Command;
 
-use ItPack\DisenchantItCommand\Command\ApplicationStatus;
-use ItPack\DisenchantItCommand\Command\Status;
-use ItPack\DisenchantItCommand\Command\VerificationStatus;
+use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
+use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Report\VerificationStatus;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 

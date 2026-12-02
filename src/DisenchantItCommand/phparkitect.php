@@ -27,21 +27,23 @@ return static function (Config $config): void {
     $classSet = ClassSet::fromDir(__DIR__ . '/src');
 
     $layeredRules = layeredArchitecture('ItPack\\DisenchantItCommand', [
-        'Contract' => 'Contract\\*',
+        'Contract'    => 'Contract\\*',
         'ValueObject' => 'ValueObject\\*',
-        'Core' => 'Core\\*',
-        'Adapter' => 'Adapter\\*',
-        'Command' => 'Command\\*',
-        'Factory' => 'Factory\\*',
-        'Console' => 'Console\\*',
+        'Core'        => 'Core\\*',
+        'Adapter'     => 'Adapter\\*',
+        'Command'     => 'Command\\*',
+        'Factory'     => 'Factory\\*',
+        'Console'     => 'Console\\*',
+        'SDK'         => 'SDK\\*',
     ], [
-        'Contract' => [],
+        'Contract'    => [],
         'ValueObject' => [],
-        'Core' => ['Contract', 'ValueObject'],
-        'Adapter' => ['Contract', 'ValueObject'],
-        'Command' => ['Contract', 'ValueObject'],
-        'Factory' => ['Contract', 'ValueObject', 'Core', 'Adapter', 'Command'],
-        'Console' => ['Contract', 'ValueObject', 'Command'],
+        'Core'        => ['Contract', 'ValueObject'],
+        'Adapter'     => ['Contract', 'ValueObject'],
+        'Command'     => ['Contract', 'ValueObject'],
+        'Factory'     => ['Contract', 'ValueObject', 'Core', 'Adapter', 'Command'],
+        'Console'     => ['Contract', 'ValueObject', 'Command'],
+        'SDK'         => ['Contract', 'ValueObject', 'Core', 'Adapter', 'Command', 'Console', 'Factory'],
     ]);
 
     // ---------------------------------------------------------------------
@@ -249,6 +251,20 @@ return static function (Config $config): void {
         'ItPack\RunIt\*',
         'Command handling must not depend on RunIt',
     );
+    $commandDirectionRules = [];
+    foreach ([
+        'Request' => ['Report', 'UseCase', 'Dispatch'],
+        'Report' => ['UseCase', 'Dispatch'],
+        'UseCase' => ['Dispatch'],
+    ] as $source => $forbidden) {
+        foreach ($forbidden as $target) {
+            $commandDirectionRules[] = forbidSibling(
+                'ItPack\\DisenchantItCommand\\Command\\' . $source,
+                'ItPack\\DisenchantItCommand\\Command\\' . $target . '\\*',
+                'command dependencies must follow request, report, use case, dispatch direction',
+            );
+        }
+    }
     $consoleNotRunItRule = forbidSibling(
         'ItPack\DisenchantItCommand\Console',
         'ItPack\RunIt\*',
@@ -282,6 +298,7 @@ return static function (Config $config): void {
             $factoryFinalRule,
             $coreNotRunItRule,
             $commandNotRunItRule,
+            ...$commandDirectionRules,
             $consoleNotRunItRule,
             ...$applicationNotSdkFactoryRules,
             $rootBoundaryRule,

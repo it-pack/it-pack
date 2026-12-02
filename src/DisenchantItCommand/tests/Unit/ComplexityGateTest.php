@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+#[CoversNothing]
+final class ComplexityGateTest extends TestCase
+{
+    /** @return array<string, array{string, int, list<string>, list<string>}> */
+    public static function fixtures(): array
+    {
+        return [
+            'under limit succeeds' => ['passing', 0, ['Complexity: 0 violation(s)'], []],
+            'threshold and boolean operators' => ['threshold', 1, ['rejected has complexity 6'], ['allowed has']],
+            'nested closures independent of outer' => [
+                'nested', 1, ['closure has complexity 6', 'arrow function has complexity 6'], ['outer has'],
+            ],
+            'control flow and trait methods' => [
+                'constructs', 1, ['branches has complexity 6', 'alternatives has complexity 6'], [],
+            ],
+            'block hooks independently scored' => [
+                'block-hooks', 1, ['property $value get hook has complexity 6', '1 violation(s)'],
+                ['property $value set hook', 'closure has complexity'],
+            ],
+            'expression hooks independently scored' => [
+                'expression-hooks', 1, ['property $value set hook has complexity 6', '1 violation(s)'],
+                ['property $value get hook', 'closure has complexity'],
+            ],
+            'invalid syntax fails closed' => ['invalid', 2, ['Complexity check failed:'], []],
+        ];
+    }
+
+    /**
+     * @param list<string> $expected
+     * @param list<string> $absent
+     */
+    #[DataProvider('fixtures')]
+    #[CodeceptionDataProvider('fixtures')]
+    public function testFixtures(string $fixture, int $exitCode, array $expected, array $absent): void
+    {
+        $root = sys_get_temp_dir() . '/complexity-' . bin2hex(random_bytes(8));
+        mkdir($root . '/nested', 0o777, true);
+        $source = dirname(__DIR__) . '/fixtures/complexity/' . $fixture . '.txt';
+        copy($source, $root . '/nested/example.php');
+
+        try {
+            $script = dirname(__DIR__, 2) . '/tools/lint/complexity.php';
+            $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($root);
+            exec($command . ' 2>&1', $lines, $status);
+            $output = implode("\n", $lines);
+            self::assertSame($exitCode, $status, $output);
+            foreach ($expected as $message) {
+                self::assertStringContainsString($message, $output);
+            }
+            foreach ($absent as $message) {
+                self::assertStringNotContainsString($message, $output);
+            }
+        } finally {
+            unlink($root . '/nested/example.php');
+            rmdir($root . '/nested');
+            rmdir($root);
+        }
+    }
+
+    public function testMissingRootFailsClosed(): void
+    {
+        $root = sys_get_temp_dir() . '/complexity-missing-' . bin2hex(random_bytes(8));
+        $script = dirname(__DIR__, 2) . '/tools/lint/complexity.php';
+        $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($root);
+        exec($command . ' 2>&1', $lines, $status);
+        self::assertSame(2, $status);
+        self::assertStringContainsString('Complexity check failed:', implode("\n", $lines));
+    }
+}

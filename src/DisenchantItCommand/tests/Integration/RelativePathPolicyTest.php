@@ -8,7 +8,7 @@ use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Adapter\FinderDiscoveryFilesystem;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
-use ItPack\DisenchantItCommand\Command\Finding;
+use ItPack\DisenchantItCommand\Command\Report\Finding;
 use ItPack\DisenchantItCommand\Contract\DiscoveryFilesystemInterface;
 use ItPack\DisenchantItCommand\Core\SourceDiscovery;
 use ItPack\DisenchantItCommand\ValueObject\RelativePathPolicy;

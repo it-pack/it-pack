@@ -40,6 +40,7 @@
         "just-bases/php-obs-dev-base": "^0.1.0",
         "just-bases/php-qa-base": "^1.0",
         "just-bases/php-unit-test-base": "^1.0",
+        "nikic/php-parser": "^5.0",
         "open-telemetry/api": "^1.0",
         "open-telemetry/exporter-otlp": "^1.0",
         "open-telemetry/sdk": "^1.0",
@@ -120,6 +121,7 @@
         "cs:fix": "vendor/bin/php-cs-fixer fix",
         "format": "@cs:fix",
         "lint:length": "php tools/lint/line-length.php",
+        "lint:complexity": "php tools/lint/complexity.php",
         "mutation": "vendor/bin/infection --min-msi=70 --min-covered-msi=70",
         "mutation:ci": "vendor/bin/infection --min-msi=0 --no-interaction",
         "polish": [
@@ -132,6 +134,7 @@
             "@analyse",
             "@architecture",
             "@lint:length",
+            "@lint:complexity",
             "@test",
             "@coverage",
             "@coverage:isolation",

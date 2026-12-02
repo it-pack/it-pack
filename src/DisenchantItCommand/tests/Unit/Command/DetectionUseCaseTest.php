@@ -14,11 +14,15 @@ use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
-use ItPack\DisenchantItCommand\Command\CommandName;
-use ItPack\DisenchantItCommand\Command\DetectionUseCase;
-use ItPack\DisenchantItCommand\Command\DiagnosticCode;
-use ItPack\DisenchantItCommand\Command\Request;
-use ItPack\DisenchantItCommand\Command\Status;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Report\Finding;
+use ItPack\DisenchantItCommand\Command\Report\Result;
+use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Request\CommandName;
+use ItPack\DisenchantItCommand\Command\Request\Request;
+use ItPack\DisenchantItCommand\Command\UseCase\DetectionConfigurationValidator;
+use ItPack\DisenchantItCommand\Command\UseCase\DetectionFindingProjector;
+use ItPack\DisenchantItCommand\Command\UseCase\DetectionUseCase;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use ItPack\DisenchantItCommand\Contract\DiscoveryEmptyException;
 use ItPack\DisenchantItCommand\Contract\InputLimitException;
@@ -39,6 +43,8 @@ use Throwable;
 use ValueError;
 
 #[CoversClass(DetectionUseCase::class)]
+#[CoversClass(DetectionConfigurationValidator::class)]
+#[CoversClass(DetectionFindingProjector::class)]
 final class DetectionUseCaseTest extends TestCase
 {
     public function testCustomLimitsAreSharedByDiscoveryAndReader(): void
@@ -210,44 +216,68 @@ final class DetectionUseCaseTest extends TestCase
     public function testParseFailureDiscardsEarlierFindings(): void
     {
         $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
-        $discovery->method('discover')->willThrowException(new InvalidArgumentException('parse failed'));
+        $discovery->method('discover')->willReturn(['a.php', 'b.php']);
         $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
         $factory->method('build')->willReturn($discovery);
         $reader = self::createStub(SourceReaderInterface::class);
-        $reader->method('read')->willReturn([]);
+        $reader->method('read')->willReturn([
+            'a.php' => ['content' => 'first', 'fingerprint' => 'a'],
+            'b.php' => ['content' => 'second', 'fingerprint' => 'b'],
+        ]);
+        $literal = new StringLiteral('secret', 1, LiteralRole::from('array_key'), 'Test', 'test');
+        $candidate = new Candidate('secret', 'SECRET', [$literal]);
+        $detector = self::createStub(DisenchanterInterface::class);
+        $detector->method('detect')->willReturnCallback(static function (string $source) use ($candidate): array {
+            if ($source === 'second') {
+                throw new RuntimeException('secret');
+            }
+            return [$candidate];
+        });
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $detectorFactory->method('buildWithScope')->willReturn($detector);
 
         $result = new DetectionUseCase(
             $this->resolver(),
             $factory,
             $reader,
-            new DisenchanterFactory(),
+            $detectorFactory,
             sys_get_temp_dir(),
             sys_get_temp_dir(),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::ParseFailed, $result->diagnostics[0]->code);
+        self::assertSame([], $result->findings);
+        self::assertStringNotContainsString('secret', (string) json_encode($result));
     }
 
     public function testInvalidFindingPathYieldsPathInvalidNotParseFailed(): void
     {
         $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
-        $discovery->method('discover')->willThrowException(new PathException('secret'));
+        $discovery->method('discover')->willReturn(['/secret.php']);
         $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
         $factory->method('build')->willReturn($discovery);
         $reader = self::createStub(SourceReaderInterface::class);
-        $reader->method('read')->willReturn([]);
+        $reader->method('read')->willReturn(['/secret.php' => ['content' => 'secret', 'fingerprint' => 'abc']]);
+        $literal = new StringLiteral('secret', 1, LiteralRole::from('array_key'), 'Test', 'test');
+        $detector = self::createStub(DisenchanterInterface::class);
+        $detector->method('detect')->willReturn([new Candidate('secret', 'SECRET', [$literal])]);
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $detectorFactory->method('buildWithScope')->willReturn($detector);
 
         $result = new DetectionUseCase(
             $this->resolver(),
             $factory,
             $reader,
-            new DisenchanterFactory(),
+            $detectorFactory,
             sys_get_temp_dir(),
             sys_get_temp_dir(),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
         self::assertSame(DiagnosticCode::PathInvalid, $result->diagnostics[0]->code);
+        self::assertSame([], $result->findings);
+        self::assertStringNotContainsString('secret', (string) json_encode($result));
     }
 
     public function testInjectedFactoryReceivesScopeAndDetectorProcessesSources(): void
@@ -388,7 +418,16 @@ final class DetectionUseCaseTest extends TestCase
         self::assertSame(DiagnosticCode::ConfigInvalid, $result->diagnostics[0]->code);
     }
 
-    public function testReportLimitTriggersDuringDetection(): void
+    /** @return iterable<string, array{int, Status, ?DiagnosticCode}> */
+    public static function findingBoundaries(): iterable
+    {
+        yield 'at limit' => [10000, Status::Success, null];
+        yield 'above limit' => [10001, Status::Failed, DiagnosticCode::ReportLimit];
+    }
+
+    #[DataProvider('findingBoundaries')]
+    #[CodeceptionDataProvider('findingBoundaries')]
+    public function testReportLimitTriggersDuringDetection(int $count, Status $status, ?DiagnosticCode $code): void
     {
         $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
         $discovery->method('discover')->willReturn(['example.php']);
@@ -408,9 +447,8 @@ final class DetectionUseCaseTest extends TestCase
         $candidate = new Candidate(
             value: 'test',
             constantName: 'TEST',
-            occurrences: array_fill(0, 10001, $literal),
+            occurrences: array_fill(0, $count, $literal),
         );
-        $detector->method('detect')->willReturn([$candidate]);
         $detector->method('detect')->willReturn([$candidate]);
 
         $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
@@ -426,8 +464,28 @@ final class DetectionUseCaseTest extends TestCase
             limits: new SourceLimits(1, 100, 200, 1),
         )(new Request(CommandName::Detect));
 
-        self::assertSame(Status::Failed, $result->status);
-        self::assertSame(DiagnosticCode::ReportLimit, $result->diagnostics[0]->code);
+        self::assertSame($status, $result->status);
+        self::assertSame($code, $result->diagnostics[0]->code ?? null);
+        self::assertCount($status === Status::Success ? $count : 0, $result->findings);
+    }
+
+    #[DataProvider('findingBoundaries')]
+    #[CodeceptionDataProvider('findingBoundaries')]
+    public function testResultIndependentlyEnforcesFindingLimit(int $count, Status $status, ?DiagnosticCode $code): void
+    {
+        if ($code !== null) {
+            $this->expectException(InvalidArgumentException::class);
+            $this->expectExceptionMessage('Findings must be a list of at most 10000 entries.');
+        }
+
+        $result = new Result(
+            CommandName::Detect,
+            Status::Success,
+            true,
+            findings: array_fill(0, $count, new Finding('example.php', 1, 'array_key')),
+        );
+        self::assertSame($status, $result->status);
+        self::assertCount($count, $result->findings);
     }
 
     public function testDetectorThrowDuringFindingsLoop(): void

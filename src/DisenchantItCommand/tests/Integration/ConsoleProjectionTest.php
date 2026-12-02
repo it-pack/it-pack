@@ -20,23 +20,23 @@ use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
 use ItPack\CommandIt\Domain\Command;
 use ItPack\CommandIt\Domain\CommandInput;
 use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
-use ItPack\DisenchantItCommand\Command\Change;
-use ItPack\DisenchantItCommand\Command\ChangeInterface;
-use ItPack\DisenchantItCommand\Command\CommandName;
-use ItPack\DisenchantItCommand\Command\ConfigurationExplanationInterface;
-use ItPack\DisenchantItCommand\Command\Diagnostic;
-use ItPack\DisenchantItCommand\Command\DiagnosticCode;
-use ItPack\DisenchantItCommand\Command\DiagnosticInterface;
-use ItPack\DisenchantItCommand\Command\Finding;
-use ItPack\DisenchantItCommand\Command\FindingInterface;
-use ItPack\DisenchantItCommand\Command\Handler;
-use ItPack\DisenchantItCommand\Command\Registration;
-use ItPack\DisenchantItCommand\Command\Request;
-use ItPack\DisenchantItCommand\Command\RequestInterface;
-use ItPack\DisenchantItCommand\Command\Result;
-use ItPack\DisenchantItCommand\Command\ResultInterface;
-use ItPack\DisenchantItCommand\Command\Status;
-use ItPack\DisenchantItCommand\Command\UseCaseInterface;
+use ItPack\DisenchantItCommand\Command\Dispatch\Handler;
+use ItPack\DisenchantItCommand\Command\Dispatch\Registration;
+use ItPack\DisenchantItCommand\Command\Report\Change;
+use ItPack\DisenchantItCommand\Command\Report\ChangeInterface;
+use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanationInterface;
+use ItPack\DisenchantItCommand\Command\Report\Diagnostic;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticInterface;
+use ItPack\DisenchantItCommand\Command\Report\Finding;
+use ItPack\DisenchantItCommand\Command\Report\FindingInterface;
+use ItPack\DisenchantItCommand\Command\Report\Result;
+use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
+use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Request\CommandName;
+use ItPack\DisenchantItCommand\Command\Request\Request;
+use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
+use ItPack\DisenchantItCommand\Command\UseCase\UseCaseInterface;
 use ItPack\DisenchantItCommand\Console\Application;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -73,7 +73,7 @@ final class ConsoleProjectionTest extends TestCase
         $this->registration()->register(
             $registry,
             CommandName::Fix,
-            static function (Request $request) use (&$seen): Result {
+            static function (RequestInterface $request) use (&$seen): Result {
                 $seen = $request;
 
                 return new Result($request->command, Status::Success, true);
@@ -109,7 +109,7 @@ final class ConsoleProjectionTest extends TestCase
         $this->registration()->register(
             $registry,
             CommandName::Detect,
-            static function (Request $request) use (&$seen): Result {
+            static function (RequestInterface $request) use (&$seen): Result {
                 $seen[] = $request;
 
                 return new Result($request->command, Status::Success, true, outputFormat: 'json');
@@ -156,6 +156,8 @@ final class ConsoleProjectionTest extends TestCase
             public CommandName $command { get => $this->base->command; }
 
             public Status $status { get => $this->base->status; }
+
+            public bool $complete { get => $this->base->complete; }
 
             public string $outputFormat { get => $this->base->outputFormat; }
 
@@ -562,7 +564,7 @@ final class ConsoleProjectionTest extends TestCase
         $this->registration()->register(
             $registry,
             CommandName::Detect,
-            static fn (Request $request): Result => new Result($request->command, Status::Success, true),
+            static fn (RequestInterface $request): Result => new Result($request->command, Status::Success, true),
         );
         $definition = $registry->definition('detect');
         $command = new ProjectedCommand($definition, $this->bus($registry));
@@ -594,7 +596,7 @@ final class ConsoleProjectionTest extends TestCase
         $this->registration()->register(
             $registry,
             CommandName::Detect,
-            static fn (Request $request): Result => new Result(
+            static fn (RequestInterface $request): Result => new Result(
                 $request->command,
                 Status::Success,
                 true,
@@ -614,7 +616,7 @@ final class ConsoleProjectionTest extends TestCase
         $this->registration()->register(
             $registry,
             CommandName::Detect,
-            static fn (Request $request): Result => new Result(
+            static fn (RequestInterface $request): Result => new Result(
                 $request->command,
                 Status::Success,
                 true,
@@ -638,7 +640,7 @@ final class ConsoleProjectionTest extends TestCase
         $this->registration()->register(
             $registry,
             $name,
-            static fn (Request $request): Result => new Result(
+            static fn (RequestInterface $request): Result => new Result(
                 $request->command,
                 $status,
                 $status === Status::Success,

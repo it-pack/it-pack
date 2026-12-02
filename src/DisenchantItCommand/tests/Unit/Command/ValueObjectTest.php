@@ -6,10 +6,10 @@ namespace Tests\Unit\Command;
 
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use InvalidArgumentException;
-use ItPack\DisenchantItCommand\Command\Change;
-use ItPack\DisenchantItCommand\Command\Diagnostic;
-use ItPack\DisenchantItCommand\Command\DiagnosticCode;
-use ItPack\DisenchantItCommand\Command\Finding;
+use ItPack\DisenchantItCommand\Command\Report\Change;
+use ItPack\DisenchantItCommand\Command\Report\Diagnostic;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Report\Finding;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;

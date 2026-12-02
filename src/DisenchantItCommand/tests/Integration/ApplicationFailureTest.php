@@ -10,13 +10,13 @@ use ItPack\CommandIt\Application\CommandRegistry;
 use ItPack\CommandIt\Contract\Command\CommandBusInterface;
 use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
 use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
-use ItPack\DisenchantItCommand\Command\CommandName;
-use ItPack\DisenchantItCommand\Command\Handler;
-use ItPack\DisenchantItCommand\Command\Registration;
-use ItPack\DisenchantItCommand\Command\Request;
-use ItPack\DisenchantItCommand\Command\Result;
-use ItPack\DisenchantItCommand\Command\Status;
-use ItPack\DisenchantItCommand\Command\UseCaseInterface;
+use ItPack\DisenchantItCommand\Command\Dispatch\Handler;
+use ItPack\DisenchantItCommand\Command\Dispatch\Registration;
+use ItPack\DisenchantItCommand\Command\Report\Result;
+use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Request\CommandName;
+use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
+use ItPack\DisenchantItCommand\Command\UseCase\UseCaseInterface;
 use ItPack\DisenchantItCommand\Console\Application;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -47,7 +47,7 @@ final class ApplicationFailureTest extends TestCase
         )->register(
             $registry,
             CommandName::Fix,
-            static fn (Request $request): Result => new Result($request->command, Status::Success, true),
+            static fn (RequestInterface $request): Result => new Result($request->command, Status::Success, true),
         );
         $bus->expects($this->never())->method('dispatch');
         $application = $this->application($registry, $bus);

@@ -4,17 +4,23 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Console;
 
+use Codeception\Attribute\DataProvider;
 use ItPack\CommandIt\Contract\Command\CommandBusInterface;
 use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
 use ItPack\CommandIt\Contract\Command\CommandResultInterface;
+use ItPack\CommandIt\Domain\Argument;
+use ItPack\CommandIt\Domain\Option;
+use ItPack\CommandIt\Domain\ValueObject\ArgumentName;
 use ItPack\CommandIt\Domain\ValueObject\CommandName as CommandItCommandName;
-use ItPack\DisenchantItCommand\Command\CommandName;
-use ItPack\DisenchantItCommand\Command\ConfigurationExplanation;
-use ItPack\DisenchantItCommand\Command\ConfigurationExplanationInterface;
-use ItPack\DisenchantItCommand\Command\DiagnosticCode;
-use ItPack\DisenchantItCommand\Command\DiagnosticInterface;
-use ItPack\DisenchantItCommand\Command\Result;
-use ItPack\DisenchantItCommand\Command\Status;
+use ItPack\CommandIt\Domain\ValueObject\OptionName;
+use ItPack\DisenchantItCommand\Command\Report\Change;
+use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanation;
+use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanationInterface;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticInterface;
+use ItPack\DisenchantItCommand\Command\Report\Result;
+use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -22,15 +28,150 @@ use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use RuntimeException;
 use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\BufferedOutput;
-use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Output\StreamOutput;
 use UnexpectedValueException;
 
 #[CoversClass(ProjectedCommand::class)]
 final class ProjectedCommandEdgeCasesTest extends TestCase
 {
+    public function testStreamOutputWritesCompleteMessage(): void
+    {
+        $stream = fopen('php://temp', 'wb+');
+        self::assertIsResource($stream);
+        try {
+            $command = new ProjectedCommand($this->definition(), $this->bus());
+            new ReflectionMethod($command, 'write')->invoke($command, new StreamOutput($stream), 'message');
+            rewind($stream);
+            self::assertSame("message\n", stream_get_contents($stream));
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    public function testStreamOutputFailureThrows(): void
+    {
+        $stream = fopen(__FILE__, 'rb');
+        self::assertIsResource($stream);
+        try {
+            $command = new ProjectedCommand($this->definition(), $this->bus());
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('Output failed.');
+            new ReflectionMethod($command, 'write')->invoke($command, new StreamOutput($stream), 'message');
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    public function testDefinitionProjectsArgumentsAndOptions(): void
+    {
+        $definition = $this->createMock(CommandDefinitionInterface::class);
+        $definition->method('name')->willReturn(CommandItCommandName::fromString('detect'));
+        $definition->method('description')->willReturn('Detect');
+        $definition->method('arguments')->willReturn([
+            new Argument(ArgumentName::fromString('paths'), required: true, description: 'Sources'),
+        ]);
+        $definition->method('options')->willReturn([
+            new Option(OptionName::fromString('exclude'), type: 'string[]'),
+            new Option(OptionName::fromString('dry-run'), type: 'bool'),
+            new Option(OptionName::fromString('format')),
+        ]);
+        $command = new ProjectedCommand($definition, $this->bus());
+        self::assertTrue($command->getDefinition()->getArgument('paths')->isArray());
+        self::assertTrue($command->getDefinition()->getArgument('paths')->isRequired());
+        self::assertTrue($command->getDefinition()->getOption('exclude')->isArray());
+        self::assertTrue($command->getDefinition()->getOption('dry-run')->isNegatable());
+        self::assertTrue($command->getDefinition()->getOption('format')->isValueRequired());
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, array<string, mixed>}> */
+    public static function invalidInputProvider(): iterable
+    {
+        yield 'non-list paths' => [['paths' => ['x' => 'src']], []];
+        yield 'non-string path' => [['paths' => [42]], []];
+        yield 'non-list excludes' => [[], ['exclude' => ['x' => 'vendor']]];
+        yield 'non-string exclude' => [[], ['exclude' => [42]]];
+        yield 'non-string config' => [[], ['config' => 42]];
+        yield 'non-boolean dry run' => [[], ['dry-run' => 'yes']];
+        yield 'non-string directory' => [['dir' => 42], []];
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('invalidInputProvider')]
+    public function testInvalidInputFailsWithoutDispatch(array $arguments, array $options): void
+    {
+        $bus = $this->bus();
+        $bus->expects($this->never())->method('dispatch');
+        $command = new ProjectedCommand($this->definition(), $bus);
+        $input = $this->createMock(InputInterface::class);
+        $input->method('getArguments')->willReturn($arguments);
+        $input->method('getOptions')->willReturn($options);
+        $errors = new BufferedOutput();
+        $output = $this->createMock(ConsoleOutputInterface::class);
+        $output->method('getErrorOutput')->willReturn($errors);
+        self::assertSame(3, new ReflectionMethod($command, 'execute')->invoke($command, $input, $output));
+        self::assertStringContainsString(DiagnosticCode::Internal->message(), $errors->fetch());
+    }
+
+    public function testJsonOutputSerializesFindingsAndChanges(): void
+    {
+        $bus = $this->bus();
+        $bus->method('dispatch')->willReturn($this->payloadResult(new Result(
+            CommandName::Detect,
+            Status::Success,
+            true,
+            findings: [new \ItPack\DisenchantItCommand\Command\Report\Finding('src/a.php')],
+            outputFormat: 'json',
+        )));
+        $command = new ProjectedCommand($this->definition(), $bus);
+        $input = $this->createMock(InputInterface::class);
+        $input->method('getArguments')->willReturn(['paths' => ['src']]);
+        $input->method('getOptions')->willReturn(['exclude' => ['vendor']]);
+        $output = new BufferedOutput();
+        self::assertSame(0, new ReflectionMethod($command, 'execute')->invoke($command, $input, $output));
+        $payload = json_decode($output->fetch(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($payload);
+        self::assertIsArray($payload['findings']);
+        self::assertCount(1, $payload['findings']);
+        self::assertSame([], $payload['changes']);
+        self::assertArrayNotHasKey('diagnostics', $payload);
+    }
+
+    public function testFailedResultReturnsFailureExitCode(): void
+    {
+        $bus = $this->bus();
+        $bus->method('dispatch')->willReturn($this->payloadResult(
+            new Result(CommandName::Detect, Status::Failed, false),
+        ));
+        $command = new ProjectedCommand($this->definition(), $bus);
+        $output = new BufferedOutput();
+        self::assertSame(3, new ReflectionMethod($command, 'execute')->invoke($command, new ArrayInput([]), $output));
+        self::assertSame("detect: failed\n", $output->fetch());
+    }
+
+    public function testCheckWithChangesReturnsOne(): void
+    {
+        $bus = $this->bus();
+        $bus->method('dispatch')->willReturn($this->payloadResult(new Result(
+            CommandName::Check,
+            Status::Success,
+            true,
+            changes: [new Change('src/example.php', 'replace')],
+        )));
+        $command = new ProjectedCommand($this->definition('check'), $bus);
+        self::assertSame(1, new ReflectionMethod($command, 'execute')->invoke(
+            $command,
+            new ArrayInput([]),
+            new BufferedOutput(),
+        ));
+    }
+
     /** @return MockObject&CommandDefinitionInterface */
     private function definition(string $name = 'detect'): MockObject
     {
@@ -111,6 +252,7 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
                     public function __construct(public DiagnosticCode $code)
                     {
                     }
+
                     /** @return array{code: string} */
                     public function jsonSerialize(): array
                     {
@@ -125,10 +267,14 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
         $method = new ReflectionMethod($command, 'execute');
 
         $input = new ArrayInput([]);
-        $output = new ConsoleOutput(OutputInterface::VERBOSITY_NORMAL);
+        $errors = new BufferedOutput();
+        $output = $this->createMock(ConsoleOutputInterface::class);
+        $output->method('getErrorOutput')->willReturn($errors);
+        $output->expects($this->once())->method('writeln')->with('detect: invalid', OutputInterface::OUTPUT_RAW);
 
         $exitCode = $method->invoke($command, $input, $output);
         self::assertSame(2, $exitCode);
+        self::assertSame(DiagnosticCode::Internal->message() . "\n", $errors->fetch());
     }
 
     public function testFormatTextAcceptsAlternateConfigurationExplanation(): void

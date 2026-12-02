@@ -17,6 +17,39 @@ use RuntimeException;
 #[CoversClass(InitialConfigurationWriter::class)]
 final class InitialConfigurationWriterTest extends TestCase
 {
+    public function testRejectsInvalidDirectoryBeforeOpening(): void
+    {
+        $access = $this->createMock(StreamAccessInterface::class);
+        $access->expects($this->never())->method('open');
+        $this->expectException(InvalidArgumentException::class);
+        new InitialConfigurationWriter($access)->write('');
+    }
+
+    public function testRejectsExistingConfigurationSymlink(): void
+    {
+        $directory = sys_get_temp_dir() . '/init-writer-' . bin2hex(random_bytes(8));
+        self::assertTrue(mkdir($directory));
+        try {
+            self::assertTrue(symlink('missing', $directory . '/disenchant.json'));
+            $access = $this->createMock(StreamAccessInterface::class);
+            $access->expects($this->never())->method('open');
+            $this->expectException(RuntimeException::class);
+            new InitialConfigurationWriter($access)->write($directory);
+        } finally {
+            @unlink($directory . '/disenchant.json');
+            rmdir($directory);
+        }
+    }
+
+    public function testReportsOpenFailure(): void
+    {
+        $access = $this->createMock(StreamAccessInterface::class);
+        $access->method('open')->willReturn(false);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Cannot create configuration.');
+        new InitialConfigurationWriter($access)->write(sys_get_temp_dir());
+    }
+
     /** @return iterable<string, array{string}> */
     public static function relativeSymlinks(): iterable
     {

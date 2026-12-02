@@ -6,15 +6,17 @@ namespace Tests\Unit\Command;
 
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use InvalidArgumentException;
-use ItPack\DisenchantItCommand\Command\CommandName;
-use ItPack\DisenchantItCommand\Command\ConfigurationUseCase;
-use ItPack\DisenchantItCommand\Command\DiagnosticCode;
-use ItPack\DisenchantItCommand\Command\InitRequestInterface;
-use ItPack\DisenchantItCommand\Command\InitUseCase;
-use ItPack\DisenchantItCommand\Command\Request;
-use ItPack\DisenchantItCommand\Command\RequestInterface;
-use ItPack\DisenchantItCommand\Command\ResultFactory;
-use ItPack\DisenchantItCommand\Command\Status;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
+use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Request\CommandName;
+use ItPack\DisenchantItCommand\Command\Request\InitRequestInterface;
+use ItPack\DisenchantItCommand\Command\Request\Request;
+use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
+use ItPack\DisenchantItCommand\Command\UseCase\ConfigurationUseCase;
+use ItPack\DisenchantItCommand\Command\UseCase\InitDirectory;
+use ItPack\DisenchantItCommand\Command\UseCase\InitRequestValidator;
+use ItPack\DisenchantItCommand\Command\UseCase\InitUseCase;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use ItPack\DisenchantItCommand\Contract\InitialConfigurationWriterInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -22,6 +24,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(InitUseCase::class)]
+#[CoversClass(InitDirectory::class)]
+#[CoversClass(InitRequestValidator::class)]
 final class InitUseCaseTest extends TestCase
 {
     public function testExistingCustomRequestWorksForConfiguration(): void
@@ -139,6 +143,9 @@ final class InitUseCaseTest extends TestCase
     public static function initDirectoryContainmentCases(): iterable
     {
         yield 'root accepts absolute child' => ['/work', '/work/sub', '/work/sub', true];
+        yield 'root accepts relative child' => ['/work', 'sub', '/work/sub', true];
+        yield 'relative parent rejected' => ['/work', '../outside', null, false];
+        yield 'relative working directory rejected' => ['work', 'sub', null, false];
         yield 'root rejects sibling' => ['/work', '/work-other', null, false];
         yield 'root slash accepts absolute child' => ['/', '/tmp', '/tmp', true];
         yield 'trailing slash root accepts child' => ['/work/', '/work/sub', '/work/sub', true];
@@ -147,12 +154,6 @@ final class InitUseCaseTest extends TestCase
         yield 'missing root is not bypassed' => ['', '/tmp', null, false];
     }
 
-    /**
-     * @param ?string $workingDirectory
-     * @param ?string $directory
-     * @param ?string $expectedWrittenDirectory
-     * @param bool $expectsWrite
-     */
     #[DataProvider('initDirectoryContainmentCases')]
     #[CodeceptionDataProvider('initDirectoryContainmentCases')]
     public function testInitDirectoryContainment(

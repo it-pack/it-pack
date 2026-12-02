@@ -1,0 +1,74 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ItPack\DisenchantItCommand\Command\Report;
+
+use InvalidArgumentException;
+use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
+
+/** A deliberately lossy report: paths and arbitrary strings are never disclosed. */
+final readonly class ConfigurationExplanation implements ConfigurationExplanationInterface
+{
+    private const array FIELDS = [
+        'version', 'paths', 'exclude', 'minOccurrences', 'promotion.fqcn',
+        'output.format', 'output.includeSourceDetails', 'verification.syntax',
+        'semconv.enabled', 'semconv.path',
+    ];
+
+    /** @var array<string, array{value: bool|int|string|null, origin: string}> */
+    private array $entries;
+
+    /** @param array<string, mixed> $values
+     * @param array<string, string> $origins
+     */
+    public function __construct(array $values, array $origins)
+    {
+        $entries = [];
+        foreach (self::FIELDS as $field) {
+            $value = self::fieldValue($values, $field);
+            $origin = $origins[$field] ?? 'default';
+            if (!in_array($origin, ['default', 'file', 'environment', 'cli'], true)) {
+                throw new InvalidArgumentException('Invalid configuration origin.');
+            }
+            $entries[$field] = [
+                'value' => self::visibleValue($field, $value),
+                'origin' => $origin,
+            ];
+        }
+        $this->entries = $entries;
+    }
+
+    /** @param array<string, mixed> $values */
+    private static function fieldValue(array $values, string $field): mixed
+    {
+        $parts = explode('.', $field);
+        $value = $values[$parts[0]] ?? null;
+        if (count($parts) === 2) {
+            return is_array($value) ? ($value[$parts[1]] ?? null) : null;
+        }
+
+        return $value;
+    }
+
+    private static function visibleValue(string $field, mixed $value): bool|int|string|null
+    {
+        if (self::isScalarValueVisible($value)) {
+            return $value;
+        }
+
+        return $field === 'output.format' && OutputFormat::isValid($value) ? $value : '[redacted]';
+    }
+
+    /** @phpstan-assert-if-true bool|int|null $value */
+    private static function isScalarValueVisible(mixed $value): bool
+    {
+        return is_bool($value) || is_int($value) || $value === null;
+    }
+
+    /** @return array<string, array{value: bool|int|string|null, origin: string}> */
+    public function jsonSerialize(): array
+    {
+        return $this->entries;
+    }
+}

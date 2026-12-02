@@ -11,14 +11,15 @@ use ItPack\CommandIt\Bootstrap\CommandItFactory;
 use ItPack\CommandIt\Contract\Command\ArgumentInterface;
 use ItPack\CommandIt\Contract\Command\OptionInterface;
 use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
-use ItPack\DisenchantItCommand\Command\CommandName;
-use ItPack\DisenchantItCommand\Command\Handler;
-use ItPack\DisenchantItCommand\Command\OutputFormat;
-use ItPack\DisenchantItCommand\Command\Registration;
-use ItPack\DisenchantItCommand\Command\Request;
-use ItPack\DisenchantItCommand\Command\Result;
-use ItPack\DisenchantItCommand\Command\Status;
-use ItPack\DisenchantItCommand\Command\UseCaseInterface;
+use ItPack\DisenchantItCommand\Command\Dispatch\Handler;
+use ItPack\DisenchantItCommand\Command\Dispatch\Registration;
+use ItPack\DisenchantItCommand\Command\Report\Result;
+use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Request\CommandName;
+use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
+use ItPack\DisenchantItCommand\Command\Request\Request;
+use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
+use ItPack\DisenchantItCommand\Command\UseCase\UseCaseInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -78,7 +79,7 @@ final class CommandCapabilitiesTest extends TestCase
         )->register(
             $bus->registry(),
             $name,
-            static fn (Request $request): Result => new Result($request->command, Status::Success, true),
+            static fn (RequestInterface $request): Result => new Result($request->command, Status::Success, true),
         );
         $definition = $bus->registry()->definition($name->value);
         $options = array_map(

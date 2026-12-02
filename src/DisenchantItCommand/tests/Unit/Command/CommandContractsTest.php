@@ -9,18 +9,19 @@ use InvalidArgumentException;
 use ItPack\CommandIt\Bootstrap\CommandItFactory;
 use ItPack\CommandIt\SDK\CommandBuilder;
 use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
-use ItPack\DisenchantItCommand\Command\ApplicationStatus;
-use ItPack\DisenchantItCommand\Command\Change;
-use ItPack\DisenchantItCommand\Command\CommandName;
-use ItPack\DisenchantItCommand\Command\Diagnostic;
-use ItPack\DisenchantItCommand\Command\DiagnosticCode;
-use ItPack\DisenchantItCommand\Command\Finding;
-use ItPack\DisenchantItCommand\Command\Handler;
-use ItPack\DisenchantItCommand\Command\Registration;
-use ItPack\DisenchantItCommand\Command\Request;
-use ItPack\DisenchantItCommand\Command\Result;
-use ItPack\DisenchantItCommand\Command\Status;
-use ItPack\DisenchantItCommand\Command\UseCaseInterface;
+use ItPack\DisenchantItCommand\Command\Dispatch\Handler;
+use ItPack\DisenchantItCommand\Command\Dispatch\Registration;
+use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
+use ItPack\DisenchantItCommand\Command\Report\Change;
+use ItPack\DisenchantItCommand\Command\Report\Diagnostic;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Report\Finding;
+use ItPack\DisenchantItCommand\Command\Report\Result;
+use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Request\CommandName;
+use ItPack\DisenchantItCommand\Command\Request\Request;
+use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
+use ItPack\DisenchantItCommand\Command\UseCase\UseCaseInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -84,7 +85,7 @@ final class CommandContractsTest extends TestCase
         $registration->register(
             $bus->registry(),
             $name,
-            static function (Request $input) use (&$received, $expected): Result {
+            static function (RequestInterface $input) use (&$received, $expected): Result {
                 $received = $input;
                 return $expected;
             },
@@ -189,7 +190,7 @@ final class CommandContractsTest extends TestCase
         )->register(
             $bus->registry(),
             CommandName::Detect,
-            static fn (Request $request): Result => new Result($request->command, Status::Success, true),
+            static fn (RequestInterface $request): Result => new Result($request->command, Status::Success, true),
         );
         $command = new CommandBuilder()->definition($bus->registry()->definition('detect'))
             ->payload(new Request(CommandName::Check))->build();

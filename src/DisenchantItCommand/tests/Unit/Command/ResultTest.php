@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Command;
 
-use ItPack\DisenchantItCommand\Command\Change;
-use ItPack\DisenchantItCommand\Command\CommandName;
-use ItPack\DisenchantItCommand\Command\ConfigurationExplanation;
-use ItPack\DisenchantItCommand\Command\Finding;
-use ItPack\DisenchantItCommand\Command\Result;
-use ItPack\DisenchantItCommand\Command\Status;
+use ItPack\DisenchantItCommand\Command\Report\Change;
+use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanation;
+use ItPack\DisenchantItCommand\Command\Report\Finding;
+use ItPack\DisenchantItCommand\Command\Report\Result;
+use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 

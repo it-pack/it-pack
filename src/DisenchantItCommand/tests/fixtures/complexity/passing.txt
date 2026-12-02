@@ -1,0 +1,4 @@
+<?php
+function allowed($a, $b, $c, $d) {
+    if ($a && $b || $c xor $d) {}
+}

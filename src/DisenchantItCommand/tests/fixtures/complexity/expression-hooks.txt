@@ -1,0 +1,7 @@
+<?php
+class Example {
+    public int $value {
+        get => $a && $b && $c && $d ? 1 : 0;
+        set => $a && $b && $c && $d && $e ? 1 : 0;
+    }
+}

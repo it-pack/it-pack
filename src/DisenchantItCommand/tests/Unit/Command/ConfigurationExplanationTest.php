@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Command;
 
 use InvalidArgumentException;
-use ItPack\DisenchantItCommand\Command\ConfigurationExplanation;
+use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanation;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 

@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace Tests\Unit\Command;
 
 use Codeception\Test\Unit;
-use ItPack\DisenchantItCommand\Command\ApplicationStatus;
-use ItPack\DisenchantItCommand\Command\ChangeInterface;
-use ItPack\DisenchantItCommand\Command\CommandName;
-use ItPack\DisenchantItCommand\Command\ConfigurationExplanationInterface;
-use ItPack\DisenchantItCommand\Command\DiagnosticCode;
-use ItPack\DisenchantItCommand\Command\FindingInterface;
-use ItPack\DisenchantItCommand\Command\OutputFormat;
-use ItPack\DisenchantItCommand\Command\Result;
-use ItPack\DisenchantItCommand\Command\ResultFactory;
-use ItPack\DisenchantItCommand\Command\Status;
-use ItPack\DisenchantItCommand\Command\VerificationStatus;
+use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
+use ItPack\DisenchantItCommand\Command\Report\ChangeInterface;
+use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanationInterface;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Report\FindingInterface;
+use ItPack\DisenchantItCommand\Command\Report\Result;
+use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
+use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Report\VerificationStatus;
+use ItPack\DisenchantItCommand\Command\Request\CommandName;
+use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 #[CoversClass(ResultFactory::class)]
