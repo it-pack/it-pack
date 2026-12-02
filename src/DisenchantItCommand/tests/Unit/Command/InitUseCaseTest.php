@@ -161,24 +161,33 @@ final class InitUseCaseTest extends TestCase
         ?string $expectedWrittenDirectory,
         bool $expectsWrite,
     ): void {
-        $request = new Request(CommandName::Init, directory: $directory);
-        $writer = $this->createMock(InitialConfigurationWriterInterface::class);
-        if ($expectsWrite) {
-            $writer->expects($this->once())->method('write')->with($expectedWrittenDirectory);
-        } else {
-            $writer->expects($this->never())->method('write');
+        $originalCwd = getcwd();
+        if ($originalCwd === false) {
+            $originalCwd = '/';
         }
-        $result = new InitUseCase(
-            $writer,
-            $workingDirectory ?? '',
-            new ResultFactory(),
-        )($request);
-        self::assertSame($expectsWrite ? Status::Success : Status::Invalid, $result->status);
-        if (!$expectsWrite) {
-            self::assertSame([DiagnosticCode::PathInvalid], array_map(
-                static fn (mixed $diagnostic): mixed => $diagnostic->code,
-                $result->diagnostics,
-            ));
+        try {
+            chdir('/usr');
+            $request = new Request(CommandName::Init, directory: $directory);
+            $writer = $this->createMock(InitialConfigurationWriterInterface::class);
+            if ($expectsWrite) {
+                $writer->expects($this->once())->method('write')->with($expectedWrittenDirectory);
+            } else {
+                $writer->expects($this->never())->method('write');
+            }
+            $result = new InitUseCase(
+                $writer,
+                $workingDirectory ?? '',
+                new ResultFactory(),
+            )($request);
+            self::assertSame($expectsWrite ? Status::Success : Status::Invalid, $result->status);
+            if (!$expectsWrite) {
+                self::assertSame([DiagnosticCode::PathInvalid], array_map(
+                    static fn (mixed $diagnostic): mixed => $diagnostic->code,
+                    $result->diagnostics,
+                ));
+            }
+        } finally {
+            chdir($originalCwd);
         }
     }
 }
