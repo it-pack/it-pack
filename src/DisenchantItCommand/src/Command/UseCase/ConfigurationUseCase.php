@@ -7,12 +7,10 @@ namespace ItPack\DisenchantItCommand\Command\UseCase;
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanation;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
-use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactoryInterface;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
-use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use RuntimeException;
@@ -25,8 +23,8 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
     public function __construct(
         private ConfigurationResolverInterface $resolver,
         private string $directory,
+        private ResultFactoryInterface $resultFactory,
         private array $environment = [],
-        private ResultFactoryInterface $resultFactory = new ResultFactory(),
     ) {
     }
 
@@ -39,8 +37,8 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
 
         try {
             $resolved = $this->resolver->resolve($this->directory, $request->config, $this->environment);
-            [$resolved, $format] = new ConfigurationOutput()->apply($resolved, $request->format);
-            return $this->success($request, $resolved, $format);
+            [$resolved] = new ConfigurationOutput()->apply($resolved, $request->format);
+            return $this->success($request, $resolved);
         } catch (InvalidArgumentException | ValueError) {
             return $this->failure($request, Status::Invalid, DiagnosticCode::ConfigInvalid);
         } catch (RuntimeException) {
@@ -63,7 +61,7 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
     }
 
     /** @param array{values: array<string, mixed>, origins: array<string, string>} $resolved */
-    private function success(RequestInterface $request, array $resolved, string $format): ResultInterface
+    private function success(RequestInterface $request, array $resolved): ResultInterface
     {
         $explanation = $request->command === CommandName::ConfigExplain
             ? new ConfigurationExplanation($resolved['values'], $resolved['origins'])
@@ -74,7 +72,6 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
             Status::Success,
             true,
             configuration: $explanation,
-            outputFormat: $format,
         );
     }
 
@@ -85,7 +82,6 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
             $status,
             false,
             diagnostics: [$diagnostic],
-            outputFormat: OutputFormat::isValid($request->format) ? $request->format : OutputFormat::DEFAULT,
         );
     }
 }

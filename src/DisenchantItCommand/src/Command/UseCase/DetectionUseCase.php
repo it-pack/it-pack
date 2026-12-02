@@ -7,7 +7,6 @@ namespace ItPack\DisenchantItCommand\Command\UseCase;
 use InvalidArgumentException;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
-use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactoryInterface;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
@@ -38,29 +37,29 @@ final readonly class DetectionUseCase implements UseCaseInterface
         private ScopedDisenchanterFactoryInterface $detectorFactory,
         private string $root,
         private string $directory,
+        private ResultFactoryInterface $resultFactory,
         private array $environment = [],
         private SourceLimits $limits = new SourceLimits(),
-        private ResultFactoryInterface $resultFactory = new ResultFactory(),
     ) {
     }
 
     public function __invoke(RequestInterface $request): ResultInterface
     {
-        $outputFormat = $this->requestFormat($request);
-        $resolved = $this->resolveConfiguration($request, $outputFormat);
+        $this->validateRequest($request);
+        $resolved = $this->resolveConfiguration($request);
         if ($resolved instanceof ResultInterface) {
             return $resolved;
         }
-        [$configuration, $fqcn, $minimum, $outputFormat] = $resolved;
-        $sources = $this->readSources($request, $configuration, $outputFormat);
+        [$configuration, $fqcn, $minimum] = $resolved;
+        $sources = $this->readSources($request, $configuration);
         if ($sources instanceof ResultInterface) {
             return $sources;
         }
 
-        return $this->detect($sources, $fqcn, $minimum, $outputFormat);
+        return $this->detect($sources, $fqcn, $minimum);
     }
 
-    private function requestFormat(RequestInterface $request): string
+    private function validateRequest(RequestInterface $request): void
     {
         if ($request->command !== self::COMMAND) {
             throw new ValueError('Unsupported detection command.');
@@ -70,13 +69,12 @@ final readonly class DetectionUseCase implements UseCaseInterface
         if (!OutputFormat::isValid($outputFormat)) {
             throw new InvalidArgumentException('Invalid output format.');
         }
-        return $outputFormat;
     }
 
     /**
-     * @return array{array{values: array<string, mixed>, origins: array<string, string>}, bool, int, string}|ResultInterface
+     * @return array{array{values: array<string, mixed>, origins: array<string, string>}, bool, int}|ResultInterface
      */
-    private function resolveConfiguration(RequestInterface $request, string $outputFormat): array|ResultInterface
+    private function resolveConfiguration(RequestInterface $request): array|ResultInterface
     {
         try {
             $configuration = $this->resolver->resolve(
@@ -86,23 +84,17 @@ final readonly class DetectionUseCase implements UseCaseInterface
                 $request->paths,
                 $request->excludes,
             );
-            [$configFormat, $fqcn, $minimum] = new DetectionConfigurationValidator()->validate(
+            [, $fqcn, $minimum] = new DetectionConfigurationValidator()->validate(
                 $configuration['values'],
             );
-            $outputFormat = $this->resolvedFormat($request->format, $configFormat);
-            return [$configuration, $fqcn, $minimum, $outputFormat];
+            return [$configuration, $fqcn, $minimum];
         } catch (InvalidArgumentException | ValueError) {
-            return $this->failure(Status::Invalid, DiagnosticCode::ConfigInvalid, $outputFormat);
+            return $this->failure(Status::Invalid, DiagnosticCode::ConfigInvalid);
         } catch (RuntimeException) {
-            return $this->failure(Status::Failed, DiagnosticCode::ConfigRead, $outputFormat);
+            return $this->failure(Status::Failed, DiagnosticCode::ConfigRead);
         } catch (Throwable) {
-            return $this->failure(Status::Failed, DiagnosticCode::Internal, $outputFormat);
+            return $this->failure(Status::Failed, DiagnosticCode::Internal);
         }
-    }
-
-    private function resolvedFormat(?string $requestFormat, ?string $configFormat): string
-    {
-        return $requestFormat ?? $configFormat ?? OutputFormat::DEFAULT;
     }
 
     /**
@@ -112,7 +104,6 @@ final readonly class DetectionUseCase implements UseCaseInterface
     private function readSources(
         RequestInterface $request,
         array $configuration,
-        string $outputFormat,
     ): array|ResultInterface {
         try {
             $configDirectory = $this->configDirectory($request->config);
@@ -130,13 +121,13 @@ final readonly class DetectionUseCase implements UseCaseInterface
             );
             return $this->reader->read($paths, $this->limits->maxFileBytes, $this->limits->maxTotalBytes);
         } catch (PathException) {
-            return $this->failure(Status::Failed, DiagnosticCode::PathInvalid, $outputFormat);
+            return $this->failure(Status::Failed, DiagnosticCode::PathInvalid);
         } catch (DiscoveryEmptyException) {
-            return $this->failure(Status::Failed, DiagnosticCode::DiscoveryEmpty, $outputFormat);
+            return $this->failure(Status::Failed, DiagnosticCode::DiscoveryEmpty);
         } catch (InputLimitException) {
-            return $this->failure(Status::Failed, DiagnosticCode::InputLimit, $outputFormat);
+            return $this->failure(Status::Failed, DiagnosticCode::InputLimit);
         } catch (Throwable) {
-            return $this->failure(Status::Failed, DiagnosticCode::Internal, $outputFormat);
+            return $this->failure(Status::Failed, DiagnosticCode::Internal);
         }
     }
 
@@ -148,25 +139,25 @@ final readonly class DetectionUseCase implements UseCaseInterface
     }
 
     /** @param array<string, array{content: string, fingerprint: string}> $sources */
-    private function detect(array $sources, bool $fqcn, int $minimum, string $outputFormat): ResultInterface
+    private function detect(array $sources, bool $fqcn, int $minimum): ResultInterface
     {
         try {
             $scope = new DisenchantScope(convertFqcnToClassConst: $fqcn);
             $detector = $this->detectorFactory->buildWithScope($scope);
         } catch (Throwable) {
-            return $this->failure(Status::Failed, DiagnosticCode::Internal, $outputFormat);
+            return $this->failure(Status::Failed, DiagnosticCode::Internal);
         }
 
         try {
             $findings = new DetectionFindingProjector()->project($detector, $sources, $minimum);
             if ($findings === null) {
-                return $this->failure(Status::Failed, DiagnosticCode::ReportLimit, $outputFormat);
+                return $this->failure(Status::Failed, DiagnosticCode::ReportLimit);
             }
         } catch (Throwable $throwable) {
             $code = $throwable instanceof InvalidArgumentException
                 ? DiagnosticCode::PathInvalid
                 : DiagnosticCode::ParseFailed;
-            return $this->failure(Status::Failed, $code, $outputFormat);
+            return $this->failure(Status::Failed, $code);
         }
 
         return $this->resultFactory->build(
@@ -175,18 +166,16 @@ final readonly class DetectionUseCase implements UseCaseInterface
             true,
             counts: ['files' => count($sources), 'findings' => count($findings)],
             findings: $findings,
-            outputFormat: $outputFormat,
         );
     }
 
-    private function failure(Status $status, DiagnosticCode $code, string $outputFormat): ResultInterface
+    private function failure(Status $status, DiagnosticCode $code): ResultInterface
     {
         return $this->resultFactory->withDiagnosticCodes(
             self::COMMAND,
             $status,
             false,
             diagnostics: [$code],
-            outputFormat: $outputFormat,
         );
     }
 }

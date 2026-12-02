@@ -48,7 +48,8 @@ final class InitUseCaseTest extends TestCase
             'values' => ['output' => ['format' => 'json']],
             'origins' => [],
         ]);
-        self::assertSame(Status::Success, new ConfigurationUseCase($resolver, '/tmp')($request)->status);
+        $useCase = new ConfigurationUseCase($resolver, '/tmp', resultFactory: new ResultFactory('json'));
+        self::assertSame(Status::Success, $useCase($request)->status);
     }
 
     public function testInitRejectsGenericRequest(): void
@@ -72,7 +73,7 @@ final class InitUseCaseTest extends TestCase
         new InitUseCase(
             $writer,
             '/tmp',
-            new ResultFactory(),
+            new ResultFactory('text'),
         )($request);
     }
 
@@ -124,7 +125,7 @@ final class InitUseCaseTest extends TestCase
         new InitUseCase(
             $writer,
             '/tmp',
-            new ResultFactory(),
+            new ResultFactory('text'),
         )($request);
     }
 
@@ -178,7 +179,7 @@ final class InitUseCaseTest extends TestCase
             $result = new InitUseCase(
                 $writer,
                 $workingDirectory ?? '',
-                new ResultFactory(),
+                new ResultFactory('text'),
             )($request);
             self::assertSame($expectsWrite ? Status::Success : Status::Invalid, $result->status);
             if (!$expectsWrite) {

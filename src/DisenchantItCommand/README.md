@@ -129,6 +129,11 @@ Requests, results, diagnostic codes and limits are not yet stable public contrac
 The command API is organized under `Command\Request`, `Command\Report`,
 `Command\UseCase`, and `Command\Dispatch`; earlier flat `Command` class names
 are no longer provided. Console command names and options are unchanged.
+`ResultFactory` requires an output format at construction, and its result-building
+methods use that format rather than accepting one per result. Direct use-case
+consumers must inject a preconfigured `ResultFactoryInterface`; the SDK application
+factory handles format selection for its own command invocations. These constructor
+and factory-method changes are incompatible with earlier programmatic callers.
 The SDK factory accepts an optional execution recorder; without one the SDK supplies
 its no-op recorder. Full optional RunIt integration is not yet implemented.
 

@@ -4,11 +4,19 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Command\Report;
 
+use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 
 final class ResultFactory implements ResultFactoryInterface
 {
+    public function __construct(private readonly string $outputFormat)
+    {
+        if (!OutputFormat::isValid($outputFormat)) {
+            throw new InvalidArgumentException('Invalid output format.');
+        }
+    }
+
     /**
      * @param array<string, int> $counts
      * @param list<DiagnosticInterface> $diagnostics
@@ -26,7 +34,6 @@ final class ResultFactory implements ResultFactoryInterface
         array $findings = [],
         array $changes = [],
         ?ConfigurationExplanationInterface $configuration = null,
-        string $outputFormat = OutputFormat::DEFAULT,
     ): ResultInterface {
         return new Result(
             $command,
@@ -39,7 +46,7 @@ final class ResultFactory implements ResultFactoryInterface
             $findings,
             $changes,
             $configuration,
-            $outputFormat,
+            $this->outputFormat,
         );
     }
 
@@ -61,7 +68,6 @@ final class ResultFactory implements ResultFactoryInterface
         array $findings = [],
         array $changes = [],
         ?ConfigurationExplanationInterface $configuration = null,
-        string $outputFormat = OutputFormat::DEFAULT,
     ): ResultInterface {
         return $this->build(
             $command,
@@ -77,7 +83,6 @@ final class ResultFactory implements ResultFactoryInterface
             $findings,
             $changes,
             $configuration,
-            $outputFormat,
         );
     }
 }

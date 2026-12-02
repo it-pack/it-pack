@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Command\Report;
 
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
-use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 
 interface ResultFactoryInterface
 {
@@ -26,7 +25,6 @@ interface ResultFactoryInterface
         array $findings = [],
         array $changes = [],
         ?ConfigurationExplanationInterface $configuration = null,
-        string $outputFormat = OutputFormat::DEFAULT,
     ): ResultInterface;
 
     /**
@@ -46,6 +44,5 @@ interface ResultFactoryInterface
         array $findings = [],
         array $changes = [],
         ?ConfigurationExplanationInterface $configuration = null,
-        string $outputFormat = OutputFormat::DEFAULT,
     ): ResultInterface;
 }
