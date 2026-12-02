@@ -11,9 +11,11 @@ use ItPack\DisenchantIt\Contract\Detection\ParserFactoryInterface;
 use ItPack\DisenchantIt\Contract\Detection\RoleClassifierInterface;
 use ItPack\DisenchantIt\Contract\Detection\StringLiteralDetectorInterface;
 use ItPack\DisenchantIt\Contract\Detection\TraverserFactoryInterface;
+use ItPack\DisenchantIt\Exception\ParseFailureException;
 use ItPack\DisenchantIt\Exception\SourceTooLargeException;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralInterface;
 use ItPack\DisenchantIt\ValueObject\Source\SourceCodeInterface;
+use PhpParser\Error as ParserError;
 use PhpParser\Node\Stmt;
 use PhpParser\Parser;
 
@@ -86,8 +88,12 @@ final class Detector implements StringLiteralDetectorInterface
         /** @var Parser $parser */
         $parser = $this->parser;
 
-        /** @var array<Stmt>|null $ast */
-        $ast = $parser->parse($code->code);
+        try {
+            /** @var array<Stmt>|null $ast */
+            $ast = $parser->parse($code->code);
+        } catch (ParserError $parserError) {
+            throw new ParseFailureException(previous: $parserError);
+        }
         if ($ast === null) {
             return [];
         }

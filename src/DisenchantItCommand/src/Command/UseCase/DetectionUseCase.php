@@ -163,15 +163,13 @@ final readonly class DetectionUseCase implements UseCaseInterface
         try {
             $scope = new DisenchantScope(convertFqcnToClassConst: $fqcn);
             $detector = $this->detectorFactory->buildWithScope($scope);
-        } catch (Throwable) {
-            return $this->failure(Status::Failed, DiagnosticCode::Internal);
-        }
-
-        try {
             if (!$this->validSourcePaths($sources)) {
                 return $this->failure(Status::Failed, DiagnosticCode::PathInvalid);
             }
             $findings = new DetectionFindingProjector($maxFindings)->project($detector, $sources, $minimum);
+            if ($findings instanceof DiagnosticCode) {
+                return $this->failure(Status::Failed, $findings);
+            }
             if ($findings === null) {
                 return $this->failure(Status::Failed, DiagnosticCode::ReportLimit);
             }

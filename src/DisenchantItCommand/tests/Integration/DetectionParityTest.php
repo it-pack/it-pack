@@ -200,7 +200,7 @@ final class DetectionParityTest extends TestCase
             null,
         ];
         yield 'later parse failure' => [
-            '<?php class Broken { function x( {', Status::Failed, DiagnosticCode::Internal,
+            '<?php class Broken { function x( {', Status::Failed, DiagnosticCode::ParseFailed,
         ];
         yield 'input limit' => [
             str_repeat('x', SourceLimits::DEFAULT_MAX_FILE_BYTES + 1),

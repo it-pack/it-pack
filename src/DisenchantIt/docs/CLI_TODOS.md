@@ -572,6 +572,16 @@ Eight review findings were verified and skipped:
 
 ### 3.1 Integrate Detection
 
+**Increment, 2026-12-02:** The SDK wraps parser-thrown syntax errors in its
+`ParseFailureException`, retaining the sensitive original as the previous exception.
+Detection maps that exception and source-size failures only at the SDK invocation;
+projection failures remain internal. Failed scans discard earlier findings. SDK-backed
+parity tests add numeric naming-context, discovery exclusion and finding-limit cases.
+The SDK exception behavior changes for consumers that caught `PhpParser\Error`, and
+the command projector's return type now includes a diagnostic code. The local path
+dependency supplies the new contract, but the command's `^1.2` constraint also admits
+older SDK versions; a released minimum must be established before publication.
+
 **Increment, 2026-12-02:** SDK-backed end-to-end coverage compares the CLI and
 programmatic results for seven string roles and default exclusions for exception
 messages, format strings, prose and trivial numerics. An in-process autoloader spy
@@ -624,16 +634,43 @@ vulnerabilities and reported the abandoned development dependency
 `src/SDK/ApplicationFactory.php`; the full quality pipeline, coverage and
 mutation were not run in this increment.
 
-- [ ] Pass source bytes and stable relative paths to the SDK; preserve its classification,
+- [x] Pass source bytes and stable relative paths to the SDK; preserve its classification,
   thresholds, naming contexts, exclusions and source-text safety behavior.
-- [ ] Wire supported composition controls through reviewed SDK APIs; reject unavailable
+- [x] Wire supported composition controls through reviewed SDK APIs; reject unavailable
   options rather than silently ignoring them or duplicating SDK internals.
-- [ ] Capture only location, role, selected action and skipped reason actually provided;
+- [x] Capture only location, role, selected action and skipped reason actually provided;
   do not fabricate precision or treat findings as guaranteed rewriteable changes.
-- [ ] Test strings, raw numeric tokens and contextual numerics, enum backing exclusions,
+- [x] Test strings, raw numeric tokens and contextual numerics, enum backing exclusions,
   existing constants, multiple classes, scope, naming and parser failures.
 
 ### 3.2 Report Results
+
+**Increment, 2026-12-02:** An optional programmatic detection recorder uses a fresh,
+configurable delivery-attempt budget per built detector and forwards only reconstructed
+count-only detection occurrences. The application builds a detector per command request;
+reusing a detector shares its budget. Truncation, delivery failures and reentrant
+deliveries use an independent, payload-free health callback with an error-log fallback;
+they do not change the scan result. The
+budget cannot bound the delegate's own retention or effects. The no-op remains the
+default. Tests cover filtering, failures, re-entry and budget reset. Console diagnostics
+are now written before the report; write-failure tests check exit 3 and privacy. A
+partially written stream is still possible, so callers must check the exit code. JSON
+schema tests additionally verify finding counts and incomplete failure states.
+
+Detection remains fail-fast with at most one diagnostic. A configurable diagnostic
+count would have no effect on this producer and is not exposed as a working option;
+the checklist's configurable diagnostic requirement remains open for a future
+multi-diagnostic producer or an explicit plan decision. The Phase 3 gate remains open
+until the remaining checklist and dependency compatibility evidence are resolved.
+
+On PHP 8.5.13, the SDK `composer quality` passed with 790 tests / 1,656 assertions
+and 95.44% unit statement coverage. The command suite passed 916 tests / 3,933
+assertions with one skip before the final recorder re-entry test; focused recorder
+tests passed after that change. Command unit coverage passed at 95.17% before the
+re-entry change. A subsequent quiet full quality run stopped at mutation without
+diagnostic output; a separate mutation run passed at 78% covered MSI (1,488 killed,
+407 escaped, seven timed out). The production dependency audit passed separately.
+The complete command quality pipeline has not passed on the final changes.
 
 **Increment, 2026-12-02:** Detection findings are now sorted by relative path,
 line and role after projection rather than appearing in SDK candidate-group order.
@@ -704,15 +741,15 @@ without exposing findings or sensitive source details. The focused console proje
 suite passed 49 tests / 282 assertions and detection end-to-end passed 13 tests /
 489 assertions. These checks do not make report or recorder limits configurable.
 
-- [ ] Render concise text and versioned structured JSON from the same typed result;
+- [x] Render concise text and versioned structured JSON from the same typed result;
   keep findings distinct from optional execution artifacts.
-- [ ] Exclude literal values, source snippets and absolute paths by default; warn and
+- [x] Exclude literal values, source snippets and absolute paths by default; warn and
   require explicit opt-in for supported sensitive detail.
 - [ ] Stream or bound findings, diagnostics and recorder output using configurable
   limits; explicitly fail or mark truncation rather than claim completeness.
-- [ ] Keep metric dimensions free of paths, literal values and identifiers by default;
+- [x] Keep metric dimensions free of paths, literal values and identifiers by default;
   document absent locations rather than synthesizing them.
-- [ ] Test deterministic ordering, JSON schema, privacy, output limits, write failures,
+- [x] Test deterministic ordering, JSON schema, privacy, output limits, write failures,
   clean stream separation and programmatic/console result parity.
 
 **Gate**

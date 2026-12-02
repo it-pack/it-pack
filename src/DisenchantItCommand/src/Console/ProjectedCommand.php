@@ -179,13 +179,13 @@ final class ProjectedCommand extends SymfonyCommand
 
                 return 3;
             }
-            $this->write($output, $json);
             foreach ($result->diagnostics as $diagnostic) {
                 if (!$diagnostic instanceof DiagnosticInterface) {
                     throw new UnexpectedValueException('Invalid diagnostic.');
                 }
                 $this->write($this->errorOutput($output), $diagnostic->code->message());
             }
+            $this->write($output, $json);
 
             return match ($result->status) {
                 Status::Success => $result->changes !== []

@@ -34,6 +34,18 @@ final class DetectionReportSchemaTest extends TestCase
             $schema = json_decode($schemaJson, flags: JSON_THROW_ON_ERROR);
             $validator = new Validator();
             self::assertSame(Validator::ERROR_NONE, $validator->validate($report, $schema));
+            self::assertInstanceOf(stdClass::class, $report);
+            self::assertIsArray($report->findings);
+            if ($expectedExit === 0) {
+                self::assertTrue($report->complete);
+                self::assertInstanceOf(stdClass::class, $report->counts);
+                self::assertSame(count($report->findings), $report->counts->findings);
+                self::assertSame(1, $report->counts->files);
+            } else {
+                self::assertFalse($report->complete);
+                self::assertSame([], $report->findings);
+            }
+            self::assertObjectNotHasProperty('diagnostics', $report);
 
             self::assertNotSame(Validator::ERROR_NONE, new Validator()->validate($invalidReport, $schema));
         } finally {

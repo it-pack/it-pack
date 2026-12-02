@@ -20,6 +20,7 @@ use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
 use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
 use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
+use ItPack\DisenchantIt\Contract\Reporting\ExecutionRecorderInterface;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Adapter\DefaultStreamAccess;
@@ -48,13 +49,24 @@ use ItPack\DisenchantItCommand\Contract\ApplicationFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ApplicationInterface;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use ItPack\DisenchantItCommand\Contract\SourceLimits;
-use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
+use ItPack\DisenchantItCommand\Factory\DetectionDisenchanterFactory;
 use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
 use JsonSchema\Validator;
 use Throwable;
 
 final class ApplicationFactory implements ApplicationFactoryInterface
 {
+    private readonly DetectionDisenchanterFactory $detectionFactory;
+
+    /** @param ?Closure(string): void $recorderHealth */
+    public function __construct(
+        ?ExecutionRecorderInterface $recorder = null,
+        ?Closure $recorderHealth = null,
+        int $recorderLimit = DetectionDisenchanterFactory::DEFAULT_LIMIT,
+    ) {
+        $this->detectionFactory = new DetectionDisenchanterFactory($recorder, $recorderHealth, $recorderLimit);
+    }
+
     public function build(): ApplicationInterface
     {
         $registry = new CommandRegistry();
@@ -206,7 +218,7 @@ final class ApplicationFactory implements ApplicationFactoryInterface
                         $cached,
                         ProductionSourceDiscovery::factory(),
                         new SourceReader($directory),
-                        new DisenchanterFactory(),
+                        $this->detectionFactory,
                         $directory,
                         $directory,
                         $resultFactory,

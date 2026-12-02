@@ -133,6 +133,11 @@ $disenchanter = DisenchanterFactory::createWithScope($scope)->build();
 $candidates = $disenchanter->detect($code, 'tests/Example.php');
 ```
 
+The default parser throws `ParseFailureException` for syntax errors. Its message
+is generic, but its previous exception may contain sensitive source details.
+An empty parse result is not a parse failure. Oversized source raises
+`SourceTooLargeException`; unrelated failures are not converted to parse errors.
+
 The scope controls the visitor's heredoc limit and the candidate filter. Its
 `convertFqcnToClassConst` flag also selects the FQCN promotion target; there is
 no separate flag to override it in this entry point. `DetectorFactory` likewise

@@ -569,8 +569,33 @@ final class ConsoleProjectionTest extends TestCase
         $definition = $registry->definition('detect');
         $command = new ProjectedCommand($definition, $this->bus($registry));
         $output = $this->createMock(ConsoleOutputInterface::class);
-        $output->method('writeln')->willThrowException(new RuntimeException('unavailable'));
-        $output->method('getErrorOutput')->willReturn(new BufferedOutput());
+        $output->method('writeln')->willThrowException(new RuntimeException('private-output-secret'));
+        $errors = new BufferedOutput();
+        $output->method('getErrorOutput')->willReturn($errors);
+        self::assertSame(3, $command->run(new ArrayInput([]), $output));
+        self::assertSame("An unexpected error occurred.\n", $errors->fetch());
+    }
+
+    public function testDiagnosticWriteFailureDoesNotPublishReport(): void
+    {
+        $registry = new CommandRegistry();
+        $this->registration()->register(
+            $registry,
+            CommandName::Detect,
+            static fn (RequestInterface $request): Result => new Result(
+                $request->command,
+                Status::Failed,
+                false,
+                diagnostics: [new Diagnostic(DiagnosticCode::Internal)],
+            ),
+        );
+        $command = new ProjectedCommand($registry->definition('detect'), $this->bus($registry));
+        $errors = $this->createMock(BufferedOutput::class);
+        $errors->method('writeln')->willThrowException(new RuntimeException('private-diagnostic-secret'));
+        $output = $this->createMock(ConsoleOutputInterface::class);
+        $output->expects($this->never())->method('writeln');
+        $output->method('getErrorOutput')->willReturn($errors);
+
         self::assertSame(3, $command->run(new ArrayInput([]), $output));
     }
 

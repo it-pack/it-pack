@@ -7,6 +7,7 @@ namespace Tests\Integration;
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use FilesystemIterator;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
@@ -167,6 +168,86 @@ final class DetectionEndToEndTest extends TestCase
         }
     }
 
+    public function testConfiguredExclusionFiltersDiscoveryForBothEntryPoints(): void
+    {
+        $excluded = $this->root . '/tests/fixture/Excluded.php';
+        $config = $this->root . '/settings.json';
+        $excludedSource = "<?php class Excluded { function value() { return 'excluded_private_token'; } }";
+        file_put_contents($excluded, $excludedSource);
+        file_put_contents($config, '{"version":1,"exclude":["tests/fixture/Excluded.php"]}');
+
+        try {
+            $result = new DetectionUseCase(
+                TestWiring::resolver(),
+                ProductionSourceDiscovery::factory(),
+                new SourceReader($this->root),
+                new DisenchanterFactory(),
+                $this->root,
+                $this->root,
+                new ResultFactory('json'),
+            )(new Request(CommandName::Detect, ['tests/fixture'], config: 'settings.json', format: 'json'));
+            [$exit, $stdout, $stderr] = $this->console('--config=settings.json', '--format=json', 'tests/fixture');
+
+            self::assertSame(Status::Success, $result->status);
+            self::assertTrue($result->complete);
+            self::assertSame(['files' => 1, 'findings' => 2], $result->counts);
+            $expected = $result->jsonSerialize();
+            unset($expected['diagnostics']);
+            self::assertSame(
+                json_decode(json_encode($expected, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR),
+                json_decode($stdout, true, flags: JSON_THROW_ON_ERROR),
+            );
+            self::assertSame(0, $exit, $stderr);
+            self::assertSame('', $stderr);
+            self::assertStringNotContainsString('excluded_private_token', $stdout . $stderr);
+            $this->assertPrivate($stdout . $stderr);
+            self::assertSame($this->source, file_get_contents($this->root . '/tests/fixture/Example.php'));
+            self::assertSame($excludedSource, file_get_contents($excluded));
+        } finally {
+            unlink($excluded);
+            unlink($config);
+        }
+    }
+
+    public function testFindingLimitProducesIncompletePrivateResultForBothEntryPoints(): void
+    {
+        $config = $this->root . '/settings.json';
+        file_put_contents($config, '{"version":1,"output":{"maxFindings":1}}');
+
+        try {
+            $result = new DetectionUseCase(
+                TestWiring::resolver(),
+                ProductionSourceDiscovery::factory(),
+                new SourceReader($this->root),
+                new DisenchanterFactory(),
+                $this->root,
+                $this->root,
+                new ResultFactory('json'),
+            )(new Request(CommandName::Detect, ['tests/fixture'], config: 'settings.json', format: 'json'));
+            [$exit, $stdout, $stderr] = $this->console('--config=settings.json', '--format=json', 'tests/fixture');
+
+            self::assertSame(Status::Failed, $result->status);
+            self::assertFalse($result->complete);
+            self::assertCount(1, $result->diagnostics);
+            self::assertSame(DiagnosticCode::ReportLimit, $result->diagnostics[0]->code);
+            self::assertSame([], $result->findings);
+            self::assertSame([], $result->changes);
+            self::assertSame(3, $exit);
+            $expected = $result->jsonSerialize();
+            unset($expected['diagnostics']);
+            self::assertSame(
+                json_decode(json_encode($expected, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR),
+                json_decode($stdout, true, flags: JSON_THROW_ON_ERROR),
+            );
+            self::assertSame(DiagnosticCode::ReportLimit->message() . "\n", $stderr);
+            $this->assertPrivate($stdout . $stderr);
+            self::assertStringNotContainsString('tests/fixture/Example.php', $stdout . $stderr);
+            self::assertSame($this->source, file_get_contents($this->root . '/tests/fixture/Example.php'));
+        } finally {
+            unlink($config);
+        }
+    }
+
     public function testDetectionDoesNotAutoloadAnalyzedOrReferencedClasses(): void
     {
         $source = <<<'PHP'
@@ -299,6 +380,27 @@ final class DetectionEndToEndTest extends TestCase
                 ],
                 ['0x1F', '1_000_000'],
             ],
+            'numeric naming contexts and nameless values' => [
+                <<<'PHP'
+                    <?php
+                    class Example {
+                        private int $timeout = 30000;
+                        public function run($input): void {
+                            $durationMs = 100;
+                            if ($input === 37) {}
+                            // seconds
+                            $delay = 30;
+                            $flag = 1;
+                        }
+                    }
+                    PHP,
+                [
+                    ['path' => $path, 'line' => 3, 'role' => 'numeric_expression'],
+                    ['path' => $path, 'line' => 5, 'role' => 'numeric_expression'],
+                    ['path' => $path, 'line' => 8, 'role' => 'numeric_expression'],
+                ],
+                ['30000', '100', '37', '30'],
+            ],
             'enum backing and existing constant excluded' => [
                 <<<'PHP'
                     <?php
@@ -366,7 +468,7 @@ final class DetectionEndToEndTest extends TestCase
         $this->assertPrivate(json_encode($result, JSON_THROW_ON_ERROR));
         [$exit, $stdout, $stderr] = $this->console('tests/fixture/Example.php');
         self::assertSame(3, $exit);
-        self::assertSame("An unexpected error occurred.\n", $stderr);
+        self::assertSame("A source file could not be parsed.\n", $stderr);
         $this->assertPrivate($stdout . $stderr);
         self::assertSame($invalid, file_get_contents($this->root . '/tests/fixture/Example.php'));
     }
@@ -402,7 +504,7 @@ final class DetectionEndToEndTest extends TestCase
         self::assertFalse($data['complete']);
         self::assertSame([], $data['findings']);
         self::assertArrayNotHasKey('diagnostics', $data);
-        self::assertSame("An unexpected error occurred.\n", $stderr);
+        self::assertSame("A source file could not be parsed.\n", $stderr);
         $this->assertPrivate($stdout . $stderr);
         self::assertStringNotContainsString('tests/fixture/Example.php', $stdout . $stderr);
         self::assertSame($invalid, file_get_contents($this->root . '/tests/fixture/Example.php'));

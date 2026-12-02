@@ -9,6 +9,8 @@ use InvalidArgumentException;
 use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
+use ItPack\DisenchantIt\Exception\ParseFailureException;
+use ItPack\DisenchantIt\Exception\SourceTooLargeException;
 use ItPack\DisenchantIt\ValueObject\Candidate\Candidate;
 use ItPack\DisenchantIt\ValueObject\Candidate\CandidateInterface;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
@@ -540,7 +542,21 @@ final class DetectionUseCaseTest extends TestCase
         self::assertCount($count, $result->findings);
     }
 
-    public function testDetectorThrowDuringFindingsLoop(): void
+    /** @return iterable<string, array{Throwable, DiagnosticCode}> */
+    public static function detectorFailures(): iterable
+    {
+        yield 'parse' => [
+            new ParseFailureException(previous: new RuntimeException('secret')),
+            DiagnosticCode::ParseFailed,
+        ];
+        yield 'size' => [new SourceTooLargeException(100, 10), DiagnosticCode::InputLimit];
+        yield 'unexpected' => [new RuntimeException('secret'), DiagnosticCode::Internal];
+        yield 'raw parser error' => [new ParserError('secret'), DiagnosticCode::Internal];
+    }
+
+    #[DataProvider('detectorFailures')]
+    #[CodeceptionDataProvider('detectorFailures')]
+    public function testDetectorThrowDuringFindingsLoop(Throwable $failure, DiagnosticCode $expected): void
     {
         $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
         $discovery->method('discover')->willReturn(['example.php']);
@@ -550,7 +566,7 @@ final class DetectionUseCaseTest extends TestCase
         $reader->method('read')->willReturn(['example.php' => ['content' => '<?php', 'fingerprint' => 'abc']]);
 
         $detector = self::createStub(DisenchanterInterface::class);
-        $detector->method('detect')->willThrowException(new RuntimeException('secret'));
+        $detector->method('detect')->willThrowException($failure);
 
         $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
         $detectorFactory->method('buildWithScope')->willReturn($detector);
@@ -566,7 +582,9 @@ final class DetectionUseCaseTest extends TestCase
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
-        self::assertSame(DiagnosticCode::Internal, $result->diagnostics[0]->code);
+        self::assertSame($expected, $result->diagnostics[0]->code);
+        self::assertFalse($result->complete);
+        self::assertSame([], $result->findings);
         self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
     }
 
@@ -658,7 +676,9 @@ final class DetectionUseCaseTest extends TestCase
         self::assertStringNotContainsString('bad path', (string) json_encode($result));
     }
 
-    public function testParserExceptionDuringProjectionIsNotClassifiedAsParseFailure(): void
+    #[DataProvider('detectorFailures')]
+    #[CodeceptionDataProvider('detectorFailures')]
+    public function testExceptionDuringProjectionIsInternal(Throwable $failure, DiagnosticCode $unused): void
     {
         $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
         $discovery->method('discover')->willReturn(['example.php']);
@@ -668,7 +688,7 @@ final class DetectionUseCaseTest extends TestCase
         $reader->method('read')->willReturn(['example.php' => ['content' => '<?php', 'fingerprint' => 'abc']]);
 
         $candidate = self::createStub(CandidateInterface::class);
-        $candidate->method('count')->willThrowException(new ParserError('private source detail'));
+        $candidate->method('count')->willThrowException($failure);
         $detector = self::createStub(DisenchanterInterface::class);
         $detector->method('detect')->willReturn([$candidate]);
         $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);

@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Command\UseCase;
 
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
+use ItPack\DisenchantIt\Exception\ParseFailureException;
+use ItPack\DisenchantIt\Exception\SourceTooLargeException;
 use ItPack\DisenchantIt\ValueObject\Candidate\CandidateInterface;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\Finding;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 
@@ -17,17 +20,18 @@ final class DetectionFindingProjector implements DetectionFindingProjectorInterf
 
     /**
      * @param array<string, array{content: string, fingerprint: string}> $sources
-     * @return list<Finding>|null
+     * @return list<Finding>|DiagnosticCode|null
      */
-    public function project(DisenchanterInterface $detector, array $sources, int $minimum): ?array
+    public function project(DisenchanterInterface $detector, array $sources, int $minimum): array|DiagnosticCode|null
     {
         $findings = [];
         foreach ($sources as $path => $source) {
-            foreach ($detector->detect($source['content'], $path) as $candidate) {
-                if ($candidate->count() < $minimum) {
-                    continue;
-                }
-                if (!$this->appendCandidate($findings, $path, $candidate)) {
+            $candidates = $this->detect($detector, $source['content'], $path);
+            if ($candidates instanceof DiagnosticCode) {
+                return $candidates;
+            }
+            foreach ($candidates as $candidate) {
+                if (!$this->appendCandidate($findings, $path, $candidate, $minimum)) {
                     return null;
                 }
             }
@@ -39,9 +43,24 @@ final class DetectionFindingProjector implements DetectionFindingProjectorInterf
         return $findings;
     }
 
-    /** @param list<Finding> $findings */
-    private function appendCandidate(array &$findings, string $path, CandidateInterface $candidate): bool
+    /** @return array<string, CandidateInterface>|DiagnosticCode */
+    private function detect(DisenchanterInterface $detector, string $content, string $path): array|DiagnosticCode
     {
+        try {
+            return $detector->detect($content, $path);
+        } catch (ParseFailureException) {
+            return DiagnosticCode::ParseFailed;
+        } catch (SourceTooLargeException) {
+            return DiagnosticCode::InputLimit;
+        }
+    }
+
+    /** @param list<Finding> $findings */
+    private function appendCandidate(array &$findings, string $path, CandidateInterface $candidate, int $minimum): bool
+    {
+        if ($candidate->count() < $minimum) {
+            return true;
+        }
         foreach ($candidate->occurrences as $literal) {
             if (count($findings) >= min($this->maxFindings, ResultInterface::MAX_FINDINGS)) {
                 return false;

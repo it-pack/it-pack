@@ -9,9 +9,8 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Thrown when the nikic parser cannot produce an AST for a source string
- * (syntax error / unrecoverable parse failure). Distinguishes a parse problem
- * from a successful-but-empty scan (which yields no literals, not an error).
+ * Thrown when the parser reports a syntax or unrecoverable parse error.
+ * The previous exception can contain source details and must be treated as sensitive.
  *
  * @see \ItPack\DisenchantIt\Adapter\Detection\Detector
  */

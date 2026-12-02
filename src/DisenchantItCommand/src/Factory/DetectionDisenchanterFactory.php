@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ItPack\DisenchantItCommand\Factory;
+
+use Closure;
+use InvalidArgumentException;
+use ItPack\DisenchantIt\Contract\DisenchanterInterface;
+use ItPack\DisenchantIt\Contract\Reporting\ExecutionRecorderInterface;
+use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
+use ItPack\DisenchantItCommand\Adapter\DetectionRecorder;
+use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
+
+final readonly class DetectionDisenchanterFactory implements ScopedDisenchanterFactoryInterface
+{
+    public const int DEFAULT_LIMIT = 10000;
+
+    public const int MAX_LIMIT = 100000;
+
+    /** @var ?Closure(string): void */
+    private ?Closure $health;
+
+    /** @var Closure(string): bool */
+    private Closure $deliveryGuard;
+
+    /** @param ?Closure(string): void $health */
+    public function __construct(
+        private ?ExecutionRecorderInterface $recorder = null,
+        ?Closure $health = null,
+        private int $limit = self::DEFAULT_LIMIT,
+    ) {
+        if ($limit < 1 || $limit > self::MAX_LIMIT) {
+            throw new InvalidArgumentException('Invalid recorder delivery limit.');
+        }
+        $state = new class () {
+            public bool $reporting = false;
+            public bool $delivering = false;
+            public bool $reentryReported = false;
+        };
+        $this->deliveryGuard = static function (string $action) use ($state): bool {
+            if ($action === 'leave') {
+                $state->delivering = false;
+                $state->reentryReported = false;
+                return true;
+            }
+            if ($action === 'notice') {
+                if ($state->reentryReported) {
+                    return false;
+                }
+                $state->reentryReported = true;
+                return true;
+            }
+            if ($state->delivering) {
+                return false;
+            }
+            $state->delivering = true;
+            return true;
+        };
+        $this->health = $health === null ? null : static function (string $code) use ($health, $state): void {
+            if ($state->reporting) {
+                DetectionRecorder::fallback($code);
+                return;
+            }
+            $state->reporting = true;
+            try {
+                $health($code);
+            } finally {
+                $state->reporting = false;
+            }
+        };
+    }
+
+    public function buildWithScope(DisenchantScopeInterface $scope): DisenchanterInterface
+    {
+        $recorder = $this->recorder === null
+            ? null : new DetectionRecorder($this->recorder, $this->limit, $this->health, $this->deliveryGuard);
+        return new DisenchanterFactory($recorder)->buildWithScope($scope);
+    }
+}

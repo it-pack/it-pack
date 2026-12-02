@@ -7,6 +7,38 @@ resolves configuration without scanning source, and `config:explain` reports
 redacted effective values and their origins. `init` creates an initial configuration
 without scanning or modifying source.
 
+Programmatic console composition can supply an optional SDK execution recorder:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use ItPack\DisenchantItCommand\SDK\ApplicationFactory;
+
+$application = new ApplicationFactory(
+    recorder: $recorder,
+    recorderHealth: static function (string $code): void { error_log($code); },
+    recorderLimit: 10000,
+)->build();
+```
+
+The recorder defaults to no-op. The limit is a per-built-detector maximum of delivery
+attempts, from 1 to 100000, default 10000. The application builds a detector per
+command request; repeated SDK `detect()` calls on that detector share its budget.
+Only detection occurrences with a non-negative integer count are forwarded, rebuilt
+with that count alone. Unknown artifacts and extra fields are not forwarded. Overflow
+and delivery failures emit respectively `recording_truncated` and
+`recording_delivery_failed` at most once per built detector through the separate health
+callback. Recursive delivery through the same composition is suppressed and reports
+`recording_reentrant` at most once per active delivery. A missing or throwing callback
+falls back to PHP's error log using only the
+fixed code; reporting and re-entry failures do not change scan results. A limit bounds
+calls to the supplied recorder, not its own storage or external effects. This applies
+only to detection composition, not the general-purpose SDK rewrite factory.
+Overlapping deliveries through the same composition, including across Fibers, are
+also suppressed while a delivery is active; use separate compositions for isolation.
+
 ```sh
 vendor/bin/disenchant init
 vendor/bin/disenchant init path/to/project
@@ -119,9 +151,12 @@ report is suppressed, a diagnostic is written to stderr, and the command exits 3
 reports are not truncated. The limit excludes the trailing output newline and is
 checked after serialization, so it is not a peak-memory bound. If configuration
 cannot be resolved, the default limit applies.
-Unclassified detection failures, including syntax errors from the current SDK,
-produce a generic internal diagnostic and an incomplete result; the SDK contract
-does not identify parser failures separately. Earlier findings are discarded.
+With the SDK parser-failure contract in this checkout, syntax errors produce a
+`DIC_PARSE_FAILED` diagnostic; unrelated detection failures produce a generic internal
+diagnostic. Both yield an incomplete result and discard earlier findings. Detection is
+fail-fast and emits at most one diagnostic; there is no configurable diagnostic count.
+Diagnostics are written before the console report. Output writes can fail after partial
+bytes have reached a stream, so consumers must check the process exit code.
 
 [`schema/detection-report.schema.json`](schema/detection-report.schema.json) describes
 the provisional version 1 `detect --format=json` stdout report only. It covers current
@@ -133,7 +168,9 @@ path safety, privacy, or the absence of source execution. It is not a stability 
 both the schema and report format may change.
 
 Detection uses the SDK's `createWithScope()` API, available from
-`it-pack/disenchant-it` 1.2. The declared dependency requires `^1.2`.
+`it-pack/disenchant-it` 1.2. The declared dependency requires `^1.2`; older SDK releases
+allowed by that constraint may not provide the parser-failure contract added in this
+checkout. A compatible released minimum must be established before publication.
 
 Discovery deduplicates overlapping selections and sorts the resulting relative paths.
 An explicitly selected excluded path, a missing or unreadable path, or a selection
