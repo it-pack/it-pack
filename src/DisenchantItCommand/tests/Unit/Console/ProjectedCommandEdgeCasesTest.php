@@ -13,14 +13,14 @@ use ItPack\CommandIt\Domain\Option;
 use ItPack\CommandIt\Domain\ValueObject\ArgumentName;
 use ItPack\CommandIt\Domain\ValueObject\CommandName as CommandItCommandName;
 use ItPack\CommandIt\Domain\ValueObject\OptionName;
-use ItPack\DisenchantItCommand\Command\Change;
-use ItPack\DisenchantItCommand\Command\CommandName;
-use ItPack\DisenchantItCommand\Command\ConfigurationExplanation;
-use ItPack\DisenchantItCommand\Command\ConfigurationExplanationInterface;
-use ItPack\DisenchantItCommand\Command\DiagnosticCode;
-use ItPack\DisenchantItCommand\Command\DiagnosticInterface;
-use ItPack\DisenchantItCommand\Command\Result;
-use ItPack\DisenchantItCommand\Command\Status;
+use ItPack\DisenchantItCommand\Command\Report\Change;
+use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanation;
+use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanationInterface;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticInterface;
+use ItPack\DisenchantItCommand\Command\Report\Result;
+use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -126,7 +126,7 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
             CommandName::Detect,
             Status::Success,
             true,
-            findings: [new \ItPack\DisenchantItCommand\Command\Finding('src/a.php')],
+            findings: [new \ItPack\DisenchantItCommand\Command\Report\Finding('src/a.php')],
             outputFormat: 'json',
         )));
         $command = new ProjectedCommand($this->definition(), $bus);

@@ -126,8 +126,18 @@ The provisional programmatic contracts in `src/Command/` register individual
 handlers with CommandIt's registry and accept injected use cases without constructing
 Symfony. The console projects registered definitions onto the same command bus.
 Requests, results, diagnostic codes and limits are not yet stable public contracts.
+The command API is organized under `Command\Request`, `Command\Report`,
+`Command\UseCase`, and `Command\Dispatch`; earlier flat `Command` class names
+are no longer provided. Console command names and options are unchanged.
 The SDK factory accepts an optional execution recorder; without one the SDK supplies
 its no-op recorder. Full optional RunIt integration is not yet implemented.
+
+`composer lint:complexity` checks every function, method, closure and arrow function
+under `src/Command/`, recursively, with a maximum cyclomatic complexity of 5. Each
+function-like body starts at 1; decisions include conditional branches, loops, catches,
+non-default switch cases and match arms, ternaries, null coalescing and boolean or
+logical operators. Nested functions are scored separately. The check is part of
+`composer quality` and requires the development dependencies.
 
 Install the package as a development dependency:
 

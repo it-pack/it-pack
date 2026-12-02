@@ -8,7 +8,7 @@ use Closure;
 use ItPack\CommandIt\Contract\Application\CommandRegistryInterface;
 use ItPack\CommandIt\Contract\Command\CommandBusInterface;
 use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
-use ItPack\DisenchantItCommand\Command\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Contract\ApplicationInterface;
 use Symfony\Component\Console\Application as SymfonyApplication;
 use Symfony\Component\Console\Exception\ExceptionInterface as ConsoleException;

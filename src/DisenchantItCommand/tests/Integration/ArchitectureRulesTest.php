@@ -24,6 +24,26 @@ final class ArchitectureRulesTest extends TestCase
                 'because of component architecture',
                 $shared,
             ];
+            yield "$mode nested command to console" => [
+                'Command\\UseCase',
+                'ItPack\DisenchantItCommand\Console\Forbidden',
+                'because of component architecture',
+                $shared,
+            ];
+            foreach ([
+                'Request' => ['Report', 'UseCase', 'Dispatch'],
+                'Report' => ['UseCase', 'Dispatch'],
+                'UseCase' => ['Dispatch'],
+            ] as $source => $targets) {
+                foreach ($targets as $target) {
+                    yield "$mode $source to $target" => [
+                        'Command\\' . $source,
+                        'ItPack\\DisenchantItCommand\\Command\\' . $target . '\\Forbidden',
+                        'command dependencies must follow request, report, use case, dispatch direction',
+                        $shared,
+                    ];
+                }
+            }
             yield "$mode console to factory" => [
                 'Console',
                 'ItPack\DisenchantItCommand\Factory\Forbidden',
@@ -48,8 +68,20 @@ final class ArchitectureRulesTest extends TestCase
                 'Command handling must not depend on RunIt',
                 $shared,
             ];
+            yield "$mode nested command to RunIt" => [
+                'Command\\UseCase',
+                'ItPack\RunIt\Forbidden',
+                'Command handling must not depend on RunIt',
+                $shared,
+            ];
             yield "$mode command to SDK factory" => [
                 'Command',
+                DisenchanterFactory::class,
+                'application code must not depend on the concrete SDK factory',
+                $shared,
+            ];
+            yield "$mode nested command to SDK factory" => [
+                'Command\\UseCase',
                 DisenchanterFactory::class,
                 'application code must not depend on the concrete SDK factory',
                 $shared,

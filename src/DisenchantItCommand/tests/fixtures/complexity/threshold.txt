@@ -1,0 +1,7 @@
+<?php
+function allowed($a, $b, $c, $d) {
+    if ($a && $b || $c xor $d) {}
+}
+function rejected($a, $b, $c, $d, $e) {
+    if ($a && $b || $c xor $d and $e) {}
+}

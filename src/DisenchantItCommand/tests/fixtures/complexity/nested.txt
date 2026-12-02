@@ -1,0 +1,7 @@
+<?php
+function outer() {
+    $closure = function ($a, $b, $c, $d, $e) {
+        if ($a && $b && $c && $d && $e) {}
+    };
+    return fn ($a, $b, $c, $d, $e) => $a && $b && $c && $d && $e ? 1 : 0;
+}

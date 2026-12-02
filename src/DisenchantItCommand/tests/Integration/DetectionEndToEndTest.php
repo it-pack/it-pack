@@ -6,11 +6,11 @@ namespace Tests\Integration;
 
 use FilesystemIterator;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
-use ItPack\DisenchantItCommand\Command\CommandName;
-use ItPack\DisenchantItCommand\Command\DetectionUseCase;
-use ItPack\DisenchantItCommand\Command\Request;
-use ItPack\DisenchantItCommand\Command\ResultInterface;
-use ItPack\DisenchantItCommand\Command\Status;
+use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
+use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Request\CommandName;
+use ItPack\DisenchantItCommand\Command\Request\Request;
+use ItPack\DisenchantItCommand\Command\UseCase\DetectionUseCase;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
 use JsonException;

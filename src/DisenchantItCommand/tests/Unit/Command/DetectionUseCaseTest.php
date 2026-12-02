@@ -14,13 +14,15 @@ use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
-use ItPack\DisenchantItCommand\Command\CommandName;
-use ItPack\DisenchantItCommand\Command\DetectionUseCase;
-use ItPack\DisenchantItCommand\Command\DiagnosticCode;
-use ItPack\DisenchantItCommand\Command\Finding;
-use ItPack\DisenchantItCommand\Command\Request;
-use ItPack\DisenchantItCommand\Command\Result;
-use ItPack\DisenchantItCommand\Command\Status;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Report\Finding;
+use ItPack\DisenchantItCommand\Command\Report\Result;
+use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Request\CommandName;
+use ItPack\DisenchantItCommand\Command\Request\Request;
+use ItPack\DisenchantItCommand\Command\UseCase\DetectionConfigurationValidator;
+use ItPack\DisenchantItCommand\Command\UseCase\DetectionFindingProjector;
+use ItPack\DisenchantItCommand\Command\UseCase\DetectionUseCase;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use ItPack\DisenchantItCommand\Contract\DiscoveryEmptyException;
 use ItPack\DisenchantItCommand\Contract\InputLimitException;
@@ -41,6 +43,8 @@ use Throwable;
 use ValueError;
 
 #[CoversClass(DetectionUseCase::class)]
+#[CoversClass(DetectionConfigurationValidator::class)]
+#[CoversClass(DetectionFindingProjector::class)]
 final class DetectionUseCaseTest extends TestCase
 {
     public function testCustomLimitsAreSharedByDiscoveryAndReader(): void
@@ -250,23 +254,30 @@ final class DetectionUseCaseTest extends TestCase
     public function testInvalidFindingPathYieldsPathInvalidNotParseFailed(): void
     {
         $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
-        $discovery->method('discover')->willThrowException(new PathException('secret'));
+        $discovery->method('discover')->willReturn(['/secret.php']);
         $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
         $factory->method('build')->willReturn($discovery);
         $reader = self::createStub(SourceReaderInterface::class);
-        $reader->method('read')->willReturn([]);
+        $reader->method('read')->willReturn(['/secret.php' => ['content' => 'secret', 'fingerprint' => 'abc']]);
+        $literal = new StringLiteral('secret', 1, LiteralRole::from('array_key'), 'Test', 'test');
+        $detector = self::createStub(DisenchanterInterface::class);
+        $detector->method('detect')->willReturn([new Candidate('secret', 'SECRET', [$literal])]);
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $detectorFactory->method('buildWithScope')->willReturn($detector);
 
         $result = new DetectionUseCase(
             $this->resolver(),
             $factory,
             $reader,
-            new DisenchanterFactory(),
+            $detectorFactory,
             sys_get_temp_dir(),
             sys_get_temp_dir(),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
         self::assertSame(DiagnosticCode::PathInvalid, $result->diagnostics[0]->code);
+        self::assertSame([], $result->findings);
+        self::assertStringNotContainsString('secret', (string) json_encode($result));
     }
 
     public function testInjectedFactoryReceivesScopeAndDetectorProcessesSources(): void

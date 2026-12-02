@@ -251,6 +251,20 @@ return static function (Config $config): void {
         'ItPack\RunIt\*',
         'Command handling must not depend on RunIt',
     );
+    $commandDirectionRules = [];
+    foreach ([
+        'Request' => ['Report', 'UseCase', 'Dispatch'],
+        'Report' => ['UseCase', 'Dispatch'],
+        'UseCase' => ['Dispatch'],
+    ] as $source => $forbidden) {
+        foreach ($forbidden as $target) {
+            $commandDirectionRules[] = forbidSibling(
+                'ItPack\\DisenchantItCommand\\Command\\' . $source,
+                'ItPack\\DisenchantItCommand\\Command\\' . $target . '\\*',
+                'command dependencies must follow request, report, use case, dispatch direction',
+            );
+        }
+    }
     $consoleNotRunItRule = forbidSibling(
         'ItPack\DisenchantItCommand\Console',
         'ItPack\RunIt\*',
@@ -284,6 +298,7 @@ return static function (Config $config): void {
             $factoryFinalRule,
             $coreNotRunItRule,
             $commandNotRunItRule,
+            ...$commandDirectionRules,
             $consoleNotRunItRule,
             ...$applicationNotSdkFactoryRules,
             $rootBoundaryRule,
