@@ -745,13 +745,11 @@ suite passed 49 tests / 282 assertions and detection end-to-end passed 13 tests 
   keep findings distinct from optional execution artifacts.
 - [x] Exclude literal values, source snippets and absolute paths by default; warn and
   require explicit opt-in for supported sensitive detail.
-- [x] Stream or bound findings, diagnostics and recorder output using configurable
+- [ ] Stream or bound findings, diagnostics and recorder output using configurable
   limits; explicitly fail or mark truncation rather than claim completeness.
-  Findings are bounded by `output.maxFindings` (default 10,000; exceeding it fails
-  the scan as incomplete and discards findings). Serialized console reports are
-  bounded by `output.maxReportBytes` (default 10 MiB; exceeding it writes no report
-  to stdout, emits a diagnostic to stderr and exits 3). Recorder and diagnostic
-  limits are not yet configurable and are deferred to a future explicit contract.
+  Recorder and diagnostic limits are not yet configurable, and recorder overflow
+  semantics need to distinguish artifact truncation from scan and publication failure.
+  This item is deferred to a future explicit plan decision.
 - [x] Keep metric dimensions free of paths, literal values and identifiers by default;
   document absent locations rather than synthesizing them.
 - [x] Test deterministic ordering, JSON schema, privacy, output limits, write failures,
@@ -785,11 +783,15 @@ suite passed 49 tests / 282 assertions and detection end-to-end passed 13 tests 
   default-mode writes, and fail explicitly if a plan exceeds limits. `SourceLimits`
   (maxFiles, maxFileBytes, maxTotalBytes, maxEntries) gates discovery and reading;
   `InputLimitException` maps to `DiagnosticCode::InputLimit`. `FixUseCase` computes
-  every proposed output in a first pass and only then writes in a second pass; a
-  mid-plan `ParseFailed` never leaves a partially-applied tree, and an apply-phase
-  failure rolls back writes already committed. Each
-  write re-validates the file via `SourceReaderInterface::assertUnchanged()` and
-  replaces it atomically (sibling temp file + `rename()`), verifying the byte count.
+  every proposed output in a first pass; if any proposed output exceeds an applicable
+  limit, planning fails before any write is committed. A mid-plan `ParseFailed`
+  never leaves a partially-applied tree, and an apply-phase failure rolls back
+  writes already committed via `SourceReaderInterface::assertUnchanged()` re-
+  validation and atomic `rename()` rollback. Each write re-validates the file via
+  `SourceReaderInterface::assertUnchanged()` and replaces it atomically (sibling
+  temp file + `rename()`), verifying the byte count. **Note:** an unconditional
+  rollback would overwrite a concurrently edited file; the checklist explicitly
+  says not to perform automatic rollback in that case.
 - [x] Ensure check and dry-run produce the same proposed content as fix on unchanged
   input; do not equate the SDK's recorded dry-run plan with a textual final diff.
   `CheckUseCase` plans without writing; `FixUseCase` with `dryRun: true` plans without
