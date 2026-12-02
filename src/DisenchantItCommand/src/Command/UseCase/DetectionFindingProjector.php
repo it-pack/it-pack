@@ -33,6 +33,9 @@ final class DetectionFindingProjector implements DetectionFindingProjectorInterf
             }
         }
 
+        usort($findings, static fn (Finding $a, Finding $b): int =>
+            [$a->path, $a->line, $a->role] <=> [$b->path, $b->line, $b->role]);
+
         return $findings;
     }
 

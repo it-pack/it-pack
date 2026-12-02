@@ -572,6 +572,15 @@ Eight review findings were verified and skipped:
 
 ### 3.1 Integrate Detection
 
+**Increment, 2026-12-02:** SDK-backed end-to-end coverage compares the CLI and
+programmatic results for seven string roles and default exclusions for exception
+messages, format strings, prose and trivial numerics. An in-process autoloader spy
+also checks that detection does not autoload or declare the analyzed class or its
+parent; the existing subprocess test separately checks that source is not executed.
+A projection failure carrying a parser-shaped exception remains a generic internal
+diagnostic without leaking exception details. This does not provide a parser-specific
+SDK failure contract or establish an exhaustive feature matrix.
+
 **Increment, 2026-12-02:** Additional SDK-backed integration tests compare both entry
 points for per-file occurrence thresholds and verify that a source file containing a
 top-level write is never executed. They check privacy and unchanged source bytes.
@@ -625,6 +634,30 @@ mutation were not run in this increment.
   existing constants, multiple classes, scope, naming and parser failures.
 
 ### 3.2 Report Results
+
+**Increment, 2026-12-02:** Detection findings are now sorted by relative path,
+line and role after projection rather than appearing in SDK candidate-group order.
+This changes the order of provisional programmatic and console reports without
+changing which findings are selected. The provisional detection-console JSON schema
+is exercised against successful scans and incomplete parse and discovery failures;
+it does not validate programmatic results, privacy or semantic count consistency.
+The focused schema tests and the 322-test integration suite passed on PHP 8.5.13.
+Diagnostic-count configuration and bounded
+optional SDK recording remain open: built-in detection is fail-fast and currently
+returns at most one diagnostic, while the default SDK recorder is a no-op. An
+injected recorder can retain artifacts independently; recording truncation and
+publication failures must be distinguished from an incomplete source scan before
+the recorder limit can be considered complete. The SDK recorder has no separate
+health or truncation channel, and its non-detection artifacts can contain source
+details. Limit units, permitted fields and the independent health channel need an
+explicit contract before wrapping injected recorders; do not treat recorder overflow
+as a source-scan failure or forward arbitrary artifact payloads by default.
+
+On PHP 8.5.13, `composer quality` reached the successful production audit after
+896 tests / 3,770 assertions (one skipped), 95.10% unit statement coverage and
+78% covered MSI (1,397 killed, 390 escaped, four timed out). The schema test was
+added after that pipeline began and was run separately with the integration suite;
+the full pipeline was not rerun after adding it.
 
 **Increment, 2026-12-02:** `output.maxReportBytes` configures the serialized
 console report limit from 1 to 67,108,864 bytes, preserving the 10 MiB default.

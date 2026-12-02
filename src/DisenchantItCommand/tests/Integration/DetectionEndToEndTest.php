@@ -167,6 +167,37 @@ final class DetectionEndToEndTest extends TestCase
         }
     }
 
+    public function testDetectionDoesNotAutoloadAnalyzedOrReferencedClasses(): void
+    {
+        $source = <<<'PHP'
+            <?php
+            class DetectionAutoloadTarget extends DetectionAutoloadParent {
+                public function token(): string { return 'autoload_probe_token'; }
+            }
+            PHP;
+        $file = $this->root . '/tests/fixture/Example.php';
+        file_put_contents($file, $source);
+        $attempts = [];
+        $loader = static function (string $class) use (&$attempts): void {
+            if (str_starts_with($class, 'DetectionAutoload')) {
+                $attempts[] = $class;
+            }
+        };
+        spl_autoload_register($loader, prepend: true);
+
+        try {
+            $result = $this->detect(['tests/fixture/Example.php']);
+            self::assertSame(Status::Success, $result->status);
+            self::assertCount(1, $result->findings);
+            self::assertSame([], $attempts);
+            self::assertFalse(class_exists('DetectionAutoloadTarget', false));
+            self::assertFalse(class_exists('DetectionAutoloadParent', false));
+            self::assertSame($source, file_get_contents($file));
+        } finally {
+            spl_autoload_unregister($loader);
+        }
+    }
+
     /**
      * @param list<array{path: string, line: int, role: string}> $expected
      * @param list<string> $privateValues
@@ -207,6 +238,51 @@ final class DetectionEndToEndTest extends TestCase
         $path = 'tests/fixture/Example.php';
 
         return [
+            'classified string contexts' => [
+                <<<'PHP'
+                    <?php
+                    class Example {
+                        public function run($input): void {
+                            $values = ['key_token' => 'value_token'];
+                            $selected = $values['lookup_token'];
+                            if ($input === 'comparison_token') {}
+                            consume('function_token');
+                            $this->consume('method_token');
+                            new Widget('constructor_token');
+                        }
+                    }
+                    PHP,
+                [
+                    ['path' => $path, 'line' => 4, 'role' => 'array_key_literal'],
+                    ['path' => $path, 'line' => 4, 'role' => 'array_value_literal'],
+                    ['path' => $path, 'line' => 5, 'role' => 'array_key'],
+                    ['path' => $path, 'line' => 6, 'role' => 'comparison'],
+                    ['path' => $path, 'line' => 7, 'role' => 'function_arg'],
+                    ['path' => $path, 'line' => 8, 'role' => 'method_call_arg'],
+                    ['path' => $path, 'line' => 9, 'role' => 'constructor_arg'],
+                ],
+                [
+                    'key_token', 'value_token', 'lookup_token', 'comparison_token',
+                    'function_token', 'method_token', 'constructor_token',
+                ],
+            ],
+            'default candidate exclusions' => [
+                <<<'PHP'
+                    <?php
+                    class Example {
+                        public function run(): void {
+                            throw new RuntimeException('exception_token');
+                            sprintf('format_token');
+                            $prose = 'not a token.';
+                            $zero = 0;
+                            $one = 1;
+                            $meaningful = 'included_token';
+                        }
+                    }
+                    PHP,
+                [['path' => $path, 'line' => 9, 'role' => 'unclassified']],
+                ['exception_token', 'format_token', 'not a token.', 'included_token'],
+            ],
             'raw contextual numerics' => [
                 <<<'PHP'
                     <?php

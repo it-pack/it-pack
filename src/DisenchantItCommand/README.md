@@ -105,8 +105,9 @@ these directories.
 
 `detect` uses the invocation directory as its discovery root, reports root-relative
 paths, line numbers and roles, and omits literal values and source snippets. Findings
-are candidates, not guaranteed changes. Text and versioned JSON output use the same
-result; findings alone exit 0. Diagnostics go to stderr. Detection honors
+are ordered by path, line and role; they are candidates, not guaranteed changes. Text
+and versioned JSON output use the same result; findings alone exit 0. Diagnostics go
+to stderr. Detection honors
 `minOccurrences` and `promotion.fqcn`; it rejects enabled `output.includeSourceDetails`,
 `verification.syntax` and `semconv.enabled` rather than silently ignoring them. It
 accepts `output.maxFindings` from 1 to 10,000, defaulting to 10,000. Exceeding it
@@ -121,6 +122,15 @@ cannot be resolved, the default limit applies.
 Unclassified detection failures, including syntax errors from the current SDK,
 produce a generic internal diagnostic and an incomplete result; the SDK contract
 does not identify parser failures separately. Earlier findings are discarded.
+
+[`schema/detection-report.schema.json`](schema/detection-report.schema.json) describes
+the provisional version 1 `detect --format=json` stdout report only. It covers current
+successful and failed detection results, not programmatic results, other commands,
+stderr diagnostics, suppressed oversized reports, or console/usage errors that do not
+produce a report. Failure counts are currently an empty JSON array, while successful
+counts are an object. The schema validates structure, not count consistency, ordering,
+path safety, privacy, or the absence of source execution. It is not a stability promise;
+both the schema and report format may change.
 
 Detection uses the SDK's `createWithScope()` API, available from
 `it-pack/disenchant-it` 1.2. The declared dependency requires `^1.2`.

@@ -26,6 +26,55 @@ use Tests\Support\ConsoleProcess;
 
 final class DetectionParityTest extends TestCase
 {
+    public function testFindingsFollowSourceOrderRatherThanLiteralGrouping(): void
+    {
+        $root = sys_get_temp_dir() . '/report-lines-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $source = <<<'PHP'
+            <?php
+            class Example {
+                public function first(): string { return 'private_first'; }
+                public function second(): string { return 'private_second'; }
+                public function third(): string { return 'private_first'; }
+            }
+            PHP;
+        file_put_contents($root . '/example.php', $source);
+
+        try {
+            $result = new DetectionUseCase(
+                new ConfigurationResolver(
+                    new ConfigurationJsonDecoder(new Validator()),
+                    new ConfigurationDocumentFactory(),
+                    new ConfigurationPipeline(),
+                ),
+                ProductionSourceDiscovery::factory(),
+                new SourceReader($root),
+                new DisenchanterFactory(),
+                $root,
+                $root,
+                new ResultFactory('json'),
+            )(new Request(CommandName::Detect, ['example.php'], format: 'json'));
+            [$exit, $stdout, $stderr] = ConsoleProcess::run($root, 'detect', '--format=json', 'example.php');
+
+            self::assertSame(Status::Success, $result->status);
+            self::assertSame([3, 4, 5], array_map(static fn ($finding): ?int => $finding->line, $result->findings));
+            self::assertSame(0, $exit);
+            self::assertSame('', $stderr);
+            $report = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($report);
+            self::assertSame(
+                array_map(static fn ($finding) => $finding->jsonSerialize(), $result->findings),
+                $report['findings'],
+            );
+            self::assertStringNotContainsString('private_first', $stdout . $stderr);
+            self::assertStringNotContainsString('private_second', $stdout . $stderr);
+            self::assertSame($source, file_get_contents($root . '/example.php'));
+        } finally {
+            unlink($root . '/example.php');
+            rmdir($root);
+        }
+    }
+
     public function testReportsHaveStableOrderAndEquivalentTextAndJson(): void
     {
         $root = sys_get_temp_dir() . '/report-order-' . bin2hex(random_bytes(8));

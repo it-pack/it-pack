@@ -10,6 +10,7 @@ use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
 use ItPack\DisenchantIt\ValueObject\Candidate\Candidate;
+use ItPack\DisenchantIt\ValueObject\Candidate\CandidateInterface;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
@@ -36,6 +37,7 @@ use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use JsonSchema\Validator;
 use LogicException;
+use PhpParser\Error as ParserError;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -654,5 +656,38 @@ final class DetectionUseCaseTest extends TestCase
         self::assertFalse($result->complete);
         self::assertSame([], $result->findings);
         self::assertStringNotContainsString('bad path', (string) json_encode($result));
+    }
+
+    public function testParserExceptionDuringProjectionIsNotClassifiedAsParseFailure(): void
+    {
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['example.php']);
+        $discoveryFactory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $discoveryFactory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn(['example.php' => ['content' => '<?php', 'fingerprint' => 'abc']]);
+
+        $candidate = self::createStub(CandidateInterface::class);
+        $candidate->method('count')->willThrowException(new ParserError('private source detail'));
+        $detector = self::createStub(DisenchanterInterface::class);
+        $detector->method('detect')->willReturn([$candidate]);
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $detectorFactory->method('buildWithScope')->willReturn($detector);
+
+        $result = new DetectionUseCase(
+            $this->resolver(),
+            $discoveryFactory,
+            $reader,
+            $detectorFactory,
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+            resultFactory: new ResultFactory('json'),
+        )(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::Internal, $result->diagnostics[0]->code);
+        self::assertFalse($result->complete);
+        self::assertSame([], $result->findings);
+        self::assertStringNotContainsString('private source detail', (string) json_encode($result));
     }
 }
