@@ -109,6 +109,9 @@ result; findings alone exit 0. Diagnostics go to stderr. Detection honors
 `verification.syntax` and `semconv.enabled` rather than silently ignoring them. It
 fails instead of truncating at 10,000 findings or a 10 MiB serialized report. Source
 files are read but never executed or modified.
+Unclassified detection failures, including syntax errors from the current SDK,
+produce a generic internal diagnostic and an incomplete result; the SDK contract
+does not identify parser failures separately. Earlier findings are discarded.
 
 Detection uses the SDK's `createWithScope()` API, available from
 `it-pack/disenchant-it` 1.2. The declared dependency requires `^1.2`.

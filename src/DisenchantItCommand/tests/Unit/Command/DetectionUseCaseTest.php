@@ -220,7 +220,7 @@ final class DetectionUseCaseTest extends TestCase
         self::assertSame(Status::Success, $result->status);
     }
 
-    public function testParseFailureDiscardsEarlierFindings(): void
+    public function testDetectionFailureDiscardsEarlierFindings(): void
     {
         $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
         $discovery->method('discover')->willReturn(['a.php', 'b.php']);
@@ -254,7 +254,8 @@ final class DetectionUseCaseTest extends TestCase
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
-        self::assertSame(DiagnosticCode::ParseFailed, $result->diagnostics[0]->code);
+        self::assertSame(DiagnosticCode::Internal, $result->diagnostics[0]->code);
+        self::assertFalse($result->complete);
         self::assertSame([], $result->findings);
         self::assertStringNotContainsString('secret', (string) json_encode($result));
     }
@@ -529,7 +530,7 @@ final class DetectionUseCaseTest extends TestCase
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
-        self::assertSame(DiagnosticCode::ParseFailed, $result->diagnostics[0]->code);
+        self::assertSame(DiagnosticCode::Internal, $result->diagnostics[0]->code);
         self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
     }
 
@@ -589,7 +590,7 @@ final class DetectionUseCaseTest extends TestCase
         self::assertSame(0, $result->counts['findings']);
     }
 
-    public function testDetectionLoopInvalidArgumentYieldsPathInvalid(): void
+    public function testDetectionLoopInvalidArgumentYieldsInternal(): void
     {
         $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
         $discovery->method('discover')->willReturn(['example.php']);
@@ -615,6 +616,9 @@ final class DetectionUseCaseTest extends TestCase
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
-        self::assertSame(DiagnosticCode::PathInvalid, $result->diagnostics[0]->code);
+        self::assertSame(DiagnosticCode::Internal, $result->diagnostics[0]->code);
+        self::assertFalse($result->complete);
+        self::assertSame([], $result->findings);
+        self::assertStringNotContainsString('bad path', (string) json_encode($result));
     }
 }

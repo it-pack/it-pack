@@ -572,6 +572,23 @@ Eight review findings were verified and skipped:
 
 ### 3.1 Integrate Detection
 
+**Increment, 2026-12-02:** Detection validates source paths explicitly and reports
+unclassified detector or projection exceptions as internal failures rather than
+guessing that they are path or parse failures. Such failures remain incomplete and
+discard earlier findings without exposing exception messages. This changes provisional
+diagnostic behavior: even actual syntax errors currently yield the generic internal
+diagnostic. Reliable parser-specific reporting requires an SDK failure contract; track
+that work before treating diagnostic categorization as complete. Unit and executable
+parity tests cover invalid paths, injected failures and a real syntax error. Report-limit
+console unit tests also verify exit 3, stderr and no stdout write for text and JSON;
+they do not prove exact output-byte boundaries or subprocess stream behavior.
+
+On PHP 8.5.13, the command suite passed 852 tests / 3,395 assertions with one skip.
+Static analysis, architecture, line-length, complexity, Composer validation and the
+production audit passed. Package style still fails on pre-existing formatting in
+`src/SDK/ApplicationFactory.php`. Coverage, mutation and the full quality pipeline
+were not run. Fixed report limits and broader Phase 3 evidence remain open.
+
 **Increment, 2026-12-02:** `DetectionEndToEndTest::testSdkDetectionBoundaries`
 compares programmatic and executable findings for contextual hexadecimal and
 underscored numeric tokens, string and numeric enum backing values, existing

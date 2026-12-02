@@ -207,7 +207,7 @@ final class DetectionEndToEndTest extends TestCase
         $this->assertPrivate(json_encode($result, JSON_THROW_ON_ERROR));
         [$exit, $stdout, $stderr] = $this->console('tests/fixture/Example.php');
         self::assertSame(3, $exit);
-        self::assertSame("A source file could not be parsed.\n", $stderr);
+        self::assertSame("An unexpected error occurred.\n", $stderr);
         $this->assertPrivate($stdout . $stderr);
         self::assertSame($invalid, file_get_contents($this->root . '/tests/fixture/Example.php'));
     }
@@ -240,7 +240,7 @@ final class DetectionEndToEndTest extends TestCase
         self::assertIsArray($data);
         self::assertSame($result->status->value, $data['status']);
         self::assertSame('failed', $data['status']);
-        self::assertSame("A source file could not be parsed.\n", $stderr);
+        self::assertSame("An unexpected error occurred.\n", $stderr);
         $this->assertPrivate($stdout . $stderr);
         self::assertStringNotContainsString('tests/fixture/Example.php', $stdout . $stderr);
         self::assertSame($invalid, file_get_contents($this->root . '/tests/fixture/Example.php'));

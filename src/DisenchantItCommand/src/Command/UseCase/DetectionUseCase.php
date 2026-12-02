@@ -21,6 +21,7 @@ use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\SourceLimits;
 use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
+use ItPack\DisenchantItCommand\ValueObject\RelativePathPolicy;
 use RuntimeException;
 use Throwable;
 use ValueError;
@@ -149,15 +150,15 @@ final readonly class DetectionUseCase implements UseCaseInterface
         }
 
         try {
+            if (!$this->validSourcePaths($sources)) {
+                return $this->failure(Status::Failed, DiagnosticCode::PathInvalid);
+            }
             $findings = new DetectionFindingProjector()->project($detector, $sources, $minimum);
             if ($findings === null) {
                 return $this->failure(Status::Failed, DiagnosticCode::ReportLimit);
             }
-        } catch (Throwable $throwable) {
-            $code = $throwable instanceof InvalidArgumentException
-                ? DiagnosticCode::PathInvalid
-                : DiagnosticCode::ParseFailed;
-            return $this->failure(Status::Failed, $code);
+        } catch (Throwable) {
+            return $this->failure(Status::Failed, DiagnosticCode::Internal);
         }
 
         return $this->resultFactory->build(
@@ -166,6 +167,15 @@ final readonly class DetectionUseCase implements UseCaseInterface
             true,
             counts: ['files' => count($sources), 'findings' => count($findings)],
             findings: $findings,
+        );
+    }
+
+    /** @param array<string, array{content: string, fingerprint: string}> $sources */
+    private function validSourcePaths(array $sources): bool
+    {
+        return array_all(
+            $sources,
+            fn($_source, $path) => RelativePathPolicy::isValid($path)
         );
     }
 
