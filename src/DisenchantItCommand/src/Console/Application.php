@@ -9,6 +9,7 @@ use ItPack\CommandIt\Contract\Application\CommandRegistryInterface;
 use ItPack\CommandIt\Contract\Command\CommandBusInterface;
 use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
 use ItPack\DisenchantItCommand\Command\DiagnosticCode;
+use ItPack\DisenchantItCommand\Contract\ApplicationInterface;
 use Symfony\Component\Console\Application as SymfonyApplication;
 use Symfony\Component\Console\Exception\ExceptionInterface as ConsoleException;
 use Symfony\Component\Console\Exception\RuntimeException as ConsoleRuntimeException;
@@ -18,7 +19,7 @@ use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
-final class Application extends SymfonyApplication
+final class Application extends SymfonyApplication implements ApplicationInterface
 {
     /** @param Closure(CommandDefinitionInterface, CommandBusInterface): ProjectedCommand $projectCommand */
     public function __construct(

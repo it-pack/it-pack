@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ItPack\DisenchantItCommand\Console;
+namespace ItPack\DisenchantItCommand\SDK;
 
 use Closure;
 use Composer\InstalledVersions;
@@ -37,12 +37,15 @@ use ItPack\DisenchantItCommand\Command\Request;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Command\UseCaseInterface;
+use ItPack\DisenchantItCommand\Console\Application;
+use ItPack\DisenchantItCommand\Console\ProjectedCommand;
+use ItPack\DisenchantItCommand\Contract\ApplicationFactoryInterface;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
 use JsonSchema\Validator;
 use Throwable;
 
-class ApplicationFactory
+final class ApplicationFactory implements ApplicationFactoryInterface
 {
     public function build(): Application
     {
@@ -60,11 +63,22 @@ class ApplicationFactory
             }
         }
         $directory = $directory === false ? '' : $directory;
-        $resolver = new ConfigurationResolver(new ConfigurationJsonDecoder(new Validator()), new ConfigurationDocumentFactory(), new ConfigurationPipeline());
+        $resolver = new ConfigurationResolver(
+            new ConfigurationJsonDecoder(
+                new Validator(),
+            ),
+            new ConfigurationDocumentFactory(),
+            new ConfigurationPipeline(),
+        );
         $configuration = new ConfigurationUseCase($resolver, $directory, $environment);
         foreach (CommandName::cases() as $name) {
             $useCase = match ($name) {
-                CommandName::Init => new InitUseCase(new InitialConfigurationWriter(new DefaultStreamAccess()), $directory),
+                CommandName::Init => new InitUseCase(
+                    new InitialConfigurationWriter(
+                        new DefaultStreamAccess(),
+                    ),
+                    $directory,
+                ),
                 CommandName::ConfigValidate, CommandName::ConfigExplain => $configuration,
                 CommandName::Detect => static function (Request $request) use (
                     $resolver,
@@ -110,14 +124,16 @@ class ApplicationFactory
             new SystemClock(),
             new RandomIdentifierGenerator(),
         );
-        $version = InstalledVersions::getPrettyVersion('it-pack/disenchant-it-command') ?? 'development';
+        $version = InstalledVersions::getPrettyVersion(
+            'it-pack/disenchant-it-command',
+        ) ?? 'development';
 
         return new Application(
             $registry,
             $bus,
             $version,
             static fn (CommandDefinitionInterface $definition, CommandBusInterface $bus): ProjectedCommand
-                => new ProjectedCommand($definition, $bus),
+            => new ProjectedCommand($definition, $bus),
         );
     }
 }

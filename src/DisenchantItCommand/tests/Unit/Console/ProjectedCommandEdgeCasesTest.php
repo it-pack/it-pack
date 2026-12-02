@@ -111,6 +111,7 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
                     public function __construct(public DiagnosticCode $code)
                     {
                     }
+
                     /** @return array{code: string} */
                     public function jsonSerialize(): array
                     {

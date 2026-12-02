@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Tests\Unit\Console;
+namespace Tests\Unit\SDK;
 
-use ItPack\DisenchantItCommand\Console\ApplicationFactory;
+use ItPack\DisenchantItCommand\SDK\ApplicationFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 

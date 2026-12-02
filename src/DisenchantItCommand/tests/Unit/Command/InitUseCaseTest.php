@@ -147,12 +147,6 @@ final class InitUseCaseTest extends TestCase
         yield 'missing root is not bypassed' => ['', '/tmp', null, false];
     }
 
-    /**
-     * @param ?string $workingDirectory
-     * @param ?string $directory
-     * @param ?string $expectedWrittenDirectory
-     * @param bool $expectsWrite
-     */
     #[DataProvider('initDirectoryContainmentCases')]
     #[CodeceptionDataProvider('initDirectoryContainmentCases')]
     public function testInitDirectoryContainment(

@@ -27,21 +27,23 @@ return static function (Config $config): void {
     $classSet = ClassSet::fromDir(__DIR__ . '/src');
 
     $layeredRules = layeredArchitecture('ItPack\\DisenchantItCommand', [
-        'Contract' => 'Contract\\*',
+        'Contract'    => 'Contract\\*',
         'ValueObject' => 'ValueObject\\*',
-        'Core' => 'Core\\*',
-        'Adapter' => 'Adapter\\*',
-        'Command' => 'Command\\*',
-        'Factory' => 'Factory\\*',
-        'Console' => 'Console\\*',
+        'Core'        => 'Core\\*',
+        'Adapter'     => 'Adapter\\*',
+        'Command'     => 'Command\\*',
+        'Factory'     => 'Factory\\*',
+        'Console'     => 'Console\\*',
+        'SDK'         => 'SDK\\*',
     ], [
-        'Contract' => [],
+        'Contract'    => [],
         'ValueObject' => [],
-        'Core' => ['Contract', 'ValueObject'],
-        'Adapter' => ['Contract', 'ValueObject'],
-        'Command' => ['Contract', 'ValueObject'],
-        'Factory' => ['Contract', 'ValueObject', 'Core', 'Adapter', 'Command'],
-        'Console' => ['Contract', 'ValueObject', 'Command'],
+        'Core'        => ['Contract', 'ValueObject'],
+        'Adapter'     => ['Contract', 'ValueObject'],
+        'Command'     => ['Contract', 'ValueObject'],
+        'Factory'     => ['Contract', 'ValueObject', 'Core', 'Adapter', 'Command'],
+        'Console'     => ['Contract', 'ValueObject', 'Command'],
+        'SDK'         => ['Contract', 'ValueObject', 'Core', 'Adapter', 'Command', 'Console', 'Factory'],
     ]);
 
     // ---------------------------------------------------------------------
