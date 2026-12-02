@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use FilesystemIterator;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
@@ -16,6 +17,7 @@ use ItPack\DisenchantItCommand\Command\UseCase\DetectionUseCase;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
 use JsonException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Random\RandomException;
 use RecursiveDirectoryIterator;
@@ -80,6 +82,117 @@ final class DetectionEndToEndTest extends TestCase
         self::assertSame($expected, json_decode($stdout, true, flags: JSON_THROW_ON_ERROR));
         $this->assertPrivate($stdout . $stderr);
         self::assertSame($this->source, file_get_contents($this->root . '/tests/fixture/Example.php'));
+    }
+
+    /**
+     * @param list<array{path: string, line: int, role: string}> $expected
+     * @param list<string> $privateValues
+     */
+    #[DataProvider('literalCases')]
+    #[CodeceptionDataProvider('literalCases')]
+    public function testSdkDetectionBoundaries(string $source, array $expected, array $privateValues): void
+    {
+        $file = $this->root . '/tests/fixture/Example.php';
+        file_put_contents($file, $source);
+
+        $result = $this->detect(['tests/fixture/Example.php']);
+        [$exit, $stdout, $stderr] = $this->console('--format=json', 'tests/fixture/Example.php');
+
+        self::assertSame(Status::Success, $result->status);
+        self::assertTrue($result->complete);
+        $findings = array_map(static function ($finding): array {
+            $serialized = $finding->jsonSerialize();
+            self::assertIsArray($serialized);
+            return $serialized;
+        }, $result->findings);
+        self::assertSame($expected, $findings);
+        self::assertSame(0, $exit, $stderr);
+        self::assertSame('', $stderr);
+        $report = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($report);
+        self::assertSame($expected, $report['findings']);
+        self::assertSame([], $report['changes']);
+        foreach ($privateValues as $value) {
+            self::assertStringNotContainsString($value, $stdout . $stderr);
+        }
+        self::assertSame($source, file_get_contents($file));
+    }
+
+    /** @return array<string, array{string, list<array{path: string, line: int, role: string}>, list<string>}> */
+    public static function literalCases(): array
+    {
+        $path = 'tests/fixture/Example.php';
+
+        return [
+            'raw contextual numerics' => [
+                <<<'PHP'
+                    <?php
+                    class Example {
+                        public function run(): void {
+                            $mask = 0x1F;
+                            $timeout = 1_000_000;
+                        }
+                    }
+                    PHP,
+                [
+                    ['path' => $path, 'line' => 4, 'role' => 'numeric_expression'],
+                    ['path' => $path, 'line' => 5, 'role' => 'numeric_expression'],
+                ],
+                ['0x1F', '1_000_000'],
+            ],
+            'enum backing and existing constant excluded' => [
+                <<<'PHP'
+                    <?php
+                    enum State: string {
+                        case Active = 'active_token';
+                        public function label(): string { return 'active_token'; }
+                    }
+                    class Example {
+                        private const TOKEN = 'existing_token';
+                        public function token(): string { return 'existing_token'; }
+                    }
+                    PHP,
+                [
+                    ['path' => $path, 'line' => 4, 'role' => 'unclassified'],
+                    ['path' => $path, 'line' => 8, 'role' => 'unclassified'],
+                ],
+                ['active_token', 'existing_token'],
+            ],
+            'numeric enum backing and constant excluded' => [
+                <<<'PHP'
+                    <?php
+                    enum State: int {
+                        case Active = 0x1F;
+                        public function mask(): void { $mask = 0x1F; }
+                    }
+                    class Example {
+                        private const LIMIT = 1_000_000;
+                        public function limit(): void { $limit = 1_000_000; }
+                    }
+                    PHP,
+                [
+                    ['path' => $path, 'line' => 4, 'role' => 'numeric_expression'],
+                    ['path' => $path, 'line' => 8, 'role' => 'numeric_expression'],
+                ],
+                ['0x1F', '1_000_000'],
+            ],
+            'multiple classes' => [
+                <<<'PHP'
+                    <?php
+                    class First {
+                        public function token(): string { return 'shared_token'; }
+                    }
+                    class Second {
+                        public function token(): string { return 'shared_token'; }
+                    }
+                    PHP,
+                [
+                    ['path' => $path, 'line' => 3, 'role' => 'unclassified'],
+                    ['path' => $path, 'line' => 6, 'role' => 'unclassified'],
+                ],
+                ['shared_token'],
+            ],
+        ];
     }
 
     /**

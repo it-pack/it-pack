@@ -572,6 +572,26 @@ Eight review findings were verified and skipped:
 
 ### 3.1 Integrate Detection
 
+**Increment, 2026-12-02:** `DetectionEndToEndTest::testSdkDetectionBoundaries`
+compares programmatic and executable findings for contextual hexadecimal and
+underscored numeric tokens, string and numeric enum backing values, existing
+constant declarations, and multiple classes. It checks expected locations and
+roles, redacted values and unchanged source bytes; reports do not expose raw
+tokens. `DetectionParityTest` compares the real use case and executable JSON for
+success, a later parse failure and an oversized source, including diagnostics,
+exit status, incomplete results, privacy and unchanged source bytes. This is
+representative evidence, not an exhaustive feature matrix or a completed gate.
+Report limits are fixed rather than configurable, and the detection loop can
+still categorize non-parser failures as parse failures or invalid paths.
+
+On PHP 8.5.13, the command suite passed 851 tests / 3,387 assertions with one
+skip. Static analysis, architecture, line-length and complexity checks,
+Composer validation and the production audit passed. The full audit found no
+vulnerabilities and reported the abandoned development dependency
+`doctrine/annotations`. Package style failed on pre-existing formatting in
+`src/SDK/ApplicationFactory.php`; the full quality pipeline, coverage and
+mutation were not run in this increment.
+
 - [ ] Pass source bytes and stable relative paths to the SDK; preserve its classification,
   thresholds, naming contexts, exclusions and source-text safety behavior.
 - [ ] Wire supported composition controls through reviewed SDK APIs; reject unavailable
