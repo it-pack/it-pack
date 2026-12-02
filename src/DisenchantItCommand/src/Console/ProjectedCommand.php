@@ -230,6 +230,14 @@ final class ProjectedCommand extends SymfonyCommand
                 $lines[] = json_encode($finding, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
             }
         }
+        if ($result->command === CommandName::Check || $result->command === CommandName::Fix) {
+            foreach ($result->counts as $name => $count) {
+                $lines[] = $name . ': ' . $count;
+            }
+            foreach ($result->changes as $change) {
+                $lines[] = json_encode($change, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            }
+        }
         return implode("\n", $lines);
     }
 

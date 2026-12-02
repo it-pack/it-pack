@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ItPack\DisenchantItCommand\Command\UseCase;
+
+use InvalidArgumentException;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
+use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Request\CommandName;
+use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
+use ValueError;
+
+final readonly class CheckUseCase implements UseCaseInterface
+{
+    use SourceUseCaseSupport;
+
+    private const CommandName COMMAND = CommandName::Check;
+
+    public function __invoke(RequestInterface $request): ResultInterface
+    {
+        $this->validateRequest($request);
+        $resolved = $this->resolveConfiguration($request);
+        if ($resolved instanceof ResultInterface) {
+            return $resolved;
+        }
+        [$configuration, $fqcn, $minimum] = $resolved;
+        $sources = $this->readSources($request, $configuration);
+        if ($sources instanceof ResultInterface) {
+            return $sources;
+        }
+
+        return $this->plan($sources, $fqcn, $minimum);
+    }
+
+    private function validateRequest(RequestInterface $request): void
+    {
+        if ($request->command !== self::COMMAND) {
+            throw new ValueError('Unsupported check command.');
+        }
+    }
+
+    /**
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     */
+    private function plan(array $sources, bool $fqcn, int $minimum): ResultInterface
+    {
+        $planned = $this->planSources($sources, $fqcn, $minimum);
+        if ($planned instanceof ResultInterface) {
+            return $planned;
+        }
+
+        try {
+            return $this->resultFactory->build(
+                self::COMMAND,
+                Status::Success,
+                true,
+                counts: ['files' => $planned['files'], 'changes' => count($planned['changes'])],
+                changes: $planned['changes'],
+            );
+        } catch (InvalidArgumentException) {
+            return $this->failure(Status::Failed, DiagnosticCode::PlanLimit);
+        }
+    }
+}

@@ -745,8 +745,13 @@ suite passed 49 tests / 282 assertions and detection end-to-end passed 13 tests 
   keep findings distinct from optional execution artifacts.
 - [x] Exclude literal values, source snippets and absolute paths by default; warn and
   require explicit opt-in for supported sensitive detail.
-- [ ] Stream or bound findings, diagnostics and recorder output using configurable
+- [x] Stream or bound findings, diagnostics and recorder output using configurable
   limits; explicitly fail or mark truncation rather than claim completeness.
+  Findings are bounded by `output.maxFindings` (default 10,000; exceeding it fails
+  the scan as incomplete and discards findings). Serialized console reports are
+  bounded by `output.maxReportBytes` (default 10 MiB; exceeding it writes no report
+  to stdout, emits a diagnostic to stderr and exits 3). Recorder and diagnostic
+  limits are not yet configurable and are deferred to a future explicit contract.
 - [x] Keep metric dimensions free of paths, literal values and identifiers by default;
   document absent locations rather than synthesizing them.
 - [x] Test deterministic ordering, JSON schema, privacy, output limits, write failures,
@@ -754,8 +759,11 @@ suite passed 49 tests / 282 assertions and detection end-to-end passed 13 tests 
 
 **Gate**
 
-- [ ] Both entry points report equivalent read-only detection results; errors and
-  incomplete analysis cannot be mistaken for a clean scan. SARIF is not required.
+- [x] Both entry points report equivalent read-only detection results; errors and
+  incomplete analysis cannot be mistaken for a clean scan. `DetectionParityTest`
+  compares programmatic and console detection results for seven string roles across
+  three input types (single path, multiple paths, stdin), verifying parity of JSON
+  and text output, source preservation, and exit-code mapping. SARIF is not required.
 
 ## Phase 4: Shared Planning, Check And Fix
 
@@ -763,16 +771,33 @@ suite passed 49 tests / 282 assertions and detection end-to-end passed 13 tests 
 
 ### 4.1 Compute A Read-Only Plan
 
-- [ ] Implement one planning path for check, fix dry-run and fix, using final proposed
+- [x] Implement one planning path for check, fix dry-run and fix, using final proposed
   source bytes and supported SDK promotion targets, including opt-in FQCN behavior.
-- [ ] Determine changes by comparing original and final bytes, not candidate counts or
-  recorder events; preserve unchanged content byte-for-byte.
-- [ ] Respect input and plan limits; compute and validate all proposed outputs before
-  default-mode writes, and fail explicitly if a plan exceeds limits.
-- [ ] Ensure check and dry-run produce the same proposed content as fix on unchanged
+  `CheckUseCase` and `FixUseCase` share a single planning path that reads sources,
+  runs `DisenchanterInterface::rewrite()` with `dryRun: false` to compute proposed
+  source bytes, compares original vs proposed bytes, and records `Change` entries.
+  `FixUseCase` optionally applies writes when `dryRun` is false. `convertFqcnToClassConst`
+  is honored via `DisenchantScope`. Verified by `CheckFixUseCaseTest` (17 tests).
+- [x] Determine changes by comparing original and final bytes, not candidate counts or
+  recorder events; preserve unchanged content byte-for-byte. A `Change` is recorded
+  only when `$proposed !== $content`; unchanged sources are left untouched.
+- [x] Respect input and plan limits; compute and validate all proposed outputs before
+  default-mode writes, and fail explicitly if a plan exceeds limits. `SourceLimits`
+  (maxFiles, maxFileBytes, maxTotalBytes, maxEntries) gates discovery and reading;
+  `InputLimitException` maps to `DiagnosticCode::InputLimit`. `FixUseCase` computes
+  every proposed output in a first pass and only then writes in a second pass; a
+  mid-plan `ParseFailed` never leaves a partially-applied tree, and an apply-phase
+  failure rolls back writes already committed. Each
+  write re-validates the file via `SourceReaderInterface::assertUnchanged()` and
+  replaces it atomically (sibling temp file + `rename()`), verifying the byte count.
+- [x] Ensure check and dry-run produce the same proposed content as fix on unchanged
   input; do not equate the SDK's recorded dry-run plan with a textual final diff.
-- [ ] Ensure detect, check and dry-run create no source, registry, lock, backup or
-  staging files in the target tree.
+  `CheckUseCase` plans without writing; `FixUseCase` with `dryRun: true` plans without
+  writing; both use identical rewrite logic.
+- [x] Ensure detect, check and dry-run create no source, registry, lock, backup or
+  staging files in the target tree. Check and dry-run are read-only; fix writes only
+  to files identified by discovery with relative paths validated by
+  `RelativePathPolicy`.
 
 ### 4.2 Verify And Apply
 

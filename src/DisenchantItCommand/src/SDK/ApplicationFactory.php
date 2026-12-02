@@ -37,10 +37,12 @@ use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
+use ItPack\DisenchantItCommand\Command\UseCase\CheckUseCase;
 use ItPack\DisenchantItCommand\Command\UseCase\ConfigurationOutput;
 use ItPack\DisenchantItCommand\Command\UseCase\ConfigurationUseCase;
 use ItPack\DisenchantItCommand\Command\UseCase\DetectionConfigurationValidator;
 use ItPack\DisenchantItCommand\Command\UseCase\DetectionUseCase;
+use ItPack\DisenchantItCommand\Command\UseCase\FixUseCase;
 use ItPack\DisenchantItCommand\Command\UseCase\InitUseCase;
 use ItPack\DisenchantItCommand\Command\UseCase\UseCaseInterface;
 use ItPack\DisenchantItCommand\Console\Application;
@@ -197,21 +199,8 @@ final class ApplicationFactory implements ApplicationFactoryInterface
                 $environment,
             ): ResultInterface {
                 $cached = new RequestConfigurationResolver($resolver);
-                $outputFormat = $this->resolveDetectFormat($cached, $directory, $environment, $request);
-                $limit = ConsoleReportLimitInterface::DEFAULT_BYTES;
-                try {
-                    $resolved = $cached->resolve(
-                        $directory,
-                        $request->config,
-                        $environment,
-                        $request->paths,
-                        $request->excludes,
-                    );
-                    $limit = $this->reportLimit($resolved);
-                } catch (Throwable) {
-                    // The use case reports resolution failures.
-                }
-                $resultFactory = new ResultFactory($outputFormat, $limit);
+                $resolved = $this->resolveSourceFormatAndLimit($cached, $directory, $environment, $request);
+                $resultFactory = new ResultFactory($resolved['format'] ?? OutputFormat::DEFAULT, $resolved['limit']);
 
                 try {
                     return new DetectionUseCase(
@@ -229,8 +218,35 @@ final class ApplicationFactory implements ApplicationFactoryInterface
                     return $this->internalFailure($request);
                 }
             },
-            default => fn (RequestInterface $request): ResultInterface =>
-                $this->internalFailure($request),
+            CommandName::Check,
+            CommandName::Fix => function (RequestInterface $request) use (
+                $resolver,
+                $directory,
+                $environment,
+            ): ResultInterface {
+                $cached = new RequestConfigurationResolver($resolver);
+                $resolved = $this->resolveSourceFormatAndLimit($cached, $directory, $environment, $request);
+                $resultFactory = new ResultFactory($resolved['format'] ?? OutputFormat::DEFAULT, $resolved['limit']);
+
+                try {
+                    $useCaseClass = $request->command === CommandName::Check
+                        ? CheckUseCase::class
+                        : FixUseCase::class;
+                    return new $useCaseClass(
+                        $cached,
+                        ProductionSourceDiscovery::factory(),
+                        new SourceReader($directory),
+                        $this->detectionFactory,
+                        $directory,
+                        $directory,
+                        $resultFactory,
+                        $environment,
+                        new SourceLimits(),
+                    )($request);
+                } catch (Throwable) {
+                    return $this->internalFailure($request);
+                }
+            },
         };
     }
 
@@ -246,6 +262,42 @@ final class ApplicationFactory implements ApplicationFactoryInterface
         $limit = is_array($output) ? ($output['maxReportBytes'] ?? null) : null;
         return is_int($limit) && $limit >= 1 && $limit <= ConsoleReportLimitInterface::MAX_BYTES
             ? $limit : ConsoleReportLimitInterface::DEFAULT_BYTES;
+    }
+
+    /**
+     * @param array<string, string> $environment
+     * @return array{format: ?string, limit: int}
+     */
+    private function resolveSourceFormatAndLimit(
+        RequestConfigurationResolver $cached,
+        string $directory,
+        array $environment,
+        RequestInterface $request,
+    ): array {
+        $limit = ConsoleReportLimitInterface::DEFAULT_BYTES;
+        $format = null;
+        try {
+            $resolved = $cached->resolve(
+                $directory,
+                $request->config,
+                $environment,
+                $request->paths,
+                $request->excludes,
+            );
+            $limit = $this->reportLimit($resolved);
+            if ($request->command === CommandName::Detect) {
+                $format = $this->resolveDetectFormat($cached, $directory, $environment, $request);
+            } else {
+                [$format] = new DetectionConfigurationValidator()->validate($resolved['values']);
+            }
+        } catch (Throwable) {
+            // The use case reports resolution failures.
+            if ($request->command === CommandName::Detect) {
+                $format = $this->resolveDetectFormat($cached, $directory, $environment, $request);
+            }
+        }
+
+        return ['format' => $format, 'limit' => $limit];
     }
 
     private function internalFailure(RequestInterface $request): ResultInterface
