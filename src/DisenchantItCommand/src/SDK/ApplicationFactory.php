@@ -28,6 +28,7 @@ use ItPack\DisenchantItCommand\Adapter\RequestConfigurationResolver;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\Dispatch\Handler;
 use ItPack\DisenchantItCommand\Command\Dispatch\Registration;
+use ItPack\DisenchantItCommand\Command\Report\ConsoleReportLimitInterface;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
@@ -73,8 +74,8 @@ final class ApplicationFactory implements ApplicationFactoryInterface
                     $resolver,
                     $directory,
                     $environment,
-                    $name
-                )
+                    $name,
+                ),
             );
         }
 
@@ -160,9 +161,11 @@ final class ApplicationFactory implements ApplicationFactoryInterface
             ): ResultInterface {
                 $cached = new RequestConfigurationResolver($resolver);
                 $format = $request->format ?? OutputFormat::DEFAULT;
+                $limit = ConsoleReportLimitInterface::DEFAULT_BYTES;
                 if ($this->shouldResolveConfig($request)) {
                     try {
                         $resolved = $cached->resolve($directory, $request->config, $environment);
+                        $limit = $this->reportLimit($resolved);
                         [, $format] = new ConfigurationOutput()->apply($resolved, $request->format);
                     } catch (Throwable) {
                         // The use case maps the same resolution or validation failure to a diagnostic.
@@ -172,7 +175,7 @@ final class ApplicationFactory implements ApplicationFactoryInterface
                 return new ConfigurationUseCase(
                     $cached,
                     $directory,
-                    new ResultFactory(OutputFormat::isValid($format) ? $format : OutputFormat::DEFAULT),
+                    new ResultFactory(OutputFormat::isValid($format) ? $format : OutputFormat::DEFAULT, $limit),
                     $environment,
                 )($request);
             },
@@ -183,7 +186,20 @@ final class ApplicationFactory implements ApplicationFactoryInterface
             ): ResultInterface {
                 $cached = new RequestConfigurationResolver($resolver);
                 $outputFormat = $this->resolveDetectFormat($cached, $directory, $environment, $request);
-                $resultFactory = new ResultFactory($outputFormat);
+                $limit = ConsoleReportLimitInterface::DEFAULT_BYTES;
+                try {
+                    $resolved = $cached->resolve(
+                        $directory,
+                        $request->config,
+                        $environment,
+                        $request->paths,
+                        $request->excludes,
+                    );
+                    $limit = $this->reportLimit($resolved);
+                } catch (Throwable) {
+                    // The use case reports resolution failures.
+                }
+                $resultFactory = new ResultFactory($outputFormat, $limit);
 
                 try {
                     return new DetectionUseCase(
@@ -209,6 +225,15 @@ final class ApplicationFactory implements ApplicationFactoryInterface
     private function shouldResolveConfig(RequestInterface $request): bool
     {
         return $request->paths === null && $request->excludes === null && $request->dryRun === null;
+    }
+
+    /** @param array{values: array<string, mixed>, origins: array<string, string>} $resolved */
+    private function reportLimit(array $resolved): int
+    {
+        $output = $resolved['values']['output'] ?? null;
+        $limit = is_array($output) ? ($output['maxReportBytes'] ?? null) : null;
+        return is_int($limit) && $limit >= 1 && $limit <= ConsoleReportLimitInterface::MAX_BYTES
+            ? $limit : ConsoleReportLimitInterface::DEFAULT_BYTES;
     }
 
     private function internalFailure(RequestInterface $request): ResultInterface

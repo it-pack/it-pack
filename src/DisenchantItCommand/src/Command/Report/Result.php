@@ -9,7 +9,7 @@ use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 
 /** Provisional v1 outcome. Counts are partial when complete is false. */
-final readonly class Result implements ResultInterface
+final readonly class Result implements ResultInterface, ConsoleReportLimitInterface
 {
     use ReportMetadataValidation;
 
@@ -37,7 +37,11 @@ final readonly class Result implements ResultInterface
         public array $changes = [],
         public ?ConfigurationExplanationInterface $configuration = null,
         public string $outputFormat = OutputFormat::DEFAULT,
+        public int $consoleReportMaxBytes = ConsoleReportLimitInterface::DEFAULT_BYTES,
     ) {
+        if ($consoleReportMaxBytes < 1 || $consoleReportMaxBytes > ConsoleReportLimitInterface::MAX_BYTES) {
+            throw new InvalidArgumentException('Invalid console report limit.');
+        }
         if (!OutputFormat::isValid($outputFormat)) {
             throw new InvalidArgumentException('Invalid output format.');
         }

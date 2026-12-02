@@ -64,6 +64,7 @@ field it actually supplies; omitted values retain the lower-priority value.
 | `output.format`               | `text`     | `text` or `json` | none                         | `--format`                   |
 | `output.includeSourceDetails` | `false`    | boolean          | none                         | none                         |
 | `output.maxFindings`          | `10000`    | integer          | none                         | none                         |
+| `output.maxReportBytes`       | `10485760` | integer          | none                         | none                         |
 | `verification.syntax`         | `false`    | boolean          | `DISENCHANT_VERIFY_SYNTAX`   | none                         |
 | `semconv.enabled`             | `false`    | boolean          | none                         | none                         |
 | `semconv.path`                | `null`     | path or `null`   | none                         | none                         |
@@ -110,10 +111,13 @@ result; findings alone exit 0. Diagnostics go to stderr. Detection honors
 `verification.syntax` and `semconv.enabled` rather than silently ignoring them. It
 accepts `output.maxFindings` from 1 to 10,000, defaulting to 10,000. Exceeding it
 fails the scan as incomplete and discards findings rather than reporting a partial
-result as complete. A separate 10 MiB serialized-report limit also fails rather than
-truncating. Source files are read but never executed or modified.
-The report-byte limit is checked before the trailing output newline is added; rendering
-constructs the report before checking its size, so this is not a peak-memory bound.
+result as complete. Source files are read but never executed or modified.
+`output.maxReportBytes` limits serialized text or JSON console reports to 1 through
+67,108,864 bytes (64 MiB), defaulting to 10,485,760 bytes (10 MiB). An oversized
+report is suppressed, a diagnostic is written to stderr, and the command exits 3;
+reports are not truncated. The limit excludes the trailing output newline and is
+checked after serialization, so it is not a peak-memory bound. If configuration
+cannot be resolved, the default limit applies.
 Unclassified detection failures, including syntax errors from the current SDK,
 produce a generic internal diagnostic and an incomplete result; the SDK contract
 does not identify parser failures separately. Earlier findings are discarded.

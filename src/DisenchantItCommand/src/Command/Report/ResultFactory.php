@@ -10,8 +10,10 @@ use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 
 final class ResultFactory implements ResultFactoryInterface
 {
-    public function __construct(private readonly string $outputFormat)
-    {
+    public function __construct(
+        private readonly string $outputFormat,
+        private readonly int $consoleReportMaxBytes = ConsoleReportLimitInterface::DEFAULT_BYTES,
+    ) {
         if (!OutputFormat::isValid($outputFormat)) {
             throw new InvalidArgumentException('Invalid output format.');
         }
@@ -47,6 +49,7 @@ final class ResultFactory implements ResultFactoryInterface
             $changes,
             $configuration,
             $this->outputFormat,
+            $this->consoleReportMaxBytes,
         );
     }
 

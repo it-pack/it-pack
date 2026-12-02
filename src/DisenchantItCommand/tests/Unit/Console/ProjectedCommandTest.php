@@ -107,7 +107,7 @@ final class ProjectedCommandTest extends TestCase
         $input = new ArrayInput([]);
         $errors = new BufferedOutput();
         $consoleOutput = $this->createMock(ConsoleOutputInterface::class);
-        $consoleOutput->expects(self::never())->method('writeln');
+        $consoleOutput->expects($this->never())->method('writeln');
         $consoleOutput->method('getErrorOutput')->willReturn($errors);
 
         $largeResult = new Result(
@@ -185,7 +185,7 @@ final class ProjectedCommandTest extends TestCase
         self::assertSame('{"command":"detect","status":"success","complete":true}', $json);
     }
 
-    public function testSerializePayloadReturnsNullWhenTooLarge(): void
+    public function testSerializePayloadDoesNotEnforceLimitBeforeRendering(): void
     {
         $definition = $this->definition();
         $command = new ProjectedCommand($definition, $this->bus());
@@ -194,7 +194,8 @@ final class ProjectedCommandTest extends TestCase
 
         $largePayload = ['data' => str_repeat('a', 10 * 1024 * 1024 + 1)];
         $json = $method->invoke($command, $largePayload);
-        self::assertNull($json);
+        self::assertIsString($json);
+        self::assertGreaterThan(10 * 1024 * 1024, strlen($json));
     }
 
     public function testWriteReportLimitWritesToErrorOutput(): void

@@ -572,6 +572,12 @@ Eight review findings were verified and skipped:
 
 ### 3.1 Integrate Detection
 
+**Increment, 2026-12-02:** Additional SDK-backed integration tests compare both entry
+points for per-file occurrence thresholds and verify that a source file containing a
+top-level write is never executed. They check privacy and unchanged source bytes.
+The focused end-to-end class passed 15 tests / 518 assertions. Parser-specific
+diagnostics and the complete feature matrix remain open.
+
 **Increment, 2026-12-02:** Detection validates source paths explicitly and reports
 unclassified detector or projection exceptions as internal failures rather than
 guessing that they are path or parse failures. Such failures remain incomplete and
@@ -619,6 +625,28 @@ mutation were not run in this increment.
   existing constants, multiple classes, scope, naming and parser failures.
 
 ### 3.2 Report Results
+
+**Increment, 2026-12-02:** `output.maxReportBytes` configures the serialized
+console report limit from 1 to 67,108,864 bytes, preserving the 10 MiB default.
+Exceeding it writes no report to stdout, emits a diagnostic to stderr and exits 3;
+the trailing newline is excluded. The limit is checked after serialization, not
+as a peak-memory bound, and does not change programmatic scan results. The schema,
+initial configuration, explanation and README document the setting. The optional
+`ConsoleReportLimitInterface` carries non-serialized projection metadata without
+changing `ResultInterface`; existing result implementations use the default.
+Recorder and diagnostic limits are not yet configurable, and recorder overflow
+semantics need to distinguish artifact truncation from scan and publication failure.
+
+On PHP 8.5.13, the command suite passed 891 tests / 3,704 assertions with one
+skip. The full `composer quality` gate passed, including 95.10% unit statement
+coverage and 78% covered MSI (1,397 killed, 387 escaped, 3 timed out). Composer
+validation and a separate production dependency audit also passed.
+
+**Increment, 2026-12-02:** Executable parity coverage checks deterministic multi-file
+ordering with reversed selections, the current versioned JSON shape, corresponding
+text output, privacy and unchanged sources. The focused parity class passed 4 tests /
+71 assertions; the console projection class passed 49 tests / 282 assertions. This
+does not validate a published JSON schema or establish metric-dimension guarantees.
 
 **Increment, 2026-12-02:** `output.maxFindings` configures the detection finding
 limit from 1 to 10,000, retaining 10,000 as the default and independent result

@@ -84,6 +84,89 @@ final class DetectionEndToEndTest extends TestCase
         self::assertSame($this->source, file_get_contents($this->root . '/tests/fixture/Example.php'));
     }
 
+    public function testThresholdAppliesToCandidatesPerFileAcrossBothEntryPoints(): void
+    {
+        $first = <<<'PHP'
+            <?php
+            class First {
+                public function a(): string { return 'shared_private_token'; }
+                public function b(): string { return 'shared_private_token'; }
+                public function c(): string { return 'single_private_token'; }
+            }
+            PHP;
+        $second = "<?php class Second { public function a(): string { return 'shared_private_token'; } }";
+        $firstPath = $this->root . '/tests/fixture/Example.php';
+        $secondPath = $this->root . '/tests/fixture/Second.php';
+        $config = $this->root . '/settings.json';
+        file_put_contents($firstPath, $first);
+        file_put_contents($secondPath, $second);
+        file_put_contents($config, '{"version":1,"minOccurrences":2}');
+
+        try {
+            $result = new DetectionUseCase(
+                TestWiring::resolver(),
+                ProductionSourceDiscovery::factory(),
+                new SourceReader($this->root),
+                new DisenchanterFactory(),
+                $this->root,
+                $this->root,
+                new ResultFactory('json'),
+            )(new Request(CommandName::Detect, ['tests/fixture'], config: 'settings.json', format: 'json'));
+            [$exit, $stdout, $stderr] = $this->console('--config=settings.json', '--format=json', 'tests/fixture');
+
+            self::assertSame(Status::Success, $result->status);
+            self::assertTrue($result->complete);
+            self::assertSame(['files' => 2, 'findings' => 2], $result->counts);
+            $expected = [
+                ['path' => 'tests/fixture/Example.php', 'line' => 3, 'role' => 'unclassified'],
+                ['path' => 'tests/fixture/Example.php', 'line' => 4, 'role' => 'unclassified'],
+            ];
+            self::assertSame(
+                $expected,
+                array_map(static fn ($finding) => $finding->jsonSerialize(), $result->findings),
+            );
+            self::assertSame(0, $exit, $stderr);
+            self::assertSame('', $stderr);
+            $report = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($report);
+            self::assertSame($expected, $report['findings']);
+            self::assertStringNotContainsString('private_token', $stdout . $stderr);
+            self::assertSame($first, file_get_contents($firstPath));
+            self::assertSame($second, file_get_contents($secondPath));
+        } finally {
+            unlink($secondPath);
+            unlink($config);
+        }
+    }
+
+    public function testAnalyzedSourceIsNeverExecuted(): void
+    {
+        $marker = $this->root . '/executed';
+        $source = <<<'PHP'
+            <?php
+            file_put_contents(__DIR__ . '/../../executed', 'executed');
+            class Example { public function token(): string { return 'private_detection_token'; } }
+            PHP;
+        $file = $this->root . '/tests/fixture/Example.php';
+        file_put_contents($file, $source);
+
+        try {
+            $result = $this->detect(['tests/fixture/Example.php']);
+            self::assertSame(Status::Success, $result->status);
+            self::assertNotEmpty($result->findings);
+            self::assertFileDoesNotExist($marker);
+            [$exit, $stdout, $stderr] = $this->console('--format=json', 'tests/fixture/Example.php');
+            self::assertSame(0, $exit, $stderr);
+            self::assertFileDoesNotExist($marker);
+            $this->assertPrivate($stdout . $stderr);
+            self::assertSame($source, file_get_contents($file));
+        } finally {
+            if (is_file($marker)) {
+                unlink($marker);
+            }
+        }
+    }
+
     /**
      * @param list<array{path: string, line: int, role: string}> $expected
      * @param list<string> $privateValues

@@ -10,6 +10,7 @@ use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
 use ItPack\CommandIt\Domain\Command;
 use ItPack\CommandIt\Domain\CommandInput;
 use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanationInterface;
+use ItPack\DisenchantItCommand\Command\Report\ConsoleReportLimitInterface;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticInterface;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
@@ -32,8 +33,6 @@ use UnexpectedValueException;
 /** Projects a registered definition onto the same bus used by programmatic callers. */
 final class ProjectedCommand extends SymfonyCommand
 {
-    private const int MAX_REPORT_BYTES = 10 * 1024 * 1024;
-
     public function __construct(
         private readonly CommandDefinitionInterface $definition,
         private readonly CommandBusInterface $bus,
@@ -170,7 +169,12 @@ final class ProjectedCommand extends SymfonyCommand
             $json = $result->outputFormat === 'text'
                 ? $this->formatText($result)
                 : $this->serializePayload($payload);
-            if ($json === null || strlen($json) > self::MAX_REPORT_BYTES) {
+            $limit = $result instanceof ConsoleReportLimitInterface
+                ? $result->consoleReportMaxBytes : ConsoleReportLimitInterface::DEFAULT_BYTES;
+            if ($limit < 1 || $limit > ConsoleReportLimitInterface::MAX_BYTES) {
+                throw new UnexpectedValueException('Invalid console report limit.');
+            }
+            if (strlen($json) > $limit) {
                 $this->writeReportLimit($output);
 
                 return 3;
@@ -232,7 +236,7 @@ final class ProjectedCommand extends SymfonyCommand
     /** @param array<string, mixed> $payload
      * @throws JsonException
      */
-    private function serializePayload(array $payload): ?string
+    private function serializePayload(array $payload): string
     {
         $parts = [];
         foreach ($payload as $key => $value) {
@@ -251,11 +255,8 @@ final class ProjectedCommand extends SymfonyCommand
                     . json_encode($value, JSON_THROW_ON_ERROR);
             }
         }
-        $json = '{' . implode(',', $parts) . '}';
-        if (strlen($json) > self::MAX_REPORT_BYTES) {
-            return null;
-        }
-        return $json;
+
+        return '{' . implode(',', $parts) . '}';
     }
 
     private function writeReportLimit(OutputInterface $output): void

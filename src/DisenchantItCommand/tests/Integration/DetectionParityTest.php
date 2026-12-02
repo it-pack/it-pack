@@ -26,6 +26,64 @@ use Tests\Support\ConsoleProcess;
 
 final class DetectionParityTest extends TestCase
 {
+    public function testReportsHaveStableOrderAndEquivalentTextAndJson(): void
+    {
+        $root = sys_get_temp_dir() . '/report-order-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $source = "<?php\nclass Example {\n public function value(): string { return 'private_token'; }\n}";
+        file_put_contents($root . '/z.php', $source);
+        file_put_contents($root . '/a.php', $source);
+
+        try {
+            [$exit, $json, $stderr] = ConsoleProcess::run($root, 'detect', '--format=json', 'z.php', 'a.php');
+            self::assertSame(0, $exit);
+            self::assertSame('', $stderr);
+            $report = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame([
+                'version' => 1,
+                'command' => 'detect',
+                'status' => 'success',
+                'complete' => true,
+                'counts' => ['files' => 2, 'findings' => 2],
+                'findings' => [
+                    ['path' => 'a.php', 'line' => 3, 'role' => 'unclassified'],
+                    ['path' => 'z.php', 'line' => 3, 'role' => 'unclassified'],
+                ],
+                'changes' => [],
+                'verification' => 'not_attempted',
+                'application' => 'not_attempted',
+            ], $report);
+            [$repeatExit, $repeat, $repeatError] = ConsoleProcess::run(
+                $root,
+                'detect',
+                '--format=json',
+                'a.php',
+                'z.php',
+            );
+            self::assertSame(0, $repeatExit);
+            self::assertSame('', $repeatError);
+            self::assertSame($json, $repeat);
+
+            [$textExit, $text, $textError] = ConsoleProcess::run($root, 'detect', '--format=text', 'z.php', 'a.php');
+            self::assertSame(0, $textExit);
+            self::assertSame('', $textError);
+            self::assertSame(
+                "detect: success\nfiles: 2\nfindings: 2\n"
+                . "{\"path\":\"a.php\",\"line\":3,\"role\":\"unclassified\"}\n"
+                . "{\"path\":\"z.php\",\"line\":3,\"role\":\"unclassified\"}\n",
+                $text,
+            );
+            self::assertStringNotContainsString('private_token', $json . $text);
+            self::assertStringNotContainsString($root, $json . $text);
+            self::assertSame($source, file_get_contents($root . '/a.php'));
+            self::assertSame($source, file_get_contents($root . '/z.php'));
+        } finally {
+            unlink($root . '/a.php');
+            unlink($root . '/z.php');
+            rmdir($root);
+        }
+    }
+
     #[DataProvider('scenarios')]
     #[CodeceptionDataProvider('scenarios')]
     public function testRealDetectionMatchesConsole(string $secondSource, Status $status, ?DiagnosticCode $code): void

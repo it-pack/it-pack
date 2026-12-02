@@ -41,7 +41,8 @@ final class ConfigurationResolverTest extends TestCase
             self::assertSame(1, $result['values']['minOccurrences']);
             self::assertSame(['fqcn' => false], $result['values']['promotion']);
             self::assertSame(
-                ['format' => 'text', 'includeSourceDetails' => false, 'maxFindings' => 10000],
+                ['format' => 'text', 'includeSourceDetails' => false, 'maxFindings' => 10000,
+                    'maxReportBytes' => 10485760],
                 $result['values']['output'],
             );
             self::assertSame(['syntax' => false], $result['values']['verification']);

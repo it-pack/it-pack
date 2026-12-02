@@ -102,6 +102,63 @@ final class ConfigurationResolverTest extends TestCase
         return ['default' => [null, 0, 2], 'exact' => [2, 0, 2], 'exceeded' => [1, 3, 0]];
     }
 
+    #[DataProvider('reportLimits')]
+    #[\Codeception\Attribute\DataProvider('reportLimits')]
+    public function testConfiguredReportLimit(int $limit, string $format, int $expected): void
+    {
+        file_put_contents($this->directory . '/disenchant.json', json_encode([
+            'version' => 1, 'output' => ['maxReportBytes' => $limit],
+        ], JSON_THROW_ON_ERROR));
+        $resolved = $this->resolver()->resolve($this->directory, null);
+        self::assertIsArray($resolved['values']['output']);
+        self::assertSame($limit, $resolved['values']['output']['maxReportBytes']);
+        self::assertSame('file', $resolved['origins']['output.maxReportBytes']);
+        [$exit, $stdout, $stderr] = $this->execute('config:explain', ['--format=' . $format]);
+        self::assertSame($expected, $exit);
+        if ($expected === 3) {
+            self::assertSame('', $stdout);
+            self::assertSame("The report exceeds the allowed size.\n", $stderr);
+        } else {
+            self::assertStringContainsString('output.maxReportBytes', $stdout);
+            self::assertSame('', $stderr);
+        }
+    }
+
+    /** @return array<string, array{int, string, int}> */
+    public static function reportLimits(): array
+    {
+        return ['minimum text' => [1, 'text', 3], 'minimum json' => [1, 'json', 3],
+            'maximum text' => [67108864, 'text', 0], 'maximum json' => [67108864, 'json', 0]];
+    }
+
+    #[DataProvider('configuredReportBoundaryCases')]
+    #[\Codeception\Attribute\DataProvider('configuredReportBoundaryCases')]
+    public function testConfiguredReportBoundary(int $limit, int $exitExpected): void
+    {
+        file_put_contents($this->directory . '/disenchant.json', json_encode([
+            'version' => 1, 'output' => ['maxReportBytes' => $limit],
+        ], JSON_THROW_ON_ERROR));
+        [$exit, $stdout, $stderr] = $this->execute('config:validate', ['--format=text']);
+        self::assertSame($exitExpected, $exit);
+        self::assertSame($exitExpected === 0 ? "config:validate: success\n" : '', $stdout);
+        self::assertSame($exitExpected === 0 ? '' : "The report exceeds the allowed size.\n", $stderr);
+    }
+
+    /** @return array<string, array{int, int}> */
+    public static function configuredReportBoundaryCases(): array
+    {
+        return ['below' => [25, 0], 'exact' => [24, 0], 'above' => [23, 3]];
+    }
+
+    public function testDetectionFailureUsesResolvedReportLimit(): void
+    {
+        file_put_contents($this->directory . '/disenchant.json', '{"version":1,"output":{"maxReportBytes":1}}');
+        [$exit, $stdout, $stderr] = $this->execute('detect', ['--format=json']);
+        self::assertSame(3, $exit);
+        self::assertSame('', $stdout);
+        self::assertSame("The report exceeds the allowed size.\n", $stderr);
+    }
+
     public function testDefaultAndFileFieldProvenanceMatrix(): void
     {
         $resolver = $this->resolver();
@@ -707,6 +764,11 @@ final class ConfigurationResolverTest extends TestCase
             'exclude object' => ['{"version":1,"paths":["src"],"exclude":{}}'],
             'threshold string' => ['{"version":1,"minOccurrences":"secret-payload"}'],
             'finding limit zero' => ['{"version":1,"output":{"maxFindings":0}}'],
+            'report limit zero' => ['{"version":1,"output":{"maxReportBytes":0}}'],
+            'report limit too large' => ['{"version":1,"output":{"maxReportBytes":67108865}}'],
+            'report limit string' => ['{"version":1,"output":{"maxReportBytes":"secret-payload"}}'],
+            'report limit null' => ['{"version":1,"output":{"maxReportBytes":null}}'],
+            'report limit fractional' => ['{"version":1,"output":{"maxReportBytes":1.5}}'],
             'finding limit too large' => ['{"version":1,"output":{"maxFindings":10001}}'],
             'finding limit string' => ['{"version":1,"output":{"maxFindings":"secret-payload"}}'],
             'finding limit null' => ['{"version":1,"output":{"maxFindings":null}}'],
