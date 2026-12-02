@@ -172,7 +172,7 @@ final class ApplicationFactory implements ApplicationFactoryInterface
                 return new ConfigurationUseCase(
                     $cached,
                     $directory,
-                    new ResultFactory($format),
+                    new ResultFactory(OutputFormat::isValid($format) ? $format : OutputFormat::DEFAULT),
                     $environment,
                 )($request);
             },
