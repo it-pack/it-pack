@@ -17,6 +17,7 @@ use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\Finding;
 use ItPack\DisenchantItCommand\Command\Report\Result;
+use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
 use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\Request;
@@ -64,6 +65,7 @@ final class DetectionUseCaseTest extends TestCase
             new DisenchanterFactory(),
             $root,
             $root,
+            resultFactory: new ResultFactory('text'),
             limits: new SourceLimits(5, 100, 200, 50),
         )(new Request(CommandName::Detect));
 
@@ -116,6 +118,7 @@ final class DetectionUseCaseTest extends TestCase
             new DisenchanterFactory(),
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -125,7 +128,7 @@ final class DetectionUseCaseTest extends TestCase
 
     #[DataProvider('failureFormats')]
     #[CodeceptionDataProvider('failureFormats')]
-    public function testResolverFailureUsesRequestedOrDefaultFormat(?string $format, string $expected): void
+    public function testResolverFailureUsesInjectedFormat(?string $format, string $expected): void
     {
         $resolver = self::createStub(ConfigurationResolverInterface::class);
         $resolver->method('resolve')->willThrowException(new LogicException('secret'));
@@ -139,6 +142,7 @@ final class DetectionUseCaseTest extends TestCase
             new DisenchanterFactory(),
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory($expected),
         )(new Request(CommandName::Detect, format: $format));
 
         self::assertSame(Status::Failed, $result->status);
@@ -151,7 +155,7 @@ final class DetectionUseCaseTest extends TestCase
     public static function failureFormats(): iterable
     {
         yield 'default' => [null, 'text'];
-        yield 'json' => ['json', 'json'];
+        yield 'injected json differs from request' => ['text', 'json'];
     }
 
     public function testUnsupportedCommandFailsBeforeDiscovery(): void
@@ -165,6 +169,7 @@ final class DetectionUseCaseTest extends TestCase
             new DisenchanterFactory(),
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
         )(new Request(CommandName::Check));
     }
 
@@ -184,6 +189,7 @@ final class DetectionUseCaseTest extends TestCase
             new DisenchanterFactory(),
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
             limits: new SourceLimits(1, 100, 200, 1),
         );
         $result = $useCase(new Request(CommandName::Detect));
@@ -207,6 +213,7 @@ final class DetectionUseCaseTest extends TestCase
             new DisenchanterFactory(),
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
             limits: new SourceLimits(1, 100, 200, 1),
         )(new Request(CommandName::Detect));
 
@@ -243,6 +250,7 @@ final class DetectionUseCaseTest extends TestCase
             $detectorFactory,
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -272,6 +280,7 @@ final class DetectionUseCaseTest extends TestCase
             $detectorFactory,
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -296,6 +305,7 @@ final class DetectionUseCaseTest extends TestCase
             new DisenchanterFactory(),
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Success, $result->status);
@@ -315,6 +325,7 @@ final class DetectionUseCaseTest extends TestCase
             new DisenchanterFactory(),
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -340,13 +351,14 @@ final class DetectionUseCaseTest extends TestCase
             $detectorFactory,
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
         self::assertSame(DiagnosticCode::Internal, $result->diagnostics[0]->code);
     }
 
-    public function testFormatFromConfigWhenRequestFormatNull(): void
+    public function testInjectedFormatUsedForDiscoveryFailure(): void
     {
         $resolver = self::createStub(ConfigurationResolverInterface::class);
         $resolver->method('resolve')->willReturn([
@@ -373,6 +385,7 @@ final class DetectionUseCaseTest extends TestCase
             new DisenchanterFactory(),
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('json'),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -412,6 +425,7 @@ final class DetectionUseCaseTest extends TestCase
             new DisenchanterFactory(),
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Invalid, $result->status);
@@ -461,6 +475,7 @@ final class DetectionUseCaseTest extends TestCase
             $detectorFactory,
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
             limits: new SourceLimits(1, 100, 200, 1),
         )(new Request(CommandName::Detect));
 
@@ -510,6 +525,7 @@ final class DetectionUseCaseTest extends TestCase
             $detectorFactory,
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -531,6 +547,7 @@ final class DetectionUseCaseTest extends TestCase
             new DisenchanterFactory(),
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -564,6 +581,7 @@ final class DetectionUseCaseTest extends TestCase
             $detectorFactory,
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('json'),
             limits: new SourceLimits(1, 100, 200, 1),
         )(new Request(CommandName::Detect, format: 'json'));
 
@@ -593,6 +611,7 @@ final class DetectionUseCaseTest extends TestCase
             $detectorFactory,
             sys_get_temp_dir(),
             sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);

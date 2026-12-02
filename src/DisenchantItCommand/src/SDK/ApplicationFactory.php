@@ -24,6 +24,7 @@ use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Adapter\DefaultStreamAccess;
 use ItPack\DisenchantItCommand\Adapter\InitialConfigurationWriter;
+use ItPack\DisenchantItCommand\Adapter\RequestConfigurationResolver;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\Dispatch\Handler;
 use ItPack\DisenchantItCommand\Command\Dispatch\Registration;
@@ -34,7 +35,9 @@ use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
+use ItPack\DisenchantItCommand\Command\UseCase\ConfigurationOutput;
 use ItPack\DisenchantItCommand\Command\UseCase\ConfigurationUseCase;
+use ItPack\DisenchantItCommand\Command\UseCase\DetectionConfigurationValidator;
 use ItPack\DisenchantItCommand\Command\UseCase\DetectionUseCase;
 use ItPack\DisenchantItCommand\Command\UseCase\InitUseCase;
 use ItPack\DisenchantItCommand\Command\UseCase\UseCaseInterface;
@@ -42,6 +45,7 @@ use ItPack\DisenchantItCommand\Console\Application;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
 use ItPack\DisenchantItCommand\Contract\ApplicationFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ApplicationInterface;
+use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use ItPack\DisenchantItCommand\Contract\SourceLimits;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
@@ -57,90 +61,24 @@ final class ApplicationFactory implements ApplicationFactoryInterface
             new CommandDefinitionBuilder(),
             static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase),
         );
-        $directory = getcwd();
-        $environment = [];
-        foreach (['DISENCHANT_MIN_OCCURRENCES', 'DISENCHANT_VERIFY_SYNTAX'] as $key) {
-            $value = getenv($key);
-            if ($value !== false) {
-                $environment[$key] = $value;
-            }
-        }
-        $directory = $directory === false ? '' : $directory;
-
-        $resolver = new ConfigurationResolver(
-            new ConfigurationJsonDecoder(
-                new Validator(),
-            ),
-            new ConfigurationDocumentFactory(),
-            new ConfigurationPipeline(),
-        );
-
-        $configuration = new ConfigurationUseCase($resolver, $directory, $environment);
-
-        $resultFactory = new ResultFactory();
+        $directory = $this->normalizedDirectory();
+        $environment = $this->loadEnvironment();
+        $resolver = $this->buildResolver();
 
         foreach (CommandName::cases() as $name) {
-            $useCase = match ($name) {
-                CommandName::Init => new InitUseCase(
-                    new InitialConfigurationWriter(
-                        new DefaultStreamAccess(),
-                    ),
-                    $directory,
-                    $resultFactory,
-                ),
-                CommandName::ConfigValidate,
-                CommandName::ConfigExplain => $configuration,
-                CommandName::Detect => static function (RequestInterface $request) use (
+            $registration->register(
+                $registry,
+                $name,
+                $this->buildUseCase(
                     $resolver,
                     $directory,
                     $environment,
-                    $resultFactory,
-                ): ResultInterface {
-                    $outputFormat = $request->format ?? OutputFormat::DEFAULT;
-                    try {
-                        return new DetectionUseCase(
-                            $resolver,
-                            ProductionSourceDiscovery::factory(),
-                            new SourceReader($directory),
-                            new DisenchanterFactory(),
-                            $directory,
-                            $directory,
-                            $environment,
-                            new SourceLimits(),
-                            $resultFactory,
-                        )($request);
-                    } catch (Throwable) {
-                        return $resultFactory->withDiagnosticCodes(
-                            CommandName::Detect,
-                            Status::Failed,
-                            false,
-                            diagnostics: [DiagnosticCode::Internal],
-                            outputFormat: $outputFormat,
-                        );
-                    }
-                },
-                default => static fn (RequestInterface $request): ResultInterface =>
-                    $resultFactory->withDiagnosticCodes(
-                        $request->command,
-                        Status::Failed,
-                        false,
-                        diagnostics: [DiagnosticCode::Internal],
-                    ),
-            };
-
-            $registration->register($registry, $name, $useCase);
+                    $name
+                )
+            );
         }
 
-        $bus = new CommandExecutor(
-            $registry,
-            new HandlerResolver($registry),
-            new CommandExecutionCoordinator(new CollectingExecutionReporter()),
-            new AmbientContextStorage(),
-            new InMemoryCommandExecutionStorage(),
-            new SystemClock(),
-            new RandomIdentifierGenerator(),
-        );
-
+        $bus = $this->buildBus($registry);
         $version = InstalledVersions::getPrettyVersion(
             'it-pack/disenchant-it-command',
         ) ?? 'development';
@@ -152,5 +90,192 @@ final class ApplicationFactory implements ApplicationFactoryInterface
             static fn (CommandDefinitionInterface $definition, CommandBusInterface $bus): ProjectedCommand
             => new ProjectedCommand($definition, $bus),
         );
+    }
+
+    private function normalizedDirectory(): string
+    {
+        $directory = getcwd();
+
+        return $directory === false ? '' : $directory;
+    }
+
+    /** @return array<string, string> */
+    private function loadEnvironment(): array
+    {
+        $environment = [];
+        foreach (['DISENCHANT_MIN_OCCURRENCES', 'DISENCHANT_VERIFY_SYNTAX'] as $key) {
+            $value = getenv($key);
+            if ($value !== false) {
+                $environment[$key] = $value;
+            }
+        }
+
+        return $environment;
+    }
+
+    private function buildResolver(): ConfigurationResolver
+    {
+        return new ConfigurationResolver(
+            new ConfigurationJsonDecoder(
+                new Validator(),
+            ),
+            new ConfigurationDocumentFactory(),
+            new ConfigurationPipeline(),
+        );
+    }
+
+    private function buildBus(CommandRegistry $registry): CommandExecutor
+    {
+        return new CommandExecutor(
+            $registry,
+            new HandlerResolver($registry),
+            new CommandExecutionCoordinator(new CollectingExecutionReporter()),
+            new AmbientContextStorage(),
+            new InMemoryCommandExecutionStorage(),
+            new SystemClock(),
+            new RandomIdentifierGenerator(),
+        );
+    }
+
+    /**
+     * @param array<string, string> $environment
+     */
+    private function buildUseCase(
+        ConfigurationResolverInterface $resolver,
+        string $directory,
+        array $environment,
+        CommandName $name,
+    ): Closure {
+        return match ($name) {
+            CommandName::Init => static fn (RequestInterface $request): ResultInterface => new InitUseCase(
+                new InitialConfigurationWriter(new DefaultStreamAccess()),
+                $directory,
+                new ResultFactory($request->format ?? OutputFormat::DEFAULT),
+            )($request),
+            CommandName::ConfigValidate,
+            CommandName::ConfigExplain => function (RequestInterface $request) use (
+                $resolver,
+                $directory,
+                $environment,
+            ): ResultInterface {
+                $cached = new RequestConfigurationResolver($resolver);
+                $format = $request->format ?? OutputFormat::DEFAULT;
+                if ($this->shouldResolveConfig($request)) {
+                    try {
+                        $resolved = $cached->resolve($directory, $request->config, $environment);
+                        [, $format] = new ConfigurationOutput()->apply($resolved, $request->format);
+                    } catch (Throwable) {
+                        // The use case maps the same resolution or validation failure to a diagnostic.
+                    }
+                }
+
+                return new ConfigurationUseCase(
+                    $cached,
+                    $directory,
+                    new ResultFactory(OutputFormat::isValid($format) ? $format : OutputFormat::DEFAULT),
+                    $environment,
+                )($request);
+            },
+            CommandName::Detect => function (RequestInterface $request) use (
+                $resolver,
+                $directory,
+                $environment,
+            ): ResultInterface {
+                $cached = new RequestConfigurationResolver($resolver);
+                $outputFormat = $this->resolveDetectFormat($cached, $directory, $environment, $request);
+                $resultFactory = new ResultFactory($outputFormat);
+
+                try {
+                    return new DetectionUseCase(
+                        $cached,
+                        ProductionSourceDiscovery::factory(),
+                        new SourceReader($directory),
+                        new DisenchanterFactory(),
+                        $directory,
+                        $directory,
+                        $resultFactory,
+                        $environment,
+                        new SourceLimits(),
+                    )($request);
+                } catch (Throwable) {
+                    return $this->internalFailure($request);
+                }
+            },
+            default => fn (RequestInterface $request): ResultInterface =>
+                $this->internalFailure($request),
+        };
+    }
+
+    private function shouldResolveConfig(RequestInterface $request): bool
+    {
+        return $request->paths === null && $request->excludes === null && $request->dryRun === null;
+    }
+
+    private function internalFailure(RequestInterface $request): ResultInterface
+    {
+        return new ResultFactory($request->format ?? OutputFormat::DEFAULT)->withDiagnosticCodes(
+            $request->command,
+            Status::Failed,
+            false,
+            diagnostics: [DiagnosticCode::Internal],
+        );
+    }
+
+    /**
+     * @param array<string, string> $environment
+     */
+    private function resolveDetectFormat(
+        RequestConfigurationResolver $cached,
+        string $directory,
+        array $environment,
+        RequestInterface $request,
+    ): string {
+        $outputFormat = $request->format ?? OutputFormat::DEFAULT;
+
+        if ($request->format !== null && !OutputFormat::isValid($request->format)) {
+            return $outputFormat;
+        }
+
+        return $this->chooseDetectFormat(
+            $request,
+            $this->resolveConfiguredFormat($cached, $directory, $environment, $request),
+        );
+    }
+
+    private function chooseDetectFormat(RequestInterface $request, ?string $configuredFormat): string
+    {
+        if ($request->format !== null) {
+            return $request->format;
+        }
+
+        return $configuredFormat ?? OutputFormat::DEFAULT;
+    }
+
+    /**
+     * @param array<string, string> $environment
+     * @return ?string
+     */
+    private function resolveConfiguredFormat(
+        RequestConfigurationResolver $cached,
+        string $directory,
+        array $environment,
+        RequestInterface $request,
+    ): ?string {
+        try {
+            $configuration = $cached->resolve(
+                $directory,
+                $request->config,
+                $environment,
+                $request->paths,
+                $request->excludes,
+            );
+            [$configuredFormat] = new DetectionConfigurationValidator()->validate(
+                $configuration['values'],
+            );
+
+            return $configuredFormat;
+        } catch (Throwable) {
+            return null;
+        }
     }
 }

@@ -6,9 +6,11 @@ namespace Tests\Integration;
 
 use FilesystemIterator;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
+use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
+use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 use ItPack\DisenchantItCommand\Command\Request\Request;
 use ItPack\DisenchantItCommand\Command\UseCase\DetectionUseCase;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
@@ -175,6 +177,54 @@ final class DetectionEndToEndTest extends TestCase
         }
     }
 
+    public function testConfiguredJsonAndExplicitTextOverride(): void
+    {
+        $config = $this->root . '/settings.json';
+        file_put_contents($config, '{"version":1,"output":{"format":"json"}}');
+        try {
+            [$exit, $json, $stderr] = $this->console('--config=settings.json', 'tests/fixture');
+            self::assertSame(0, $exit, $stderr);
+            self::assertSame('', $stderr);
+            $data = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($data);
+            self::assertSame('success', $data['status']);
+            self::assertNotEmpty($data['findings']);
+            $this->assertPrivate($json);
+
+            [$exit, $text, $stderr] = $this->console('--config=settings.json', '--format=text', 'tests/fixture');
+            self::assertSame(0, $exit, $stderr);
+            self::assertSame('', $stderr);
+            self::assertStringContainsString('detect: success', $text);
+            self::assertStringContainsString('tests/fixture/Example.php', $text);
+            $this->assertPrivate($text);
+        } finally {
+            unlink($config);
+        }
+    }
+
+    public function testConfigurationResolutionFailureUsesRequestedFormatOrDefault(): void
+    {
+        $config = $this->root . '/settings.json';
+        file_put_contents($config, '{"version":1,"output":{"format":"json"},"secret":"private_detection_token"}');
+        try {
+            [$exit, $text, $stderr] = $this->console('--config=settings.json', 'tests/fixture');
+            self::assertSame(2, $exit);
+            self::assertSame("detect: invalid\n", $text);
+            self::assertSame("The configuration is invalid.\n", $stderr);
+            $this->assertPrivate($text . $stderr);
+
+            [$exit, $json, $stderr] = $this->console('--config=settings.json', '--format=json', 'tests/fixture');
+            self::assertSame(2, $exit);
+            $data = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($data);
+            self::assertSame('invalid', $data['status']);
+            self::assertSame("The configuration is invalid.\n", $stderr);
+            $this->assertPrivate($json . $stderr);
+        } finally {
+            unlink($config);
+        }
+    }
+
     /** @throws JsonException */
     public function testExecutableScansItsOwnSourceWithoutModifyingIt(): void
     {
@@ -235,6 +285,7 @@ final class DetectionEndToEndTest extends TestCase
             new DisenchanterFactory(),
             $this->root,
             $this->root,
+            resultFactory: new ResultFactory(OutputFormat::DEFAULT),
         )(new Request(CommandName::Detect, $paths));
     }
 

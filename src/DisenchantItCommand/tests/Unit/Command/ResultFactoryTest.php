@@ -21,9 +21,16 @@ use PHPUnit\Framework\Attributes\CoversClass;
 #[CoversClass(ResultFactory::class)]
 class ResultFactoryTest extends Unit
 {
+    public function testRejectsInvalidFormatAtConstruction(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new ResultFactory('invalid');
+    }
+
     public function testBuild(): void
     {
-        $factory = new ResultFactory();
+        $outputFormat = OutputFormat::JSON;
+        $factory = new ResultFactory($outputFormat);
 
         $command = CommandName::Init;
         $status  = Status::Success;
@@ -72,7 +79,6 @@ class ResultFactoryTest extends Unit
                 return [];
             }
         };
-        $outputFormat = OutputFormat::DEFAULT;
 
         $result = $factory->build(
             $command,
@@ -85,7 +91,6 @@ class ResultFactoryTest extends Unit
             $findings,
             $changes,
             $configuration,
-            $outputFormat,
         );
 
         self::assertInstanceOf(Result::class, $result);
@@ -105,7 +110,8 @@ class ResultFactoryTest extends Unit
 
     public function testWithDiagnosticCodes(): void
     {
-        $factory = new ResultFactory();
+        $outputFormat = OutputFormat::JSON;
+        $factory = new ResultFactory($outputFormat);
 
         $command = CommandName::Init;
         $status  = Status::Failed;
@@ -154,7 +160,6 @@ class ResultFactoryTest extends Unit
                 return [];
             }
         };
-        $outputFormat = OutputFormat::DEFAULT;
 
         $result = $factory->withDiagnosticCodes(
             $command,
@@ -167,7 +172,6 @@ class ResultFactoryTest extends Unit
             $findings,
             $changes,
             $configuration,
-            $outputFormat,
         );
 
         self::assertInstanceOf(Result::class, $result);

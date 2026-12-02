@@ -8,6 +8,7 @@ use Codeception\Attribute\DataProvider;
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanation;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
@@ -39,7 +40,7 @@ final class ConfigurationUseCaseTest extends TestCase
             'origins' => [],
         ]);
 
-        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir());
+        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir(), resultFactory: new ResultFactory('text'));
         $request = new Request(CommandName::ConfigValidate);
 
         $result = $useCase($request);
@@ -79,7 +80,11 @@ final class ConfigurationUseCaseTest extends TestCase
             }
         };
 
-        $result = new ConfigurationUseCase($resolver, sys_get_temp_dir())($request);
+        $result = new ConfigurationUseCase(
+            $resolver,
+            sys_get_temp_dir(),
+            resultFactory: new ResultFactory('json'),
+        )($request);
 
         self::assertSame(Status::Invalid, $result->status);
         self::assertFalse($result->complete);
@@ -114,7 +119,7 @@ final class ConfigurationUseCaseTest extends TestCase
             'origins' => ['paths' => 'file', 'secret' => 'environment'],
         ]);
 
-        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir());
+        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir(), resultFactory: new ResultFactory('text'));
         $request = new Request(CommandName::ConfigExplain);
 
         $result = $useCase($request);
@@ -141,7 +146,7 @@ final class ConfigurationUseCaseTest extends TestCase
             'origins' => ['secret' => 'environment'],
         ]);
 
-        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir());
+        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir(), resultFactory: new ResultFactory('text'));
         $request = new Request(CommandName::ConfigValidate);
 
         $result = $useCase($request);
@@ -150,7 +155,7 @@ final class ConfigurationUseCaseTest extends TestCase
         self::assertNull($result->configuration);
     }
 
-    public function testExplicitFormatOverridesConfigurationAndOrigin(): void
+    public function testInjectedFormatOverridesRequestAndConfiguration(): void
     {
         $resolver = self::createStub(ConfigurationResolverInterface::class);
         $resolver->method('resolve')->willReturn([
@@ -158,8 +163,8 @@ final class ConfigurationUseCaseTest extends TestCase
             'origins' => ['output' => 'file'],
         ]);
 
-        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir());
-        $request = new Request(CommandName::ConfigExplain, format: 'json');
+        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir(), resultFactory: new ResultFactory('json'));
+        $request = new Request(CommandName::ConfigExplain, format: 'text');
 
         $result = $useCase($request);
 
@@ -172,7 +177,7 @@ final class ConfigurationUseCaseTest extends TestCase
         $resolver = self::createStub(ConfigurationResolverInterface::class);
         $resolver->method('resolve')->willThrowException(new RuntimeException('secret detail'));
 
-        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir());
+        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir(), resultFactory: new ResultFactory('text'));
         $request = new Request(CommandName::ConfigExplain);
 
         $result = $useCase($request);
@@ -205,7 +210,11 @@ final class ConfigurationUseCaseTest extends TestCase
             }
         };
 
-        $result = new ConfigurationUseCase($resolver, sys_get_temp_dir())($request);
+        $result = new ConfigurationUseCase(
+            $resolver,
+            sys_get_temp_dir(),
+            resultFactory: new ResultFactory($expectedFormat),
+        )($request);
 
         self::assertSame(CommandName::ConfigExplain, $result->command);
         self::assertSame($status, $result->status);
@@ -248,7 +257,7 @@ final class ConfigurationUseCaseTest extends TestCase
     public function testUnsupportedCommandThrowsInvalidArgument(): void
     {
         $resolver = self::createStub(ConfigurationResolverInterface::class);
-        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir());
+        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir(), resultFactory: new ResultFactory('text'));
         $request = new Request(CommandName::Detect);
 
         $this->expectException(InvalidArgumentException::class);
@@ -260,7 +269,7 @@ final class ConfigurationUseCaseTest extends TestCase
         $resolver = self::createStub(ConfigurationResolverInterface::class);
         $resolver->method('resolve')->willThrowException(new ValueError('bad'));
 
-        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir());
+        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir(), resultFactory: new ResultFactory('text'));
         $request = new Request(CommandName::ConfigValidate);
 
         $result = $useCase($request);
@@ -275,7 +284,7 @@ final class ConfigurationUseCaseTest extends TestCase
         $resolver = self::createStub(ConfigurationResolverInterface::class);
         $resolver->method('resolve')->willThrowException(new LogicException('secret'));
 
-        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir());
+        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir(), resultFactory: new ResultFactory('text'));
         $request = new Request(CommandName::ConfigExplain);
 
         $result = $useCase($request);
@@ -300,7 +309,7 @@ final class ConfigurationUseCaseTest extends TestCase
             'origins' => [],
         ]);
 
-        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir());
+        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir(), resultFactory: new ResultFactory('text'));
         $request = new Request(CommandName::ConfigExplain);
 
         $result = $useCase($request);
@@ -323,7 +332,7 @@ final class ConfigurationUseCaseTest extends TestCase
             'origins' => [],
         ]);
 
-        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir());
+        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir(), resultFactory: new ResultFactory('text'));
         $request = new Request(CommandName::ConfigExplain);
 
         $result = $useCase($request);
@@ -337,7 +346,7 @@ final class ConfigurationUseCaseTest extends TestCase
         $resolver = self::createStub(ConfigurationResolverInterface::class);
         $resolver->method('resolve')->willThrowException(new InvalidArgumentException('bad'));
 
-        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir());
+        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir(), resultFactory: new ResultFactory('json'));
         $request = new Request(CommandName::ConfigExplain, format: 'json');
 
         $result = $useCase($request);
@@ -351,7 +360,7 @@ final class ConfigurationUseCaseTest extends TestCase
         $resolver = self::createStub(ConfigurationResolverInterface::class);
         $resolver->method('resolve')->willThrowException(new RuntimeException('read failed'));
 
-        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir());
+        $useCase = new ConfigurationUseCase($resolver, sys_get_temp_dir(), resultFactory: new ResultFactory('text'));
         $request = new Request(CommandName::ConfigExplain, format: 'text');
 
         $result = $useCase($request);
