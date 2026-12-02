@@ -33,7 +33,7 @@ class ApplicationFactoryTest extends TestCase
             self::assertTrue(chdir($directory));
             $application = new ApplicationFactory()->build();
             $output = $this->createMock(ConsoleOutputInterface::class);
-            $output->expects(self::once())->method('writeln')->with(self::stringContains('detect: success'));
+            $output->expects($this->once())->method('writeln')->with(self::stringContains('detect: success'));
             $output->method('getErrorOutput')->willReturn(new BufferedOutput());
             self::assertSame(0, $application->doRun(new ArgvInput(['disenchant', 'detect', 'sample.php']), $output));
         } finally {
@@ -57,7 +57,7 @@ class ApplicationFactoryTest extends TestCase
             $errors = new BufferedOutput();
             $output = $this->createMock(ConsoleOutputInterface::class);
             $output->method('getErrorOutput')->willReturn($errors);
-            $output->expects(self::once())->method('writeln')->with(self::stringContains('detect: failed'));
+            $output->expects($this->once())->method('writeln')->with(self::stringContains('detect: failed'));
             self::assertSame(3, $application->doRun(new ArgvInput(['disenchant', 'detect']), $output));
             self::assertStringContainsString('An unexpected error occurred.', $errors->fetch());
         } finally {

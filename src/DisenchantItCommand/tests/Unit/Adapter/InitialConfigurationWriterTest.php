@@ -20,7 +20,7 @@ final class InitialConfigurationWriterTest extends TestCase
     public function testRejectsInvalidDirectoryBeforeOpening(): void
     {
         $access = $this->createMock(StreamAccessInterface::class);
-        $access->expects(self::never())->method('open');
+        $access->expects($this->never())->method('open');
         $this->expectException(InvalidArgumentException::class);
         new InitialConfigurationWriter($access)->write('');
     }
@@ -32,7 +32,7 @@ final class InitialConfigurationWriterTest extends TestCase
         try {
             self::assertTrue(symlink('missing', $directory . '/disenchant.json'));
             $access = $this->createMock(StreamAccessInterface::class);
-            $access->expects(self::never())->method('open');
+            $access->expects($this->never())->method('open');
             $this->expectException(RuntimeException::class);
             new InitialConfigurationWriter($access)->write($directory);
         } finally {

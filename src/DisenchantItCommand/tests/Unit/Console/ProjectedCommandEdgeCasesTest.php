@@ -40,7 +40,7 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
 {
     public function testStreamOutputWritesCompleteMessage(): void
     {
-        $stream = fopen('php://temp', 'w+');
+        $stream = fopen('php://temp', 'wb+');
         self::assertIsResource($stream);
         try {
             $command = new ProjectedCommand($this->definition(), $this->bus());
@@ -54,7 +54,7 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
 
     public function testStreamOutputFailureThrows(): void
     {
-        $stream = fopen(__FILE__, 'r');
+        $stream = fopen(__FILE__, 'rb');
         self::assertIsResource($stream);
         try {
             $command = new ProjectedCommand($this->definition(), $this->bus());
@@ -107,7 +107,7 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
     public function testInvalidInputFailsWithoutDispatch(array $arguments, array $options): void
     {
         $bus = $this->bus();
-        $bus->expects(self::never())->method('dispatch');
+        $bus->expects($this->never())->method('dispatch');
         $command = new ProjectedCommand($this->definition(), $bus);
         $input = $this->createMock(InputInterface::class);
         $input->method('getArguments')->willReturn($arguments);
@@ -270,7 +270,7 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
         $errors = new BufferedOutput();
         $output = $this->createMock(ConsoleOutputInterface::class);
         $output->method('getErrorOutput')->willReturn($errors);
-        $output->expects(self::once())->method('writeln')->with('detect: invalid', OutputInterface::OUTPUT_RAW);
+        $output->expects($this->once())->method('writeln')->with('detect: invalid', OutputInterface::OUTPUT_RAW);
 
         $exitCode = $method->invoke($command, $input, $output);
         self::assertSame(2, $exitCode);
