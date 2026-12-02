@@ -32,8 +32,9 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
 
     public function __invoke(RequestInterface $request): ResultInterface
     {
-        if (!in_array($request->command, [CommandName::ConfigValidate, CommandName::ConfigExplain], true)) {
-            throw new InvalidArgumentException('Unsupported configuration command.');
+        $this->validateCommand($request);
+        if ($this->hasUnsupportedFields($request)) {
+            return $this->failure($request, Status::Invalid, DiagnosticCode::ConfigInvalid);
         }
 
         try {
@@ -47,6 +48,18 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
         } catch (Throwable) {
             return $this->failure($request, Status::Failed, DiagnosticCode::Internal);
         }
+    }
+
+    private function validateCommand(RequestInterface $request): void
+    {
+        if (!in_array($request->command, [CommandName::ConfigValidate, CommandName::ConfigExplain], true)) {
+            throw new InvalidArgumentException('Unsupported configuration command.');
+        }
+    }
+
+    private function hasUnsupportedFields(RequestInterface $request): bool
+    {
+        return $request->paths !== null || $request->excludes !== null || $request->dryRun !== null;
     }
 
     /** @param array{values: array<string, mixed>, origins: array<string, string>} $resolved */

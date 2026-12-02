@@ -49,6 +49,55 @@ final class ConfigurationUseCaseTest extends TestCase
         self::assertTrue($result->complete);
     }
 
+    /**
+     * @param ?list<string> $paths
+     * @param ?list<string> $excludes
+     */
+    #[DataProvider('unsupportedRequestFields')]
+    public function testRejectsUnsupportedFieldsBeforeResolving(
+        CommandName $command,
+        ?array $paths,
+        ?array $excludes,
+        ?bool $dryRun,
+    ): void {
+        $resolver = $this->createMock(ConfigurationResolverInterface::class);
+        $resolver->expects($this->never())->method('resolve');
+        $request = new class ($command, $paths, $excludes, $dryRun) implements RequestInterface {
+            public ?string $config = null;
+            public ?string $format = 'json';
+
+            /**
+             * @param ?list<string> $paths
+             * @param ?list<string> $excludes
+             */
+            public function __construct(
+                public CommandName $command,
+                public ?array $paths,
+                public ?array $excludes,
+                public ?bool $dryRun,
+            ) {
+            }
+        };
+
+        $result = new ConfigurationUseCase($resolver, sys_get_temp_dir())($request);
+
+        self::assertSame(Status::Invalid, $result->status);
+        self::assertFalse($result->complete);
+        self::assertSame(DiagnosticCode::ConfigInvalid, $result->diagnostics[0]->code);
+        self::assertSame('json', $result->outputFormat);
+    }
+
+    /** @return iterable<string, array{CommandName, ?list<string>, ?list<string>, ?bool}> */
+    public static function unsupportedRequestFields(): iterable
+    {
+        yield 'validate empty paths' => [CommandName::ConfigValidate, [], null, null];
+        yield 'explain paths' => [CommandName::ConfigExplain, ['src'], null, null];
+        yield 'validate excludes' => [CommandName::ConfigValidate, null, ['vendor'], null];
+        yield 'explain empty excludes' => [CommandName::ConfigExplain, null, [], null];
+        yield 'validate false dry run' => [CommandName::ConfigValidate, null, null, false];
+        yield 'explain true dry run' => [CommandName::ConfigExplain, null, null, true];
+    }
+
     public function testExplainRedactsValuesAndPreservesOrigins(): void
     {
         $resolver = self::createStub(ConfigurationResolverInterface::class);
