@@ -20,6 +20,8 @@ use ValueError;
 
 final readonly class DetectionUseCase implements UseCaseInterface
 {
+    private const CommandName COMMAND = CommandName::Detect;
+
     /** @param array<string, string> $environment */
     public function __construct(
         private ConfigurationResolverInterface $resolver,
@@ -30,12 +32,13 @@ final readonly class DetectionUseCase implements UseCaseInterface
         private string $directory,
         private array $environment = [],
         private SourceLimits $limits = new SourceLimits(),
+        private ResultFactoryInterface $resultFactory = new ResultFactory(),
     ) {
     }
 
-    public function __invoke(RequestInterface $request): Result
+    public function __invoke(RequestInterface $request): ResultInterface
     {
-        if ($request->command !== CommandName::Detect) {
+        if ($request->command !== self::COMMAND) {
             throw new ValueError('Unsupported detection command.');
         }
 
@@ -120,7 +123,11 @@ final readonly class DetectionUseCase implements UseCaseInterface
                     }
                     foreach ($candidate->occurrences as $literal) {
                         if (count($findings) >= 10000) {
-                            return $this->failure(Status::Failed, DiagnosticCode::ReportLimit, $outputFormat);
+                            return $this->failure(
+                                Status::Failed,
+                                DiagnosticCode::ReportLimit,
+                                $outputFormat,
+                            );
                         }
                         $findings[] = new Finding($path, $literal->line, $literal->role->value);
                     }
@@ -133,8 +140,8 @@ final readonly class DetectionUseCase implements UseCaseInterface
             return $this->failure(Status::Failed, $code, $outputFormat);
         }
 
-        return new Result(
-            CommandName::Detect,
+        return $this->resultFactory->build(
+            self::COMMAND,
             Status::Success,
             true,
             counts: ['files' => count($sources), 'findings' => count($findings)],
@@ -143,13 +150,13 @@ final readonly class DetectionUseCase implements UseCaseInterface
         );
     }
 
-    private function failure(Status $status, DiagnosticCode $code, string $outputFormat): Result
+    private function failure(Status $status, DiagnosticCode $code, string $outputFormat): ResultInterface
     {
-        return new Result(
-            CommandName::Detect,
+        return $this->resultFactory->withDiagnosticCodes(
+            self::COMMAND,
             $status,
             false,
-            diagnostics: [new Diagnostic($code)],
+            diagnostics: [$code],
             outputFormat: $outputFormat,
         );
     }

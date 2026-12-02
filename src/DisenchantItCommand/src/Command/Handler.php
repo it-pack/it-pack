@@ -14,7 +14,7 @@ use UnexpectedValueException;
 
 final readonly class Handler implements CommandHandlerInterface
 {
-    /** @param (Closure(Request): Result)|UseCaseInterface $useCase */
+    /** @param (Closure(Request): ResultInterface)|UseCaseInterface $useCase */
     public function __construct(private CommandName $name, private Closure|UseCaseInterface $useCase)
     {
     }

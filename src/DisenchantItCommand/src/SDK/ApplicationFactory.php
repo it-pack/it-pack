@@ -28,18 +28,21 @@ use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\ConfigurationUseCase;
 use ItPack\DisenchantItCommand\Command\DetectionUseCase;
-use ItPack\DisenchantItCommand\Command\Diagnostic;
 use ItPack\DisenchantItCommand\Command\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Handler;
 use ItPack\DisenchantItCommand\Command\InitUseCase;
+use ItPack\DisenchantItCommand\Command\OutputFormat;
 use ItPack\DisenchantItCommand\Command\Registration;
 use ItPack\DisenchantItCommand\Command\Request;
-use ItPack\DisenchantItCommand\Command\Result;
+use ItPack\DisenchantItCommand\Command\ResultFactory;
+use ItPack\DisenchantItCommand\Command\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Command\UseCaseInterface;
 use ItPack\DisenchantItCommand\Console\Application;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
 use ItPack\DisenchantItCommand\Contract\ApplicationFactoryInterface;
+use ItPack\DisenchantItCommand\Contract\ApplicationInterface;
+use ItPack\DisenchantItCommand\Contract\SourceLimits;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
 use JsonSchema\Validator;
@@ -47,7 +50,7 @@ use Throwable;
 
 final class ApplicationFactory implements ApplicationFactoryInterface
 {
-    public function build(): Application
+    public function build(): ApplicationInterface
     {
         $registry = new CommandRegistry();
         $registration = new Registration(
@@ -63,6 +66,7 @@ final class ApplicationFactory implements ApplicationFactoryInterface
             }
         }
         $directory = $directory === false ? '' : $directory;
+
         $resolver = new ConfigurationResolver(
             new ConfigurationJsonDecoder(
                 new Validator(),
@@ -70,7 +74,11 @@ final class ApplicationFactory implements ApplicationFactoryInterface
             new ConfigurationDocumentFactory(),
             new ConfigurationPipeline(),
         );
+
         $configuration = new ConfigurationUseCase($resolver, $directory, $environment);
+
+        $resultFactory = new ResultFactory();
+
         foreach (CommandName::cases() as $name) {
             $useCase = match ($name) {
                 CommandName::Init => new InitUseCase(
@@ -78,14 +86,17 @@ final class ApplicationFactory implements ApplicationFactoryInterface
                         new DefaultStreamAccess(),
                     ),
                     $directory,
+                    $resultFactory,
                 ),
-                CommandName::ConfigValidate, CommandName::ConfigExplain => $configuration,
+                CommandName::ConfigValidate,
+                CommandName::ConfigExplain => $configuration,
                 CommandName::Detect => static function (Request $request) use (
                     $resolver,
                     $directory,
                     $environment,
-                ): Result {
-                    $outputFormat = $request->format ?? 'text';
+                    $resultFactory,
+                ): ResultInterface {
+                    $outputFormat = $request->format ?? OutputFormat::DEFAULT;
                     try {
                         return new DetectionUseCase(
                             $resolver,
@@ -95,26 +106,30 @@ final class ApplicationFactory implements ApplicationFactoryInterface
                             $directory,
                             $directory,
                             $environment,
+                            new SourceLimits(),
+                            $resultFactory,
                         )($request);
                     } catch (Throwable) {
-                        return new Result(
+                        return $resultFactory->withDiagnosticCodes(
                             CommandName::Detect,
                             Status::Failed,
                             false,
-                            diagnostics: [new Diagnostic(DiagnosticCode::Internal)],
+                            diagnostics: [DiagnosticCode::Internal],
                             outputFormat: $outputFormat,
                         );
                     }
                 },
-                default => static fn (Request $request): Result => new Result(
+                default => static fn (Request $request): ResultInterface => $resultFactory->withDiagnosticCodes(
                     $request->command,
                     Status::Failed,
                     false,
-                    diagnostics: [new Diagnostic(DiagnosticCode::Internal)],
+                    diagnostics: [DiagnosticCode::Internal],
                 ),
             };
+
             $registration->register($registry, $name, $useCase);
         }
+
         $bus = new CommandExecutor(
             $registry,
             new HandlerResolver($registry),
@@ -124,6 +139,7 @@ final class ApplicationFactory implements ApplicationFactoryInterface
             new SystemClock(),
             new RandomIdentifierGenerator(),
         );
+
         $version = InstalledVersions::getPrettyVersion(
             'it-pack/disenchant-it-command',
         ) ?? 'development';

@@ -19,6 +19,8 @@ interface ResultInterface extends JsonSerializable
 
     public Status $status { get; }
 
+    public bool $complete { get; }
+
     public string $outputFormat { get; }
 
     /** @var array<string, int> */

@@ -9,7 +9,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 interface ApplicationInterface
 {
-    public function run(InputInterface $input, OutputInterface $output): int;
+    public function run(?InputInterface $input = null, ?OutputInterface $output = null): int;
 
     public function doRun(InputInterface $input, OutputInterface $output): int;
+
+    public function getName(): string;
 }

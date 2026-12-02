@@ -17,10 +17,11 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
         private ConfigurationResolverInterface $resolver,
         private string $directory,
         private array $environment = [],
+        private ResultFactoryInterface $resultFactory = new ResultFactory(),
     ) {
     }
 
-    public function __invoke(RequestInterface $request): Result
+    public function __invoke(RequestInterface $request): ResultInterface
     {
         if (!in_array($request->command, [CommandName::ConfigValidate, CommandName::ConfigExplain], true)) {
             throw new InvalidArgumentException('Unsupported configuration command.');
@@ -45,7 +46,7 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
                 ? new ConfigurationExplanation($resolved['values'], $resolved['origins'])
                 : null;
 
-            return new Result(
+            return $this->resultFactory->build(
                 $request->command,
                 Status::Success,
                 true,
@@ -57,11 +58,11 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
                 && OutputFormat::isValid($request->format)
                 ? $request->format
                 : 'text';
-            return new Result(
+            return $this->resultFactory->withDiagnosticCodes(
                 $request->command,
                 Status::Invalid,
                 false,
-                diagnostics: [new Diagnostic(DiagnosticCode::ConfigInvalid)],
+                diagnostics: [DiagnosticCode::ConfigInvalid],
                 outputFormat: $outputFormat,
             );
         } catch (RuntimeException) {
@@ -69,20 +70,20 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
                 && OutputFormat::isValid($request->format)
                 ? $request->format
                 : 'text';
-            return new Result(
+            return $this->resultFactory->withDiagnosticCodes(
                 $request->command,
                 Status::Failed,
                 false,
-                diagnostics: [new Diagnostic(DiagnosticCode::ConfigRead)],
+                diagnostics: [DiagnosticCode::ConfigRead],
                 outputFormat: $outputFormat,
             );
         } catch (Throwable) {
             $outputFormat = OutputFormat::isValid($request->format) ? $request->format : 'text';
-            return new Result(
+            return $this->resultFactory->withDiagnosticCodes(
                 $request->command,
                 Status::Failed,
                 false,
-                diagnostics: [new Diagnostic(DiagnosticCode::Internal)],
+                diagnostics: [DiagnosticCode::Internal],
                 outputFormat: $outputFormat,
             );
         }

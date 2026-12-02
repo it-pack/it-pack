@@ -10,6 +10,8 @@ use Throwable;
 
 final readonly class InitUseCase implements UseCaseInterface
 {
+    private const CommandName COMMAND = CommandName::Init;
+
     public function __construct(
         private InitialConfigurationWriterInterface $writer,
         private string $workingDirectory,
@@ -21,7 +23,7 @@ final readonly class InitUseCase implements UseCaseInterface
     {
         if (
             !$request instanceof InitRequestInterface
-            || $request->command !== CommandName::Init
+            || $request->command !== self::COMMAND
             || $request->config !== null
             || $request->paths !== null
             || $request->excludes !== null
@@ -54,14 +56,14 @@ final readonly class InitUseCase implements UseCaseInterface
             }
             $this->writer->write($directory);
             return $this->resultFactory->build(
-                $request->command,
+                self::COMMAND,
                 Status::Success,
                 true,
                 outputFormat: $outputFormat,
             );
         } catch (InvalidArgumentException) {
             return $this->resultFactory->withDiagnosticCodes(
-                $request->command,
+                self::COMMAND,
                 Status::Invalid,
                 false,
                 diagnostics: [DiagnosticCode::PathInvalid],
@@ -69,7 +71,7 @@ final readonly class InitUseCase implements UseCaseInterface
             );
         } catch (Throwable) {
             return $this->resultFactory->withDiagnosticCodes(
-                $request->command,
+                self::COMMAND,
                 Status::Failed,
                 false,
                 diagnostics: [DiagnosticCode::ConfigWrite],

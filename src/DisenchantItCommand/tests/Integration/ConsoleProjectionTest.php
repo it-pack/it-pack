@@ -157,6 +157,8 @@ final class ConsoleProjectionTest extends TestCase
 
             public Status $status { get => $this->base->status; }
 
+            public bool $complete { get => $this->base->complete; }
+
             public string $outputFormat { get => $this->base->outputFormat; }
 
             /** @var array<string, int> */
