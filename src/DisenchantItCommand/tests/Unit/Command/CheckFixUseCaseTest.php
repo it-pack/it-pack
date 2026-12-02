@@ -373,9 +373,104 @@ final class CheckFixUseCaseTest extends TestCase
 
         self::assertSame(Status::Failed, $result->status);
         self::assertSame(DiagnosticCode::ApplyFailed, $result->diagnostics[0]->code);
+        self::assertSame(DiagnosticCode::ApplyCheckFailed, $result->diagnostics[1]->code);
         self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
         self::assertSame($contentA, (string) file_get_contents('/tmp/a.php'));
         @unlink('/tmp/a.php');
+    }
+
+    public function testRollbackContinuesAfterFailureAndReportsSafeDiagnostics(): void
+    {
+        $root = sys_get_temp_dir() . '/disenchant-test-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $content = self::sourceWithToken();
+        $sources = [];
+        foreach (['a.php', 'b.php', 'c.php'] as $path) {
+            file_put_contents($root . '/' . $path, $content);
+            $sources[$path] = ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644];
+        }
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(array_keys($sources));
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn($sources);
+        $reader->method('assertUnchanged')->willReturnCallback(static function (string $path) use ($root): void {
+            if ($path === 'c.php') {
+                unlink($root . '/a.php');
+                mkdir($root . '/a.php');
+                throw new RuntimeException('secret diagnostic');
+            }
+        });
+        $disenchanter = self::createStub(DisenchanterInterface::class);
+        $disenchanter->method('rewrite')->willReturn(self::tokenRewrittenSource());
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $detectorFactory->method('buildWithScope')->willReturn($disenchanter);
+        try {
+            $result = new FixUseCase(
+                $this->resolver(),
+                $factory,
+                $reader,
+                $detectorFactory,
+                $root,
+                $root,
+                new ResultFactory('text'),
+            )(new Request(CommandName::Fix));
+            self::assertSame(Status::Failed, $result->status);
+            self::assertSame(
+                [DiagnosticCode::ApplyFailed, DiagnosticCode::ApplyCheckFailed, DiagnosticCode::RollbackFailed],
+                array_map(static fn ($diagnostic) => $diagnostic->code, $result->diagnostics),
+            );
+            self::assertSame($content, file_get_contents($root . '/b.php'));
+            $encoded = (string) json_encode($result);
+            self::assertStringNotContainsString('secret', $encoded);
+            self::assertStringNotContainsString('private_token', $encoded);
+            self::assertStringNotContainsString($root, $encoded);
+        } finally {
+            rmdir($root . '/a.php');
+            unlink($root . '/b.php');
+            unlink($root . '/c.php');
+            rmdir($root);
+        }
+    }
+
+    public function testApplyRenameFailureReportsSafeStage(): void
+    {
+        $root = sys_get_temp_dir() . '/disenchant-test-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        mkdir($root . '/secret.php');
+        $source = self::sourceWithToken();
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['secret.php']);
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([
+            'secret.php' => ['content' => $source, 'fingerprint' => 'abc', 'mode' => 0o100644],
+        ]);
+        $disenchanter = self::createStub(DisenchanterInterface::class);
+        $disenchanter->method('rewrite')->willReturn(self::tokenRewrittenSource());
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $detectorFactory->method('buildWithScope')->willReturn($disenchanter);
+        try {
+            $result = new FixUseCase(
+                $this->resolver(),
+                $factory,
+                $reader,
+                $detectorFactory,
+                $root,
+                $root,
+                new ResultFactory('text'),
+            )(new Request(CommandName::Fix));
+            self::assertSame(Status::Failed, $result->status);
+            self::assertSame(DiagnosticCode::ApplyFailed, $result->diagnostics[0]->code);
+            self::assertSame(DiagnosticCode::ApplyRenameFailed, $result->diagnostics[1]->code);
+            self::assertStringNotContainsString('secret', (string) json_encode($result));
+            self::assertStringNotContainsString('private_token', (string) json_encode($result));
+        } finally {
+            rmdir($root . '/secret.php');
+            rmdir($root);
+        }
     }
 
     public function testPlanExceedingResultChangeLimitReportsPlanLimit(): void

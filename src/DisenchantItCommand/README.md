@@ -158,6 +158,12 @@ fail-fast and emits at most one diagnostic; there is no configurable diagnostic 
 Diagnostics are written before the console report. Output writes can fail after partial
 bytes have reached a stream, so consumers must check the process exit code.
 
+When the programmatic fix use case fails while applying changes, it attempts to restore
+every previously written file. Rollback is best effort, not transactional: a
+`DIC_ROLLBACK_FAILED` diagnostic means some changes may remain and the checkout needs
+inspection. Apply failures also include a stage-specific diagnostic without file paths
+or source contents.
+
 [`schema/detection-report.schema.json`](schema/detection-report.schema.json) describes
 the provisional version 1 `detect --format=json` stdout report only. It covers current
 successful and failed detection results, not programmatic results, other commands,

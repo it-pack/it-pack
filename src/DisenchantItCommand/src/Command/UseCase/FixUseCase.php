@@ -47,7 +47,7 @@ final readonly class FixUseCase implements UseCaseInterface
     /**
      * Compute every proposed output first, then apply only after the whole plan
      * validates; when an apply fails mid-pass, roll back writes already
-     * committed so the source tree is not left partially rewritten.
+     * committed on a best-effort basis.
      *
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
      */
@@ -86,16 +86,21 @@ final readonly class FixUseCase implements UseCaseInterface
     /**
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $applied
      */
-    private function applyFailure(array $applied): ResultInterface
+    private function applyFailure(array $applied, DiagnosticCode $reason): ResultInterface
     {
+        $rollbackFailed = false;
         foreach ($applied as $relativePath => $source) {
             $target = $this->root . '/' . $relativePath;
-            if (!$this->apply($target, $source['content'], $source['mode'])) {
-                return $this->failure(Status::Failed, DiagnosticCode::ApplyFailed);
+            if ($this->apply($target, $source['content'], $source['mode']) !== null) {
+                $rollbackFailed = true;
             }
         }
 
-        return $this->failure(Status::Failed, DiagnosticCode::ApplyFailed);
+        $diagnostics = [DiagnosticCode::ApplyFailed, $reason];
+        if ($rollbackFailed) {
+            $diagnostics[] = DiagnosticCode::RollbackFailed;
+        }
+        return $this->resultFactory->withDiagnosticCodes(self::COMMAND, Status::Failed, false, diagnostics: $diagnostics);
     }
 
     /**
@@ -113,11 +118,12 @@ final readonly class FixUseCase implements UseCaseInterface
             try {
                 $this->reader->assertUnchanged($relativePath, $source, $this->limits->maxFileBytes);
             } catch (Throwable) {
-                return $this->applyFailure($applied);
+                return $this->applyFailure($applied, DiagnosticCode::ApplyCheckFailed);
             }
             $target = $this->root . '/' . $relativePath;
-            if (!$this->apply($target, $rewritten, $source['mode'])) {
-                return $this->applyFailure($applied);
+            $failure = $this->apply($target, $rewritten, $source['mode']);
+            if ($failure !== null) {
+                return $this->applyFailure($applied, $failure);
             }
             $applied[$relativePath] = $source;
         }
@@ -131,23 +137,34 @@ final readonly class FixUseCase implements UseCaseInterface
      * original source. The temp file inherits the original permission bits so the
      * rename does not silently change the target's mode.
      */
-    private function apply(string $target, string $bytes, int $mode): bool
+    private function apply(string $target, string $bytes, int $mode): ?DiagnosticCode
     {
-        $temporary = tempnam(sys_get_temp_dir(), 'disenchant-');
-        if ($temporary === false) {
-            return false;
-        }
+        $temporary = false;
+        $stage = DiagnosticCode::ApplyTempFailed;
         try {
-            if (file_put_contents($temporary, $bytes) !== strlen($bytes)) {
-                return false;
+            $temporary = @tempnam(sys_get_temp_dir(), 'disenchant-');
+            if ($temporary === false) {
+                return $stage;
             }
-            if (!chmod($temporary, $mode & 0o7777)) {
-                return false;
+            $stage = DiagnosticCode::ApplyWriteFailed;
+            if (@file_put_contents($temporary, $bytes) !== strlen($bytes)) {
+                return $stage;
             }
-            return rename($temporary, $target);
+            $stage = DiagnosticCode::ApplyModeFailed;
+            if (!@chmod($temporary, $mode & 0o7777)) {
+                return $stage;
+            }
+            $stage = DiagnosticCode::ApplyRenameFailed;
+            return @rename($temporary, $target) ? null : $stage;
+        } catch (Throwable) {
+            return $stage;
         } finally {
-            if (is_file($temporary)) {
-                unlink($temporary);
+            if ($temporary !== false) {
+                try {
+                    @unlink($temporary);
+                } catch (Throwable) {
+                    // Cleanup must not interrupt rollback or replace the apply failure.
+                }
             }
         }
     }

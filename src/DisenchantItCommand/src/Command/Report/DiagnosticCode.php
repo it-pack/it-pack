@@ -19,6 +19,12 @@ enum DiagnosticCode: string
     case VerifyFailed = 'DIC_VERIFY_FAILED';
     case ConcurrentChange = 'DIC_CONCURRENT_CHANGE';
     case ApplyFailed = 'DIC_APPLY_FAILED';
+    case ApplyCheckFailed = 'DIC_APPLY_CHECK_FAILED';
+    case ApplyTempFailed = 'DIC_APPLY_TEMP_FAILED';
+    case ApplyWriteFailed = 'DIC_APPLY_WRITE_FAILED';
+    case ApplyModeFailed = 'DIC_APPLY_MODE_FAILED';
+    case ApplyRenameFailed = 'DIC_APPLY_RENAME_FAILED';
+    case RollbackFailed = 'DIC_ROLLBACK_FAILED';
     case ReportLimit = 'DIC_REPORT_LIMIT';
     case OutputFailed = 'DIC_OUTPUT_FAILED';
     case Interrupted = 'DIC_INTERRUPTED';
@@ -40,6 +46,12 @@ enum DiagnosticCode: string
             self::VerifyFailed->value => 'The changes could not be verified.',
             self::ConcurrentChange->value => 'A file changed during the operation.',
             self::ApplyFailed->value => 'The changes could not be applied.',
+            self::ApplyCheckFailed->value => 'A source file could not be checked before applying changes.',
+            self::ApplyTempFailed->value => 'A temporary file could not be created.',
+            self::ApplyWriteFailed->value => 'A temporary file could not be written.',
+            self::ApplyModeFailed->value => 'A temporary file permission could not be set.',
+            self::ApplyRenameFailed->value => 'A temporary file could not replace the target.',
+            self::RollbackFailed->value => 'Some applied changes could not be rolled back.',
             self::ReportLimit->value => 'The report exceeds the allowed size.',
             self::OutputFailed->value => 'The output could not be written.',
             self::Interrupted->value => 'The operation was interrupted.',
