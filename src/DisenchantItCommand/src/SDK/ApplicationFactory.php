@@ -33,7 +33,7 @@ use ItPack\DisenchantItCommand\Command\Handler;
 use ItPack\DisenchantItCommand\Command\InitUseCase;
 use ItPack\DisenchantItCommand\Command\OutputFormat;
 use ItPack\DisenchantItCommand\Command\Registration;
-use ItPack\DisenchantItCommand\Command\Request;
+use ItPack\DisenchantItCommand\Command\RequestInterface;
 use ItPack\DisenchantItCommand\Command\ResultFactory;
 use ItPack\DisenchantItCommand\Command\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Status;
@@ -90,7 +90,7 @@ final class ApplicationFactory implements ApplicationFactoryInterface
                 ),
                 CommandName::ConfigValidate,
                 CommandName::ConfigExplain => $configuration,
-                CommandName::Detect => static function (Request $request) use (
+                CommandName::Detect => static function (RequestInterface $request) use (
                     $resolver,
                     $directory,
                     $environment,
@@ -119,12 +119,13 @@ final class ApplicationFactory implements ApplicationFactoryInterface
                         );
                     }
                 },
-                default => static fn (Request $request): ResultInterface => $resultFactory->withDiagnosticCodes(
-                    $request->command,
-                    Status::Failed,
-                    false,
-                    diagnostics: [DiagnosticCode::Internal],
-                ),
+                default => static fn (RequestInterface $request): ResultInterface =>
+                    $resultFactory->withDiagnosticCodes(
+                        $request->command,
+                        Status::Failed,
+                        false,
+                        diagnostics: [DiagnosticCode::Internal],
+                    ),
             };
 
             $registration->register($registry, $name, $useCase);

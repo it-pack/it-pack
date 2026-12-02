@@ -11,6 +11,8 @@ final readonly class Result implements ResultInterface
 {
     use ReportMetadataValidation;
 
+    public const int MAX_FINDINGS = 10000;
+
     /**
      * @param array<string, int> $counts
      * @param list<DiagnosticInterface> $diagnostics
@@ -41,7 +43,7 @@ final readonly class Result implements ResultInterface
             throw new InvalidArgumentException('Diagnostics must be a list of at most 1000 entries.');
         }
         if (
-            count($findings) > 10000
+            count($findings) > self::MAX_FINDINGS
             || !array_is_list($findings)
             || array_any($findings, static fn (mixed $f): bool => !$f instanceof FindingInterface)
         ) {

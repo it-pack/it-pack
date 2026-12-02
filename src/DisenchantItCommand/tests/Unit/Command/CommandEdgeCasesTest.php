@@ -123,7 +123,7 @@ final class CommandEdgeCasesTest extends TestCase
         $this->constructResult(CommandName::Detect, Status::Success, true, counts: [0 => 1]);
     }
 
-    public function resultNegativeCountThrowsInvalidArgumentException(): void
+    public function testResultNegativeCountThrowsInvalidArgumentException(): void
     {
         $this->expectException(InvalidArgumentException::class);
         new Result(CommandName::Detect, Status::Success, true, counts: ['files' => -1]);

@@ -9,6 +9,7 @@ use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
 use ItPack\CommandIt\Contract\Command\CommandResultInterface;
 use ItPack\CommandIt\Domain\ValueObject\CommandName as CommandItCommandName;
 use ItPack\DisenchantItCommand\Command\CommandName;
+use ItPack\DisenchantItCommand\Command\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Finding;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
@@ -86,9 +87,12 @@ final class ProjectedCommandTest extends TestCase
         $input->method('getArguments')->willReturn([]);
         $input->method('getOptions')->willReturn(['format' => 'invalid']);
         $output = new ConsoleOutput(OutputInterface::VERBOSITY_NORMAL);
+        $errors = new BufferedOutput();
+        $output->setErrorOutput($errors);
 
         $exitCode = $method->invoke($command, $input, $output);
         self::assertSame(2, $exitCode);
+        self::assertSame(DiagnosticCode::UsageInvalid->message() . PHP_EOL, $errors->fetch());
     }
 
     public function testExecuteReturnsThreeOnReportLimit(): void
@@ -97,8 +101,9 @@ final class ProjectedCommandTest extends TestCase
         $bus = $this->bus();
 
         $input = new ArrayInput([]);
-        new BufferedOutput();
         $consoleOutput = new ConsoleOutput(OutputInterface::VERBOSITY_NORMAL);
+        $errors = new BufferedOutput();
+        $consoleOutput->setErrorOutput($errors);
 
         $largeResult = new Result(
             CommandName::Detect,
@@ -113,6 +118,7 @@ final class ProjectedCommandTest extends TestCase
 
         $exitCode = $method->invoke($command, $input, $consoleOutput);
         self::assertSame(3, $exitCode);
+        self::assertSame(DiagnosticCode::ReportLimit->message() . PHP_EOL, $errors->fetch());
     }
 
     public function testExecuteReturnsThreeOnOutputError(): void
@@ -185,10 +191,12 @@ final class ProjectedCommandTest extends TestCase
         $command = new ProjectedCommand($definition, $this->bus());
 
         $method = new ReflectionMethod($command, 'writeReportLimit');
-        new BufferedOutput();
         $consoleOutput = new ConsoleOutput(OutputInterface::VERBOSITY_NORMAL);
+        $errors = new BufferedOutput();
+        $consoleOutput->setErrorOutput($errors);
 
         $method->invoke($command, $consoleOutput);
+        self::assertSame(DiagnosticCode::ReportLimit->message() . PHP_EOL, $errors->fetch());
     }
 
     public function testErrorOutputRequiresConsoleOutput(): void

@@ -13,7 +13,7 @@ use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\Handler;
 use ItPack\DisenchantItCommand\Command\Registration;
-use ItPack\DisenchantItCommand\Command\Request;
+use ItPack\DisenchantItCommand\Command\RequestInterface;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Command\UseCaseInterface;
@@ -47,7 +47,7 @@ final class ApplicationFailureTest extends TestCase
         )->register(
             $registry,
             CommandName::Fix,
-            static fn (Request $request): Result => new Result($request->command, Status::Success, true),
+            static fn (RequestInterface $request): Result => new Result($request->command, Status::Success, true),
         );
         $bus->expects($this->never())->method('dispatch');
         $application = $this->application($registry, $bus);

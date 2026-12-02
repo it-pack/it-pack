@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Command;
 
 use InvalidArgumentException;
+use ItPack\DisenchantIt\Contract\DisenchanterInterface;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use ItPack\DisenchantItCommand\Contract\DiscoveryEmptyException;
@@ -54,22 +55,7 @@ final readonly class DetectionUseCase implements UseCaseInterface
                 $request->paths,
                 $request->excludes,
             );
-            $values = $configuration['values'];
-            $output = $values['output'] ?? null;
-            $promotion = $values['promotion'] ?? null;
-            $verification = $values['verification'] ?? null;
-            $semconv = $values['semconv'] ?? null;
-            $minimum = $values['minOccurrences'] ?? null;
-            $configFormat = is_array($output) ? ($output['format'] ?? null) : null;
-            if ($configFormat !== null && !OutputFormat::isValid($configFormat)) {
-                throw new InvalidArgumentException('Invalid output format.');
-            }
-            if (!is_array($output) || !is_array($promotion) || !is_array($verification) || !is_array($semconv)
-                || !is_int($minimum) || $minimum < 1 || !is_bool($promotion['fqcn'] ?? null)
-                || ($output['includeSourceDetails'] ?? null) !== false
-                || ($verification['syntax'] ?? null) !== false || ($semconv['enabled'] ?? null) !== false) {
-                throw new InvalidArgumentException('Unsupported detection configuration.');
-            }
+            [$configFormat, $fqcn, $minimum] = $this->validateConfiguration($configuration['values']);
             $outputFormat = $request->format ?? $configFormat ?? 'text';
         } catch (InvalidArgumentException | ValueError) {
             return $this->failure(Status::Invalid, DiagnosticCode::ConfigInvalid, $outputFormat);
@@ -108,30 +94,16 @@ final readonly class DetectionUseCase implements UseCaseInterface
         }
 
         try {
-            $scope = new DisenchantScope(convertFqcnToClassConst: $promotion['fqcn']);
+            $scope = new DisenchantScope(convertFqcnToClassConst: $fqcn);
             $detector = $this->detectorFactory->buildWithScope($scope);
         } catch (Throwable) {
             return $this->failure(Status::Failed, DiagnosticCode::Internal, $outputFormat);
         }
 
-        $findings = [];
         try {
-            foreach ($sources as $path => $source) {
-                foreach ($detector->detect($source['content'], $path) as $candidate) {
-                    if ($candidate->count() < $minimum) {
-                        continue;
-                    }
-                    foreach ($candidate->occurrences as $literal) {
-                        if (count($findings) >= 10000) {
-                            return $this->failure(
-                                Status::Failed,
-                                DiagnosticCode::ReportLimit,
-                                $outputFormat,
-                            );
-                        }
-                        $findings[] = new Finding($path, $literal->line, $literal->role->value);
-                    }
-                }
+            $findings = $this->projectFindings($detector, $sources, $minimum);
+            if ($findings === null) {
+                return $this->failure(Status::Failed, DiagnosticCode::ReportLimit, $outputFormat);
             }
         } catch (Throwable $throwable) {
             $code = $throwable instanceof InvalidArgumentException
@@ -148,6 +120,54 @@ final readonly class DetectionUseCase implements UseCaseInterface
             findings: $findings,
             outputFormat: $outputFormat,
         );
+    }
+
+    /** @param array<string, mixed> $values
+     *  @return array{?string, bool, int}
+     */
+    private function validateConfiguration(array $values): array
+    {
+        $output = $values['output'] ?? null;
+        $promotion = $values['promotion'] ?? null;
+        $verification = $values['verification'] ?? null;
+        $semconv = $values['semconv'] ?? null;
+        $minimum = $values['minOccurrences'] ?? null;
+        $format = is_array($output) ? ($output['format'] ?? null) : null;
+        if ($format !== null && !OutputFormat::isValid($format)) {
+            throw new InvalidArgumentException('Invalid output format.');
+        }
+        if (!is_array($output) || !is_array($promotion) || !is_array($verification) || !is_array($semconv)
+            || !is_int($minimum) || $minimum < 1 || !is_bool($promotion['fqcn'] ?? null)
+            || ($output['includeSourceDetails'] ?? null) !== false
+            || ($verification['syntax'] ?? null) !== false || ($semconv['enabled'] ?? null) !== false) {
+            throw new InvalidArgumentException('Unsupported detection configuration.');
+        }
+
+        return [$format, $promotion['fqcn'], $minimum];
+    }
+
+    /**
+     * @param array<string, array{content: string, fingerprint: string}> $sources
+     * @return list<Finding>|null
+     */
+    private function projectFindings(DisenchanterInterface $detector, array $sources, int $minimum): ?array
+    {
+        $findings = [];
+        foreach ($sources as $path => $source) {
+            foreach ($detector->detect($source['content'], $path) as $candidate) {
+                if ($candidate->count() < $minimum) {
+                    continue;
+                }
+                foreach ($candidate->occurrences as $literal) {
+                    if (count($findings) >= Result::MAX_FINDINGS) {
+                        return null;
+                    }
+                    $findings[] = new Finding($path, $literal->line, $literal->role->value);
+                }
+            }
+        }
+
+        return $findings;
     }
 
     private function failure(Status $status, DiagnosticCode $code, string $outputFormat): ResultInterface

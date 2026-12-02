@@ -73,7 +73,7 @@ final class ConsoleProjectionTest extends TestCase
         $this->registration()->register(
             $registry,
             CommandName::Fix,
-            static function (Request $request) use (&$seen): Result {
+            static function (RequestInterface $request) use (&$seen): Result {
                 $seen = $request;
 
                 return new Result($request->command, Status::Success, true);
@@ -109,7 +109,7 @@ final class ConsoleProjectionTest extends TestCase
         $this->registration()->register(
             $registry,
             CommandName::Detect,
-            static function (Request $request) use (&$seen): Result {
+            static function (RequestInterface $request) use (&$seen): Result {
                 $seen[] = $request;
 
                 return new Result($request->command, Status::Success, true, outputFormat: 'json');
@@ -564,7 +564,7 @@ final class ConsoleProjectionTest extends TestCase
         $this->registration()->register(
             $registry,
             CommandName::Detect,
-            static fn (Request $request): Result => new Result($request->command, Status::Success, true),
+            static fn (RequestInterface $request): Result => new Result($request->command, Status::Success, true),
         );
         $definition = $registry->definition('detect');
         $command = new ProjectedCommand($definition, $this->bus($registry));
@@ -596,7 +596,7 @@ final class ConsoleProjectionTest extends TestCase
         $this->registration()->register(
             $registry,
             CommandName::Detect,
-            static fn (Request $request): Result => new Result(
+            static fn (RequestInterface $request): Result => new Result(
                 $request->command,
                 Status::Success,
                 true,
@@ -616,7 +616,7 @@ final class ConsoleProjectionTest extends TestCase
         $this->registration()->register(
             $registry,
             CommandName::Detect,
-            static fn (Request $request): Result => new Result(
+            static fn (RequestInterface $request): Result => new Result(
                 $request->command,
                 Status::Success,
                 true,
@@ -640,7 +640,7 @@ final class ConsoleProjectionTest extends TestCase
         $this->registration()->register(
             $registry,
             $name,
-            static fn (Request $request): Result => new Result(
+            static fn (RequestInterface $request): Result => new Result(
                 $request->command,
                 $status,
                 $status === Status::Success,

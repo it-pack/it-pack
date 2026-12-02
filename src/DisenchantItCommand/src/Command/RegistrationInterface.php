@@ -9,7 +9,7 @@ use ItPack\CommandIt\Contract\Application\CommandRegistryInterface;
 
 interface RegistrationInterface
 {
-    /** @param (Closure(Request): Result)|UseCaseInterface $useCase */
+    /** @param (Closure(RequestInterface): ResultInterface)|UseCaseInterface $useCase */
     public function register(
         CommandRegistryInterface $registry,
         CommandName $name,

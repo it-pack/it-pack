@@ -17,7 +17,7 @@ use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
 use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\Handler;
 use ItPack\DisenchantItCommand\Command\Registration;
-use ItPack\DisenchantItCommand\Command\Request;
+use ItPack\DisenchantItCommand\Command\RequestInterface;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Command\UseCaseInterface;
@@ -30,7 +30,7 @@ $registry = new CommandRegistry();
 new Registration(
     new CommandDefinitionBuilder(),
     static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase),
-)->register($registry, CommandName::Detect, static fn (Request $request): Result => new Result(
+)->register($registry, CommandName::Detect, static fn (RequestInterface $request): Result => new Result(
     $request->command,
     Status::Success,
     true,

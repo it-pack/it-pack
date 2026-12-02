@@ -18,6 +18,7 @@ use ItPack\DisenchantItCommand\Command\Finding;
 use ItPack\DisenchantItCommand\Command\Handler;
 use ItPack\DisenchantItCommand\Command\Registration;
 use ItPack\DisenchantItCommand\Command\Request;
+use ItPack\DisenchantItCommand\Command\RequestInterface;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Command\UseCaseInterface;
@@ -84,7 +85,7 @@ final class CommandContractsTest extends TestCase
         $registration->register(
             $bus->registry(),
             $name,
-            static function (Request $input) use (&$received, $expected): Result {
+            static function (RequestInterface $input) use (&$received, $expected): Result {
                 $received = $input;
                 return $expected;
             },
@@ -189,7 +190,7 @@ final class CommandContractsTest extends TestCase
         )->register(
             $bus->registry(),
             CommandName::Detect,
-            static fn (Request $request): Result => new Result($request->command, Status::Success, true),
+            static fn (RequestInterface $request): Result => new Result($request->command, Status::Success, true),
         );
         $command = new CommandBuilder()->definition($bus->registry()->definition('detect'))
             ->payload(new Request(CommandName::Check))->build();

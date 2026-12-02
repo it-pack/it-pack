@@ -14,6 +14,7 @@ use ItPack\DisenchantItCommand\Command\CommandName;
 use ItPack\DisenchantItCommand\Command\Handler;
 use ItPack\DisenchantItCommand\Command\Registration;
 use ItPack\DisenchantItCommand\Command\Request;
+use ItPack\DisenchantItCommand\Command\RequestInterface;
 use ItPack\DisenchantItCommand\Command\Result;
 use ItPack\DisenchantItCommand\Command\Status;
 use ItPack\DisenchantItCommand\Command\UseCaseInterface;
@@ -48,7 +49,7 @@ final class ExcludeOptionTest extends TestCase
             ->register(
                 $bus->registry(),
                 $name,
-                static function (Request $request) use (&$received): Result {
+                static function (RequestInterface $request) use (&$received): Result {
                     $received = $request;
                     return new Result($request->command, Status::Success, true);
                 },
@@ -93,7 +94,7 @@ final class ExcludeOptionTest extends TestCase
             ->register(
                 $bus->registry(),
                 $name,
-                static fn (Request $request): Result => new Result($request->command, Status::Success, true),
+                static fn (RequestInterface $request): Result => new Result($request->command, Status::Success, true),
             );
         $options = array_filter(
             $bus->registry()->definition($name->value)->options(),

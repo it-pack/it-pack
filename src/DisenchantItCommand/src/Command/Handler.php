@@ -14,7 +14,7 @@ use UnexpectedValueException;
 
 final readonly class Handler implements CommandHandlerInterface
 {
-    /** @param (Closure(Request): ResultInterface)|UseCaseInterface $useCase */
+    /** @param (Closure(RequestInterface): ResultInterface)|UseCaseInterface $useCase */
     public function __construct(private CommandName $name, private Closure|UseCaseInterface $useCase)
     {
     }
@@ -28,7 +28,7 @@ final readonly class Handler implements CommandHandlerInterface
     {
         $request = $command->payload();
         if (
-            !$request instanceof Request
+            !$request instanceof RequestInterface
             || $request->command !== $this->name
             || $command->name()->toString() !== $this->name->value
         ) {

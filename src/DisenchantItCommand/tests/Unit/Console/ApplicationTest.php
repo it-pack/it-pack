@@ -7,6 +7,7 @@ namespace Tests\Unit\Console;
 use ItPack\CommandIt\Contract\Application\CommandRegistryInterface;
 use ItPack\CommandIt\Contract\Command\CommandBusInterface;
 use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
+use ItPack\DisenchantItCommand\Command\DiagnosticCode;
 use ItPack\DisenchantItCommand\Console\Application;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -71,8 +72,11 @@ final class ApplicationTest extends TestCase
         $method = new ReflectionMethod($app, 'doRun');
 
         $output = new ConsoleOutput(OutputInterface::VERBOSITY_NORMAL);
+        $errorOutput = new BufferedOutput();
+        $output->setErrorOutput($errorOutput);
 
         $result = $method->invoke($app, new ArgvInput(['app', '--unknown']), $output);
         self::assertSame(2, $result);
+        self::assertSame(DiagnosticCode::UsageInvalid->message() . PHP_EOL, $errorOutput->fetch());
     }
 }

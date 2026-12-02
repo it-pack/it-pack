@@ -14,14 +14,14 @@ use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
 
 final readonly class Registration implements RegistrationInterface
 {
-    /** @param Closure(CommandName, (Closure(Request): ResultInterface)|UseCaseInterface): Handler $handlerFactory */
+    /** @param Closure(CommandName, (Closure(RequestInterface): ResultInterface)|UseCaseInterface): Handler $handlerFactory */
     public function __construct(
         private CommandDefinitionBuilder $builder,
         private Closure $handlerFactory,
     ) {
     }
 
-    /**  @param (Closure(Request): ResultInterface)|UseCaseInterface $useCase */
+    /** @param (Closure(RequestInterface): ResultInterface)|UseCaseInterface $useCase */
     public function register(
         CommandRegistryInterface $registry,
         CommandName $name,

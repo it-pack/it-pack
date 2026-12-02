@@ -54,38 +54,22 @@ final readonly class ConfigurationUseCase implements UseCaseInterface
                 outputFormat: $format,
             );
         } catch (InvalidArgumentException | ValueError) {
-            $outputFormat = $request->format !== null
-                && OutputFormat::isValid($request->format)
-                ? $request->format
-                : 'text';
-            return $this->resultFactory->withDiagnosticCodes(
-                $request->command,
-                Status::Invalid,
-                false,
-                diagnostics: [DiagnosticCode::ConfigInvalid],
-                outputFormat: $outputFormat,
-            );
+            return $this->failure($request, Status::Invalid, DiagnosticCode::ConfigInvalid);
         } catch (RuntimeException) {
-            $outputFormat = $request->format !== null
-                && OutputFormat::isValid($request->format)
-                ? $request->format
-                : 'text';
-            return $this->resultFactory->withDiagnosticCodes(
-                $request->command,
-                Status::Failed,
-                false,
-                diagnostics: [DiagnosticCode::ConfigRead],
-                outputFormat: $outputFormat,
-            );
+            return $this->failure($request, Status::Failed, DiagnosticCode::ConfigRead);
         } catch (Throwable) {
-            $outputFormat = OutputFormat::isValid($request->format) ? $request->format : 'text';
-            return $this->resultFactory->withDiagnosticCodes(
-                $request->command,
-                Status::Failed,
-                false,
-                diagnostics: [DiagnosticCode::Internal],
-                outputFormat: $outputFormat,
-            );
+            return $this->failure($request, Status::Failed, DiagnosticCode::Internal);
         }
+    }
+
+    private function failure(RequestInterface $request, Status $status, DiagnosticCode $diagnostic): ResultInterface
+    {
+        return $this->resultFactory->withDiagnosticCodes(
+            $request->command,
+            $status,
+            false,
+            diagnostics: [$diagnostic],
+            outputFormat: OutputFormat::isValid($request->format) ? $request->format : 'text',
+        );
     }
 }
