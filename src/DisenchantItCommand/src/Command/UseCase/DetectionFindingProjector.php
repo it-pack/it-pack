@@ -11,6 +11,10 @@ use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 
 final class DetectionFindingProjector implements DetectionFindingProjectorInterface
 {
+    public function __construct(private readonly int $maxFindings = ResultInterface::MAX_FINDINGS)
+    {
+    }
+
     /**
      * @param array<string, array{content: string, fingerprint: string}> $sources
      * @return list<Finding>|null
@@ -36,7 +40,7 @@ final class DetectionFindingProjector implements DetectionFindingProjectorInterf
     private function appendCandidate(array &$findings, string $path, CandidateInterface $candidate): bool
     {
         foreach ($candidate->occurrences as $literal) {
-            if (count($findings) >= ResultInterface::MAX_FINDINGS) {
+            if (count($findings) >= min($this->maxFindings, ResultInterface::MAX_FINDINGS)) {
                 return false;
             }
             $findings[] = new Finding($path, $literal->line, $literal->role->value);

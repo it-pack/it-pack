@@ -59,6 +59,49 @@ final class ConfigurationResolverTest extends TestCase
         self::assertSame('default', $result['origins']['paths']);
     }
 
+    #[DataProvider('configuredFindingLimits')]
+    #[\Codeception\Attribute\DataProvider('configuredFindingLimits')]
+    public function testFindingLimitEndToEnd(?int $limit, int $exitExpected, int $findingsExpected): void
+    {
+        $source = '<?php class Example { function a() { return "private_token"; } '
+            . 'function b() { return "private_token"; } }';
+        file_put_contents($this->directory . '/source.php', $source);
+        $output = $limit === null ? ['format' => 'json'] : ['format' => 'json', 'maxFindings' => $limit];
+        file_put_contents($this->directory . '/disenchant.json', json_encode([
+            'version' => 1, 'paths' => ['source.php'], 'output' => $output,
+        ], JSON_THROW_ON_ERROR));
+        $resolved = $this->resolver()->resolve($this->directory, null);
+        self::assertIsArray($resolved['values']['output']);
+        self::assertSame($limit ?? 10000, $resolved['values']['output']['maxFindings']);
+        self::assertSame($limit === null ? 'default' : 'file', $resolved['origins']['output.maxFindings']);
+        self::assertSame('default', $resolved['origins']['output.includeSourceDetails']);
+        [$exit, $stdout, $stderr] = $this->execute('detect', ['--format=json']);
+        self::assertSame($exitExpected, $exit, $stderr);
+        $report = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($report);
+        self::assertSame($exitExpected === 0, $report['complete']);
+        self::assertIsArray($report['findings']);
+        self::assertCount($findingsExpected, $report['findings']);
+        self::assertStringNotContainsString('private_token', $stdout . $stderr);
+        self::assertStringNotContainsString($this->directory, $stdout . $stderr);
+        self::assertSame($source, file_get_contents($this->directory . '/source.php'));
+        [$exit, $explanation] = $this->execute('config:explain', ['--format=json']);
+        self::assertSame(0, $exit);
+        $data = json_decode($explanation, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
+        self::assertIsArray($data['configuration']);
+        self::assertSame(
+            ['value' => $limit ?? 10000, 'origin' => $limit === null ? 'default' : 'file'],
+            $data['configuration']['output.maxFindings'],
+        );
+    }
+
+    /** @return array<string, array{?int, int, int}> */
+    public static function configuredFindingLimits(): array
+    {
+        return ['default' => [null, 0, 2], 'exact' => [2, 0, 2], 'exceeded' => [1, 3, 0]];
+    }
+
     public function testDefaultAndFileFieldProvenanceMatrix(): void
     {
         $resolver = $this->resolver();
@@ -663,6 +706,11 @@ final class ConfigurationResolverTest extends TestCase
             'paths object' => ['{"version":1,"paths":{},"exclude":[]}'],
             'exclude object' => ['{"version":1,"paths":["src"],"exclude":{}}'],
             'threshold string' => ['{"version":1,"minOccurrences":"secret-payload"}'],
+            'finding limit zero' => ['{"version":1,"output":{"maxFindings":0}}'],
+            'finding limit too large' => ['{"version":1,"output":{"maxFindings":10001}}'],
+            'finding limit string' => ['{"version":1,"output":{"maxFindings":"secret-payload"}}'],
+            'finding limit null' => ['{"version":1,"output":{"maxFindings":null}}'],
+            'finding limit fractional' => ['{"version":1,"output":{"maxFindings":1.5}}'],
             'syntax string' => ['{"version":1,"verification":{"syntax":"secret-payload"}}'],
         ];
     }
@@ -884,6 +932,9 @@ final class ConfigurationResolverTest extends TestCase
             'unsafe path' => ['{"version":1,"paths":["../secret-payload"]}'],
             'unsafe exclusion' => ['{"version":1,"exclude":["../secret-payload"]}'],
             'threshold string' => ['{"version":1,"minOccurrences":"secret-payload"}'],
+            'finding limit zero' => ['{"version":1,"output":{"maxFindings":0}}'],
+            'finding limit too large' => ['{"version":1,"output":{"maxFindings":10001}}'],
+            'finding limit string' => ['{"version":1,"output":{"maxFindings":"secret-payload"}}'],
             'syntax string' => ['{"version":1,"verification":{"syntax":"secret-payload"}}'],
         ];
     }

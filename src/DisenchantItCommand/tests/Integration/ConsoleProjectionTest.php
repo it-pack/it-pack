@@ -629,6 +629,78 @@ final class ConsoleProjectionTest extends TestCase
         self::assertSame("The report exceeds the allowed size.\n", $tester->getErrorOutput());
     }
 
+    #[DataProvider('reportByteBoundaries')]
+    #[CodeceptionDataProvider('reportByteBoundaries')]
+    public function testReportByteBoundary(string $format, int $offset): void
+    {
+        $limit = 10 * 1024 * 1024;
+        $path = str_repeat('a', 3398) . "\u{00e9}";
+        $findings = array_fill(0, 3000, new Finding($path));
+        $result = new Result(CommandName::Detect, Status::Success, true, findings: $findings, outputFormat: $format);
+        $payload = $result->jsonSerialize();
+        unset($payload['diagnostics']);
+        $baseline = $format === 'json'
+            ? strlen(json_encode($payload, JSON_THROW_ON_ERROR))
+            : strlen('detect: success') + 3000 * (1 + strlen(json_encode($findings[0], JSON_THROW_ON_ERROR)));
+        $remaining = $limit + $offset - $baseline;
+        self::assertGreaterThan(0, $remaining);
+        foreach ($findings as $index => $_finding) {
+            if ($remaining === 0) {
+                break;
+            }
+            $extra = min(696, $remaining);
+            $findings[$index] = new Finding($path . str_repeat('a', $extra));
+            $remaining -= $extra;
+        }
+        self::assertSame(0, $remaining);
+        $result = new Result(CommandName::Detect, Status::Success, true, findings: $findings, outputFormat: $format);
+        $payload = $result->jsonSerialize();
+        unset($payload['diagnostics']);
+        $serialized = $format === 'json'
+            ? json_encode($payload, JSON_THROW_ON_ERROR)
+            : 'detect: success' . implode('', array_map(
+                static fn (Finding $finding): string => "\n" . json_encode($finding, JSON_THROW_ON_ERROR),
+                $findings,
+            ));
+        self::assertSame($limit + $offset, strlen($serialized));
+        unset($serialized, $payload, $result);
+
+        $registry = new CommandRegistry();
+        $this->registration()->register(
+            $registry,
+            CommandName::Detect,
+            static fn (RequestInterface $request): Result => new Result(
+                $request->command,
+                Status::Success,
+                true,
+                findings: $findings,
+                outputFormat: $format,
+            ),
+        );
+        $tester = new ApplicationTester($this->application($registry, $this->bus($registry)));
+        $exit = $tester->run(['command' => 'detect'], ['capture_stderr_separately' => true]);
+        if ($offset > 0) {
+            self::assertSame(3, $exit);
+            self::assertSame('', $tester->getDisplay());
+            self::assertSame("The report exceeds the allowed size.\n", $tester->getErrorOutput());
+        } else {
+            self::assertSame(0, $exit);
+            self::assertSame('', $tester->getErrorOutput());
+            self::assertSame($limit + $offset + 1, strlen($tester->getDisplay()));
+        }
+    }
+
+    /** @return iterable<string, array{string, int}> */
+    public static function reportByteBoundaries(): iterable
+    {
+        yield 'text below' => ['text', -1];
+        yield 'text exact' => ['text', 0];
+        yield 'text above' => ['text', 1];
+        yield 'json below' => ['json', -1];
+        yield 'json exact' => ['json', 0];
+        yield 'json above' => ['json', 1];
+    }
+
     /** @param list<Change> $changes */
     private function statusExit(
         Status $status,

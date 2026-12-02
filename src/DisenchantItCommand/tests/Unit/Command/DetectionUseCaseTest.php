@@ -440,6 +440,40 @@ final class DetectionUseCaseTest extends TestCase
         yield 'above limit' => [10001, Status::Failed, DiagnosticCode::ReportLimit];
     }
 
+    /** @return iterable<string, array{int, int, bool}> */
+    public static function configuredFindingBoundaries(): iterable
+    {
+        yield 'minimum at limit' => [1, 1, true];
+        yield 'minimum exceeded' => [1, 2, false];
+        yield 'custom at limit' => [3, 3, true];
+        yield 'custom exceeded' => [3, 4, false];
+        yield 'maximum at limit' => [10000, 10000, true];
+        yield 'maximum exceeded' => [10000, 10001, false];
+    }
+
+    #[DataProvider('configuredFindingBoundaries')]
+    #[CodeceptionDataProvider('configuredFindingBoundaries')]
+    public function testConfiguredProjectorLimit(int $limit, int $count, bool $complete): void
+    {
+        $literal = new StringLiteral('private_token', 1, LiteralRole::from('array_key'), 'Test', 'test');
+        $detector = self::createStub(DisenchanterInterface::class);
+        $detector->method('detect')->willReturn([
+            new Candidate('private_token', 'TOKEN', array_fill(0, $count, $literal)),
+        ]);
+        $findings = new DetectionFindingProjector($limit)->project(
+            $detector,
+            ['example.php' => ['content' => 'private_token', 'fingerprint' => 'x']],
+            1,
+        );
+        if ($complete) {
+            self::assertIsArray($findings);
+            self::assertCount($count, $findings);
+            self::assertStringNotContainsString('private_token', (string) json_encode($findings));
+        } else {
+            self::assertNull($findings);
+        }
+    }
+
     #[DataProvider('findingBoundaries')]
     #[CodeceptionDataProvider('findingBoundaries')]
     public function testReportLimitTriggersDuringDetection(int $count, Status $status, ?DiagnosticCode $code): void

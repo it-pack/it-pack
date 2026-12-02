@@ -620,6 +620,29 @@ mutation were not run in this increment.
 
 ### 3.2 Report Results
 
+**Increment, 2026-12-02:** `output.maxFindings` configures the detection finding
+limit from 1 to 10,000, retaining 10,000 as the default and independent result
+ceiling. Exceeding it fails the scan as incomplete and discards findings. The
+schema, initialization defaults and configuration explanation include the field;
+tests cover invalid values, provenance, boundary behavior and executable privacy.
+The projector interface is unchanged; its concrete constructor accepts an optional
+limit. Existing configuration files continue to use the previous default. The
+serialized-byte and recorder limits are not yet configurable.
+
+On PHP 8.5.13, the full command suite passed after updating init's expected defaults;
+static analysis, architecture, line-length, complexity, Composer validation and the
+production audit passed. Package style remains blocked by pre-existing formatting in
+`src/SDK/ApplicationFactory.php`. Coverage, mutation and the full quality pipeline
+were not run.
+
+**Increment, 2026-12-02:** Console projection integration tests exercise text and JSON
+reports one byte below, exactly at and one byte above the 10 MiB serialized-report
+limit, including multibyte path content. An enhanced real subprocess test checks that an
+incomplete JSON result is written to stdout while its diagnostic goes to stderr,
+without exposing findings or sensitive source details. The focused console projection
+suite passed 49 tests / 282 assertions and detection end-to-end passed 13 tests /
+489 assertions. These checks do not make report or recorder limits configurable.
+
 - [ ] Render concise text and versioned structured JSON from the same typed result;
   keep findings distinct from optional execution artifacts.
 - [ ] Exclude literal values, source snippets and absolute paths by default; warn and

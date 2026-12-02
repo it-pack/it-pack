@@ -240,6 +240,9 @@ final class DetectionEndToEndTest extends TestCase
         self::assertIsArray($data);
         self::assertSame($result->status->value, $data['status']);
         self::assertSame('failed', $data['status']);
+        self::assertFalse($data['complete']);
+        self::assertSame([], $data['findings']);
+        self::assertArrayNotHasKey('diagnostics', $data);
         self::assertSame("An unexpected error occurred.\n", $stderr);
         $this->assertPrivate($stdout . $stderr);
         self::assertStringNotContainsString('tests/fixture/Example.php', $stdout . $stderr);

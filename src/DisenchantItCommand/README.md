@@ -63,6 +63,7 @@ field it actually supplies; omitted values retain the lower-priority value.
 | `promotion.fqcn`              | `false`    | boolean          | none                         | none                         |
 | `output.format`               | `text`     | `text` or `json` | none                         | `--format`                   |
 | `output.includeSourceDetails` | `false`    | boolean          | none                         | none                         |
+| `output.maxFindings`          | `10000`    | integer          | none                         | none                         |
 | `verification.syntax`         | `false`    | boolean          | `DISENCHANT_VERIFY_SYNTAX`   | none                         |
 | `semconv.enabled`             | `false`    | boolean          | none                         | none                         |
 | `semconv.path`                | `null`     | path or `null`   | none                         | none                         |
@@ -107,8 +108,12 @@ are candidates, not guaranteed changes. Text and versioned JSON output use the s
 result; findings alone exit 0. Diagnostics go to stderr. Detection honors
 `minOccurrences` and `promotion.fqcn`; it rejects enabled `output.includeSourceDetails`,
 `verification.syntax` and `semconv.enabled` rather than silently ignoring them. It
-fails instead of truncating at 10,000 findings or a 10 MiB serialized report. Source
-files are read but never executed or modified.
+accepts `output.maxFindings` from 1 to 10,000, defaulting to 10,000. Exceeding it
+fails the scan as incomplete and discards findings rather than reporting a partial
+result as complete. A separate 10 MiB serialized-report limit also fails rather than
+truncating. Source files are read but never executed or modified.
+The report-byte limit is checked before the trailing output newline is added; rendering
+constructs the report before checking its size, so this is not a peak-memory bound.
 Unclassified detection failures, including syntax errors from the current SDK,
 produce a generic internal diagnostic and an incomplete result; the SDK contract
 does not identify parser failures separately. Earlier findings are discarded.
