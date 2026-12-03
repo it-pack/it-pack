@@ -22,6 +22,7 @@ use ItPack\CommandIt\Domain\CommandInput;
 use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
 use ItPack\DisenchantItCommand\Command\Dispatch\Handler;
 use ItPack\DisenchantItCommand\Command\Dispatch\Registration;
+use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
 use ItPack\DisenchantItCommand\Command\Report\Change;
 use ItPack\DisenchantItCommand\Command\Report\ChangeInterface;
 use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanationInterface;
@@ -33,6 +34,7 @@ use ItPack\DisenchantItCommand\Command\Report\FindingInterface;
 use ItPack\DisenchantItCommand\Command\Report\Result;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Report\VerificationStatus;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\Request;
 use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
@@ -175,6 +177,10 @@ final class ConsoleProjectionTest extends TestCase
 
             public ?ConfigurationExplanationInterface $configuration { get => $this->base->configuration; }
 
+            public VerificationStatus $verification { get => $this->base->verification; }
+
+            public ApplicationStatus $application { get => $this->base->application; }
+
             public function __construct(private readonly Result $base)
             {
             }
@@ -245,23 +251,23 @@ final class ConsoleProjectionTest extends TestCase
         self::assertSame('', $stderr);
     }
 
-    public function testRealExecutableDoesNotClaimUnimplementedWorkSucceeded(): void
+    public function testRealExecutableCheckIsReadOnlyAndReportsCleanSource(): void
     {
-        $process = proc_open(
-            [PHP_BINARY, self::BIN, 'check'],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            null,
-            ['SHELL_VERBOSITY' => '0'],
-        );
-        self::assertIsResource($process);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        self::assertSame(3, proc_close($process));
-        self::assertSame("check: failed\n", $stdout);
-        self::assertStringContainsString('An unexpected error occurred.', $stderr);
+        $root = sys_get_temp_dir() . '/disenchant-check-' . bin2hex(random_bytes(8));
+        self::assertTrue(mkdir($root));
+        $source = $root . '/clean.php';
+        $contents = '<?php class Clean { public function value(): int { return 1; } }';
+        self::assertNotFalse(file_put_contents($source, $contents));
+        try {
+            [$code, $stdout, $stderr] = ConsoleProcess::run($root, 'check', 'clean.php');
+            self::assertSame(0, $code, $stderr);
+            self::assertStringContainsString('check: success', $stdout);
+            self::assertStringContainsString('changes: 0', $stdout);
+            self::assertSame($contents, file_get_contents($source));
+        } finally {
+            @unlink($source);
+            @rmdir($root);
+        }
     }
 
     #[DataProvider('configurationCommands')]
@@ -409,7 +415,7 @@ final class ConsoleProjectionTest extends TestCase
         fclose($pipes[2]);
         self::assertSame(3, proc_close($process));
         self::assertSame("fix: failed\n", $stdout);
-        self::assertStringContainsString('An unexpected error occurred.', $stderr);
+        self::assertStringContainsString('A specified path is invalid or inaccessible.', $stderr);
     }
 
     public function testRealExecutableRejectsUnsupportedOptions(): void
@@ -569,8 +575,33 @@ final class ConsoleProjectionTest extends TestCase
         $definition = $registry->definition('detect');
         $command = new ProjectedCommand($definition, $this->bus($registry));
         $output = $this->createMock(ConsoleOutputInterface::class);
-        $output->method('writeln')->willThrowException(new RuntimeException('unavailable'));
-        $output->method('getErrorOutput')->willReturn(new BufferedOutput());
+        $output->method('writeln')->willThrowException(new RuntimeException('private-output-secret'));
+        $errors = new BufferedOutput();
+        $output->method('getErrorOutput')->willReturn($errors);
+        self::assertSame(3, $command->run(new ArrayInput([]), $output));
+        self::assertSame("An unexpected error occurred.\n", $errors->fetch());
+    }
+
+    public function testDiagnosticWriteFailureDoesNotPublishReport(): void
+    {
+        $registry = new CommandRegistry();
+        $this->registration()->register(
+            $registry,
+            CommandName::Detect,
+            static fn (RequestInterface $request): Result => new Result(
+                $request->command,
+                Status::Failed,
+                false,
+                diagnostics: [new Diagnostic(DiagnosticCode::Internal)],
+            ),
+        );
+        $command = new ProjectedCommand($registry->definition('detect'), $this->bus($registry));
+        $errors = $this->createMock(BufferedOutput::class);
+        $errors->method('writeln')->willThrowException(new RuntimeException('private-diagnostic-secret'));
+        $output = $this->createMock(ConsoleOutputInterface::class);
+        $output->expects($this->never())->method('writeln');
+        $output->method('getErrorOutput')->willReturn($errors);
+
         self::assertSame(3, $command->run(new ArrayInput([]), $output));
     }
 
@@ -627,6 +658,78 @@ final class ConsoleProjectionTest extends TestCase
         self::assertSame(3, $tester->run(['command' => 'detect'], ['capture_stderr_separately' => true]));
         self::assertSame('', $tester->getDisplay());
         self::assertSame("The report exceeds the allowed size.\n", $tester->getErrorOutput());
+    }
+
+    #[DataProvider('reportByteBoundaries')]
+    #[CodeceptionDataProvider('reportByteBoundaries')]
+    public function testReportByteBoundary(string $format, int $offset): void
+    {
+        $limit = 10 * 1024 * 1024;
+        $path = str_repeat('a', 3398) . "\u{00e9}";
+        $findings = array_fill(0, 3000, new Finding($path));
+        $result = new Result(CommandName::Detect, Status::Success, true, findings: $findings, outputFormat: $format);
+        $payload = $result->jsonSerialize();
+        unset($payload['diagnostics']);
+        $baseline = $format === 'json'
+            ? strlen(json_encode($payload, JSON_THROW_ON_ERROR))
+            : strlen('detect: success') + 3000 * (1 + strlen(json_encode($findings[0], JSON_THROW_ON_ERROR)));
+        $remaining = $limit + $offset - $baseline;
+        self::assertGreaterThan(0, $remaining);
+        foreach ($findings as $index => $_finding) {
+            if ($remaining === 0) {
+                break;
+            }
+            $extra = min(696, $remaining);
+            $findings[$index] = new Finding($path . str_repeat('a', $extra));
+            $remaining -= $extra;
+        }
+        self::assertSame(0, $remaining);
+        $result = new Result(CommandName::Detect, Status::Success, true, findings: $findings, outputFormat: $format);
+        $payload = $result->jsonSerialize();
+        unset($payload['diagnostics']);
+        $serialized = $format === 'json'
+            ? json_encode($payload, JSON_THROW_ON_ERROR)
+            : 'detect: success' . implode('', array_map(
+                static fn (Finding $finding): string => "\n" . json_encode($finding, JSON_THROW_ON_ERROR),
+                $findings,
+            ));
+        self::assertSame($limit + $offset, strlen($serialized));
+        unset($serialized, $payload, $result);
+
+        $registry = new CommandRegistry();
+        $this->registration()->register(
+            $registry,
+            CommandName::Detect,
+            static fn (RequestInterface $request): Result => new Result(
+                $request->command,
+                Status::Success,
+                true,
+                findings: $findings,
+                outputFormat: $format,
+            ),
+        );
+        $tester = new ApplicationTester($this->application($registry, $this->bus($registry)));
+        $exit = $tester->run(['command' => 'detect'], ['capture_stderr_separately' => true]);
+        if ($offset > 0) {
+            self::assertSame(3, $exit);
+            self::assertSame('', $tester->getDisplay());
+            self::assertSame("The report exceeds the allowed size.\n", $tester->getErrorOutput());
+        } else {
+            self::assertSame(0, $exit);
+            self::assertSame('', $tester->getErrorOutput());
+            self::assertSame($limit + $offset + 1, strlen($tester->getDisplay()));
+        }
+    }
+
+    /** @return iterable<string, array{string, int}> */
+    public static function reportByteBoundaries(): iterable
+    {
+        yield 'text below' => ['text', -1];
+        yield 'text exact' => ['text', 0];
+        yield 'text above' => ['text', 1];
+        yield 'json below' => ['json', -1];
+        yield 'json exact' => ['json', 0];
+        yield 'json above' => ['json', 1];
     }
 
     /** @param list<Change> $changes */

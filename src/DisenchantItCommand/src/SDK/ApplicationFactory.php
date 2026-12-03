@@ -6,6 +6,7 @@ namespace ItPack\DisenchantItCommand\SDK;
 
 use Closure;
 use Composer\InstalledVersions;
+use InvalidArgumentException;
 use ItPack\CommandIt\Adapter\Common\RandomIdentifierGenerator;
 use ItPack\CommandIt\Adapter\Common\SystemClock;
 use ItPack\CommandIt\Adapter\Context\AmbientContextStorage;
@@ -20,14 +21,17 @@ use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
 use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
 use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
+use ItPack\DisenchantIt\Contract\Reporting\ExecutionRecorderInterface;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Adapter\DefaultStreamAccess;
 use ItPack\DisenchantItCommand\Adapter\InitialConfigurationWriter;
+use ItPack\DisenchantItCommand\Adapter\PhpSyntaxVerifier;
 use ItPack\DisenchantItCommand\Adapter\RequestConfigurationResolver;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\Dispatch\Handler;
 use ItPack\DisenchantItCommand\Command\Dispatch\Registration;
+use ItPack\DisenchantItCommand\Command\Report\ConsoleReportLimitInterface;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
@@ -35,11 +39,14 @@ use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
+use ItPack\DisenchantItCommand\Command\UseCase\CheckUseCase;
 use ItPack\DisenchantItCommand\Command\UseCase\ConfigurationOutput;
 use ItPack\DisenchantItCommand\Command\UseCase\ConfigurationUseCase;
 use ItPack\DisenchantItCommand\Command\UseCase\DetectionConfigurationValidator;
 use ItPack\DisenchantItCommand\Command\UseCase\DetectionUseCase;
+use ItPack\DisenchantItCommand\Command\UseCase\FixUseCase;
 use ItPack\DisenchantItCommand\Command\UseCase\InitUseCase;
+use ItPack\DisenchantItCommand\Command\UseCase\SourceConfigurationValidator;
 use ItPack\DisenchantItCommand\Command\UseCase\UseCaseInterface;
 use ItPack\DisenchantItCommand\Console\Application;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
@@ -47,13 +54,24 @@ use ItPack\DisenchantItCommand\Contract\ApplicationFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ApplicationInterface;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use ItPack\DisenchantItCommand\Contract\SourceLimits;
-use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
+use ItPack\DisenchantItCommand\Factory\DetectionDisenchanterFactory;
 use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
 use JsonSchema\Validator;
 use Throwable;
 
-final class ApplicationFactory implements ApplicationFactoryInterface
+final readonly class ApplicationFactory implements ApplicationFactoryInterface
 {
+    /** @param ?Closure(string): void $recorderHealth */
+    public function __construct(
+        private ?ExecutionRecorderInterface $recorder = null,
+        private ?Closure $recorderHealth = null,
+        private int $recorderLimit = DetectionDisenchanterFactory::DEFAULT_LIMIT,
+    ) {
+        if ($recorderLimit < 1 || $recorderLimit > DetectionDisenchanterFactory::MAX_LIMIT) {
+            throw new InvalidArgumentException('Invalid recorder delivery limit.');
+        }
+    }
+
     public function build(): ApplicationInterface
     {
         $registry = new CommandRegistry();
@@ -73,8 +91,8 @@ final class ApplicationFactory implements ApplicationFactoryInterface
                     $resolver,
                     $directory,
                     $environment,
-                    $name
-                )
+                    $name,
+                ),
             );
         }
 
@@ -160,9 +178,13 @@ final class ApplicationFactory implements ApplicationFactoryInterface
             ): ResultInterface {
                 $cached = new RequestConfigurationResolver($resolver);
                 $format = $request->format ?? OutputFormat::DEFAULT;
+                $limit = ConsoleReportLimitInterface::DEFAULT_BYTES;
+                $maxDiagnostics = ResultInterface::MAX_DIAGNOSTICS;
                 if ($this->shouldResolveConfig($request)) {
                     try {
                         $resolved = $cached->resolve($directory, $request->config, $environment);
+                        $limit = $this->reportLimit($resolved);
+                        $maxDiagnostics = $this->diagnosticLimit($resolved);
                         [, $format] = new ConfigurationOutput()->apply($resolved, $request->format);
                     } catch (Throwable) {
                         // The use case maps the same resolution or validation failure to a diagnostic.
@@ -172,7 +194,11 @@ final class ApplicationFactory implements ApplicationFactoryInterface
                 return new ConfigurationUseCase(
                     $cached,
                     $directory,
-                    new ResultFactory(OutputFormat::isValid($format) ? $format : OutputFormat::DEFAULT),
+                    new ResultFactory(
+                        OutputFormat::isValid($format) ? $format : OutputFormat::DEFAULT,
+                        $limit,
+                        $maxDiagnostics,
+                    ),
                     $environment,
                 )($request);
             },
@@ -182,15 +208,19 @@ final class ApplicationFactory implements ApplicationFactoryInterface
                 $environment,
             ): ResultInterface {
                 $cached = new RequestConfigurationResolver($resolver);
-                $outputFormat = $this->resolveDetectFormat($cached, $directory, $environment, $request);
-                $resultFactory = new ResultFactory($outputFormat);
+                $resolved = $this->resolveSourceFormatAndLimit($cached, $directory, $environment, $request);
+                $resultFactory = new ResultFactory(
+                    $resolved['format'] ?? OutputFormat::DEFAULT,
+                    $resolved['limit'],
+                    $resolved['maxDiagnostics'],
+                );
 
                 try {
                     return new DetectionUseCase(
                         $cached,
                         ProductionSourceDiscovery::factory(),
                         new SourceReader($directory),
-                        new DisenchanterFactory(),
+                        $this->detectionFactory($resolved['maxRecorderEvents']),
                         $directory,
                         $directory,
                         $resultFactory,
@@ -201,14 +231,155 @@ final class ApplicationFactory implements ApplicationFactoryInterface
                     return $this->internalFailure($request);
                 }
             },
-            default => fn (RequestInterface $request): ResultInterface =>
-                $this->internalFailure($request),
+            CommandName::Check,
+            CommandName::Fix => function (RequestInterface $request) use (
+                $resolver,
+                $directory,
+                $environment,
+            ): ResultInterface {
+                $cached = new RequestConfigurationResolver($resolver);
+                $resolved = $this->resolveSourceFormatAndLimit($cached, $directory, $environment, $request);
+                $resultFactory = new ResultFactory(
+                    $resolved['format'] ?? OutputFormat::DEFAULT,
+                    $resolved['limit'],
+                    $resolved['maxDiagnostics'],
+                );
+
+                try {
+                    $useCaseClass = $request->command === CommandName::Check
+                        ? CheckUseCase::class
+                        : FixUseCase::class;
+                    return new $useCaseClass(
+                        $cached,
+                        ProductionSourceDiscovery::factory(),
+                        new SourceReader($directory),
+                        $this->detectionFactory($resolved['maxRecorderEvents']),
+                        $directory,
+                        $directory,
+                        $resultFactory,
+                        $environment,
+                        new SourceLimits(),
+                        new PhpSyntaxVerifier(),
+                    )($request);
+                } catch (Throwable) {
+                    return $this->internalFailure($request);
+                }
+            },
         };
     }
 
     private function shouldResolveConfig(RequestInterface $request): bool
     {
         return $request->paths === null && $request->excludes === null && $request->dryRun === null;
+    }
+
+    /** @param array{values: array<string, mixed>, origins: array<string, string>} $resolved */
+    private function reportLimit(array $resolved): int
+    {
+        return $this->limitForKey(
+            $resolved,
+            'maxReportBytes',
+            ConsoleReportLimitInterface::MAX_BYTES,
+            ConsoleReportLimitInterface::DEFAULT_BYTES,
+        );
+    }
+
+    /** @param array{values: array<string, mixed>, origins: array<string, string>} $resolved */
+    private function diagnosticLimit(array $resolved): int
+    {
+        return $this->limitForKey(
+            $resolved,
+            'maxDiagnostics',
+            ResultInterface::MAX_DIAGNOSTICS,
+            ResultInterface::MAX_DIAGNOSTICS,
+        );
+    }
+
+    /** @param array{values: array<string, mixed>, origins: array<string, string>} $resolved */
+    private function configuredRecorderLimit(array $resolved): int
+    {
+        $origin = $resolved['origins']['output.maxRecorderEvents'] ?? 'default';
+        if ($origin === 'default') {
+            return $this->recorderLimit;
+        }
+
+        return $this->limitForKey(
+            $resolved,
+            'maxRecorderEvents',
+            DetectionDisenchanterFactory::MAX_LIMIT,
+            $this->recorderLimit,
+        );
+    }
+
+    /**
+     * @param array{values: array<string, mixed>, origins: array<string, string>} $resolved
+     */
+    private function limitForKey(array $resolved, string $key, int $max, int $default): int
+    {
+        $output = $resolved['values']['output'] ?? null;
+        if (!is_array($output)) {
+            return $default;
+        }
+        return $this->validLimit($output[$key] ?? null, $max, $default);
+    }
+
+    private function validLimit(mixed $limit, int $max, int $default): int
+    {
+        if (!is_int($limit) || $limit < 1 || $limit > $max) {
+            return $default;
+        }
+        return $limit;
+    }
+
+    private function detectionFactory(int $recorderLimit): DetectionDisenchanterFactory
+    {
+        return new DetectionDisenchanterFactory($this->recorder, $this->recorderHealth, $recorderLimit);
+    }
+
+    /**
+     * @param array<string, string> $environment
+     * @return array{format: ?string, limit: int, maxDiagnostics: int, maxRecorderEvents: int}
+     */
+    private function resolveSourceFormatAndLimit(
+        RequestConfigurationResolver $cached,
+        string $directory,
+        array $environment,
+        RequestInterface $request,
+    ): array {
+        $limit = ConsoleReportLimitInterface::DEFAULT_BYTES;
+        $maxDiagnostics = ResultInterface::MAX_DIAGNOSTICS;
+        $maxRecorderEvents = $this->recorderLimit;
+        $format = null;
+        try {
+            $resolved = $cached->resolve(
+                $directory,
+                $request->config,
+                $environment,
+                $request->paths,
+                $request->excludes,
+            );
+            $limit = $this->reportLimit($resolved);
+            $maxDiagnostics = $this->diagnosticLimit($resolved);
+            $maxRecorderEvents = $this->configuredRecorderLimit($resolved);
+            if ($request->command === CommandName::Detect) {
+                $format = $this->resolveDetectFormat($cached, $directory, $environment, $request);
+            } else {
+                [$configuredFormat] = new SourceConfigurationValidator()->validate($resolved['values']);
+                $format = $this->chooseDetectFormat($request, $configuredFormat);
+            }
+        } catch (Throwable) {
+            // The use case reports resolution failures.
+            if ($request->command === CommandName::Detect) {
+                $format = $this->resolveDetectFormat($cached, $directory, $environment, $request);
+            }
+        }
+
+        return [
+            'format' => $format,
+            'limit' => $limit,
+            'maxDiagnostics' => $maxDiagnostics,
+            'maxRecorderEvents' => $maxRecorderEvents,
+        ];
     }
 
     private function internalFailure(RequestInterface $request): ResultInterface
@@ -253,7 +424,6 @@ final class ApplicationFactory implements ApplicationFactoryInterface
 
     /**
      * @param array<string, string> $environment
-     * @return ?string
      */
     private function resolveConfiguredFormat(
         RequestConfigurationResolver $cached,

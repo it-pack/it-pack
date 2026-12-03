@@ -12,7 +12,9 @@ final readonly class ConfigurationExplanation implements ConfigurationExplanatio
 {
     private const array FIELDS = [
         'version', 'paths', 'exclude', 'minOccurrences', 'promotion.fqcn',
-        'output.format', 'output.includeSourceDetails', 'verification.syntax',
+        'output.format', 'output.includeSourceDetails', 'output.maxFindings', 'output.maxReportBytes',
+        'output.maxDiagnostics', 'output.maxRecorderEvents',
+        'verification.syntax',
         'semconv.enabled', 'semconv.path',
     ];
 
@@ -26,13 +28,13 @@ final readonly class ConfigurationExplanation implements ConfigurationExplanatio
     {
         $entries = [];
         foreach (self::FIELDS as $field) {
-            $value = self::fieldValue($values, $field);
+            $value = $this->fieldValue($values, $field);
             $origin = $origins[$field] ?? 'default';
             if (!in_array($origin, ['default', 'file', 'environment', 'cli'], true)) {
                 throw new InvalidArgumentException('Invalid configuration origin.');
             }
             $entries[$field] = [
-                'value' => self::visibleValue($field, $value),
+                'value' => $this->visibleValue($field, $value),
                 'origin' => $origin,
             ];
         }
@@ -40,7 +42,7 @@ final readonly class ConfigurationExplanation implements ConfigurationExplanatio
     }
 
     /** @param array<string, mixed> $values */
-    private static function fieldValue(array $values, string $field): mixed
+    private function fieldValue(array $values, string $field): mixed
     {
         $parts = explode('.', $field);
         $value = $values[$parts[0]] ?? null;
@@ -51,9 +53,9 @@ final readonly class ConfigurationExplanation implements ConfigurationExplanatio
         return $value;
     }
 
-    private static function visibleValue(string $field, mixed $value): bool|int|string|null
+    private function visibleValue(string $field, mixed $value): bool|int|string|null
     {
-        if (self::isScalarValueVisible($value)) {
+        if ($this->isScalarValueVisible($value)) {
             return $value;
         }
 
@@ -61,7 +63,7 @@ final readonly class ConfigurationExplanation implements ConfigurationExplanatio
     }
 
     /** @phpstan-assert-if-true bool|int|null $value */
-    private static function isScalarValueVisible(mixed $value): bool
+    private function isScalarValueVisible(mixed $value): bool
     {
         return is_bool($value) || is_int($value) || $value === null;
     }

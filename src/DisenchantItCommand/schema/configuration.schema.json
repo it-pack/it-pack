@@ -26,7 +26,11 @@
             "additionalProperties": false,
             "properties": {
                 "format": {"type": "string", "enum": ["text", "json"]},
-                "includeSourceDetails": {"type": "boolean"}
+                "includeSourceDetails": {"type": "boolean"},
+                "maxFindings": {"type": "integer", "minimum": 1, "maximum": 10000},
+                "maxReportBytes": {"type": "integer", "minimum": 1, "maximum": 67108864},
+                "maxDiagnostics": {"type": "integer", "minimum": 1, "maximum": 1000},
+                "maxRecorderEvents": {"type": "integer", "minimum": 1, "maximum": 100000}
             }
         },
         "verification": {

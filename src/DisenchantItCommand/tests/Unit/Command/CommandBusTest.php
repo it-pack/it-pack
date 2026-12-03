@@ -74,7 +74,7 @@ final class CommandBusTest extends TestCase
     #[DataProvider('useCaseVariants')]
     public function testHandlerAcceptsCustomRequests(bool $useObject): void
     {
-        $request = self::customRequest(CommandName::Detect);
+        $request = $this->customRequest(CommandName::Detect);
         $useCase = $useObject
             ? new class () implements UseCaseInterface {
                 public function __invoke(RequestInterface $request): ResultInterface
@@ -108,19 +108,23 @@ final class CommandBusTest extends TestCase
         );
         $definition = new CommandDefinitionBuilder()->name('detect')->build();
         $command = new CommandBuilder()->definition($definition)
-            ->payload(self::customRequest(CommandName::Check))->build();
+            ->payload($this->customRequest(CommandName::Check))->build();
 
         $this->expectException(InvalidArgumentException::class);
         $handler->handle($command);
     }
 
-    private static function customRequest(CommandName $command): RequestInterface
+    private function customRequest(CommandName $command): RequestInterface
     {
         return new class ($command) implements RequestInterface {
             public ?array $paths = null;
+
             public ?string $config = null;
+
             public ?bool $dryRun = null;
+
             public ?array $excludes = null;
+
             public ?string $format = null;
 
             public function __construct(public CommandName $command)

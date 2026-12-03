@@ -8,12 +8,18 @@ use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 
-final class ResultFactory implements ResultFactoryInterface
+final readonly class ResultFactory implements ResultFactoryInterface
 {
-    public function __construct(private readonly string $outputFormat)
-    {
+    public function __construct(
+        private string $outputFormat,
+        private int $consoleReportMaxBytes = ConsoleReportLimitInterface::DEFAULT_BYTES,
+        private int $maxDiagnostics = ResultInterface::MAX_DIAGNOSTICS,
+    ) {
         if (!OutputFormat::isValid($outputFormat)) {
             throw new InvalidArgumentException('Invalid output format.');
+        }
+        if ($maxDiagnostics < 1 || $maxDiagnostics > ResultInterface::MAX_DIAGNOSTICS) {
+            throw new InvalidArgumentException('Invalid diagnostic limit.');
         }
     }
 
@@ -22,6 +28,7 @@ final class ResultFactory implements ResultFactoryInterface
      * @param list<DiagnosticInterface> $diagnostics
      * @param list<FindingInterface> $findings
      * @param list<ChangeInterface> $changes
+     * @param list<string> $appliedPaths
      */
     public function build(
         CommandName $command,
@@ -34,7 +41,22 @@ final class ResultFactory implements ResultFactoryInterface
         array $findings = [],
         array $changes = [],
         ?ConfigurationExplanationInterface $configuration = null,
+        array $appliedPaths = [],
     ): ResultInterface {
+        if (count($diagnostics) > $this->maxDiagnostics) {
+            return $this->withDiagnosticCodes(
+                $command,
+                $status,
+                false,
+                counts: $counts,
+                diagnostics: [DiagnosticCode::ReportLimit],
+                verification: $verification,
+                application: $application,
+                changes: $changes,
+                appliedPaths: $appliedPaths,
+            );
+        }
+
         return new Result(
             $command,
             $status,
@@ -47,6 +69,8 @@ final class ResultFactory implements ResultFactoryInterface
             $changes,
             $configuration,
             $this->outputFormat,
+            $this->consoleReportMaxBytes,
+            $appliedPaths,
         );
     }
 
@@ -55,6 +79,7 @@ final class ResultFactory implements ResultFactoryInterface
      * @param list<DiagnosticCode> $diagnostics
      * @param list<FindingInterface> $findings
      * @param list<ChangeInterface> $changes
+     * @param list<string> $appliedPaths
      */
     public function withDiagnosticCodes(
         CommandName $command,
@@ -68,6 +93,7 @@ final class ResultFactory implements ResultFactoryInterface
         array $findings = [],
         array $changes = [],
         ?ConfigurationExplanationInterface $configuration = null,
+        array $appliedPaths = [],
     ): ResultInterface {
         return $this->build(
             $command,
@@ -83,6 +109,7 @@ final class ResultFactory implements ResultFactoryInterface
             $findings,
             $changes,
             $configuration,
+            $appliedPaths,
         );
     }
 }

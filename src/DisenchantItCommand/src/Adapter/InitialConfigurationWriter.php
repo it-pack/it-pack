@@ -48,7 +48,9 @@ final readonly class InitialConfigurationWriter implements InitialConfigurationW
                 "exclude": [],
                 "minOccurrences": 1,
                 "promotion": {"fqcn": false},
-                "output": {"format": "text", "includeSourceDetails": false},
+                "output": {"format": "text", "includeSourceDetails": false,
+                    "maxFindings": 10000, "maxReportBytes": 10485760,
+                    "maxDiagnostics": 1000, "maxRecorderEvents": 10000},
                 "verification": {"syntax": false},
                 "semconv": {"enabled": false, "path": null}
             }

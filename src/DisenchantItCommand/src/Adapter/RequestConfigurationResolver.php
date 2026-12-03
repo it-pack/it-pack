@@ -11,8 +11,10 @@ use Throwable;
 final class RequestConfigurationResolver implements ConfigurationResolverInterface
 {
     private bool $resolved = false;
+
     /** @var array{values: array<string, mixed>, origins: array<string, string>} */
     private array $configuration;
+
     private ?Throwable $failure = null;
 
     public function __construct(private readonly ConfigurationResolverInterface $resolver)
@@ -34,7 +36,7 @@ final class RequestConfigurationResolver implements ConfigurationResolverInterfa
                 $this->failure = $failure;
             }
         }
-        if ($this->failure !== null) {
+        if ($this->failure instanceof Throwable) {
             throw $this->failure;
         }
         return $this->configuration;

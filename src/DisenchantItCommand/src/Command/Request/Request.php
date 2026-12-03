@@ -23,29 +23,29 @@ final readonly class Request implements InitRequestInterface, JsonSerializable
         public ?string $format = null,
         public ?string $directory = null,
     ) {
-        self::validateLists($paths, $excludes);
-        self::validatePaths($command, $paths, $excludes);
-        self::validateDryRun($command, $dryRun);
-        self::validateFormat($command, $format);
-        self::validateConfiguration($command, $config, $directory);
+        $this->validateLists($paths, $excludes);
+        $this->validatePaths($command, $paths, $excludes);
+        $this->validateDryRun($command, $dryRun);
+        $this->validateFormat($command, $format);
+        $this->validateConfiguration($command, $config, $directory);
     }
 
     /**
      * @param ?array<mixed> $paths
      * @param ?array<mixed> $excludes
      */
-    private static function validateLists(?array $paths, ?array $excludes): void
+    private function validateLists(?array $paths, ?array $excludes): void
     {
-        if ($paths !== null && !self::isStringList($paths)) {
+        if ($paths !== null && !$this->isStringList($paths)) {
             throw new InvalidArgumentException('Paths must be a list of strings.');
         }
-        if ($excludes !== null && !self::isStringList($excludes)) {
+        if ($excludes !== null && !$this->isStringList($excludes)) {
             throw new InvalidArgumentException('Excludes must be a list of strings.');
         }
     }
 
     /** @param array<mixed> $values */
-    private static function isStringList(array $values): bool
+    private function isStringList(array $values): bool
     {
         return array_is_list($values) && !array_any($values, static fn (mixed $value): bool => !is_string($value));
     }
@@ -54,7 +54,7 @@ final readonly class Request implements InitRequestInterface, JsonSerializable
      * @param ?array<mixed> $paths
      * @param ?array<mixed> $excludes
      */
-    private static function validatePaths(CommandName $command, ?array $paths, ?array $excludes): void
+    private function validatePaths(CommandName $command, ?array $paths, ?array $excludes): void
     {
         if (!$command->supportsPaths() && $paths !== null) {
             throw new InvalidArgumentException('Configuration commands do not accept paths.');
@@ -64,21 +64,21 @@ final readonly class Request implements InitRequestInterface, JsonSerializable
         }
     }
 
-    private static function validateDryRun(CommandName $command, ?bool $dryRun): void
+    private function validateDryRun(CommandName $command, ?bool $dryRun): void
     {
         if (!$command->supportsDryRun() && $dryRun !== null) {
             throw new InvalidArgumentException('Dry run is only supported by fix.');
         }
     }
 
-    private static function validateFormat(CommandName $command, ?string $format): void
+    private function validateFormat(CommandName $command, ?string $format): void
     {
         if ($format !== null && (!$command->supportsFormat() || !OutputFormat::isValid($format))) {
             throw new InvalidArgumentException('Invalid output format.');
         }
     }
 
-    private static function validateConfiguration(CommandName $command, ?string $config, ?string $directory): void
+    private function validateConfiguration(CommandName $command, ?string $config, ?string $directory): void
     {
         if ($directory !== null && !$command->supportsDirectory()) {
             throw new InvalidArgumentException('Directory is only supported by init.');

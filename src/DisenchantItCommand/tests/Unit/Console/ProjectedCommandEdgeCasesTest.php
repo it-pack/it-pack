@@ -13,11 +13,13 @@ use ItPack\CommandIt\Domain\Option;
 use ItPack\CommandIt\Domain\ValueObject\ArgumentName;
 use ItPack\CommandIt\Domain\ValueObject\CommandName as CommandItCommandName;
 use ItPack\CommandIt\Domain\ValueObject\OptionName;
+use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
 use ItPack\DisenchantItCommand\Command\Report\Change;
 use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanation;
 use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanationInterface;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticInterface;
+use ItPack\DisenchantItCommand\Command\Report\Finding;
 use ItPack\DisenchantItCommand\Command\Report\Result;
 use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
@@ -126,7 +128,7 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
             CommandName::Detect,
             Status::Success,
             true,
-            findings: [new \ItPack\DisenchantItCommand\Command\Report\Finding('src/a.php')],
+            findings: [new Finding('src/a.php')],
             outputFormat: 'json',
         )));
         $command = new ProjectedCommand($this->definition(), $bus);
@@ -237,6 +239,30 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
         $text = $method->invoke($command, $result);
         self::assertIsString($text);
         self::assertStringContainsString('config:explain: success', $text);
+    }
+
+    public function testFormatTextLabelsPartialFixApplicationAndAppliedPaths(): void
+    {
+        $definition = $this->definition();
+        $command = new ProjectedCommand($definition, $this->bus());
+
+        $result = new Result(
+            CommandName::Fix,
+            Status::Failed,
+            false,
+            counts: ['files' => 2, 'changes' => 2, 'applied' => 1],
+            application: ApplicationStatus::Partial,
+            changes: [new Change('a.php', 'rewrite')],
+            appliedPaths: ['a.php'],
+        );
+
+        $method = new ReflectionMethod($command, 'formatText');
+
+        $text = $method->invoke($command, $result);
+        self::assertIsString($text);
+        self::assertStringContainsString('application: partial', $text);
+        self::assertStringContainsString('applied: "a.php"', $text);
+        self::assertStringContainsString('"path":"a.php"', $text);
     }
 
     public function testExecuteAcceptsAlternateDiagnosticImplementation(): void

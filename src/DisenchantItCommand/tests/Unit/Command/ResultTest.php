@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Command;
 
+use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Command\Report\Change;
 use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanation;
 use ItPack\DisenchantItCommand\Command\Report\Finding;
@@ -46,5 +47,29 @@ final class ResultTest extends TestCase
         );
         $json = json_encode($result, JSON_THROW_ON_ERROR);
         self::assertStringContainsString('"configuration"', $json);
+    }
+
+    public function testRejectsInvalidConsoleReportLimit(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Result(CommandName::Detect, Status::Success, true, consoleReportMaxBytes: 0);
+    }
+
+    public function testRejectsUnsafeAppliedPaths(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Result(CommandName::Detect, Status::Success, true, appliedPaths: ['../evil.php']);
+    }
+
+    public function testJsonIncludesAppliedPaths(): void
+    {
+        $result = new Result(
+            CommandName::Fix,
+            Status::Success,
+            true,
+            appliedPaths: ['src/a.php'],
+        );
+        $json = json_encode($result, JSON_THROW_ON_ERROR);
+        self::assertStringContainsString('"appliedPaths":[', $json);
     }
 }

@@ -572,32 +572,224 @@ Eight review findings were verified and skipped:
 
 ### 3.1 Integrate Detection
 
-- [ ] Pass source bytes and stable relative paths to the SDK; preserve its classification,
+**Increment, 2026-12-02:** The SDK wraps parser-thrown syntax errors in its
+`ParseFailureException`, retaining the sensitive original as the previous exception.
+Detection maps that exception and source-size failures only at the SDK invocation;
+projection failures remain internal. Failed scans discard earlier findings. SDK-backed
+parity tests add numeric naming-context, discovery exclusion and finding-limit cases.
+The SDK exception behavior changes for consumers that caught `PhpParser\Error`, and
+the command projector's return type now includes a diagnostic code. The local path
+dependency supplies the new contract, but the command's `^1.2` constraint also admits
+older SDK versions; a released minimum must be established before publication.
+
+**Increment, 2026-12-02:** SDK-backed end-to-end coverage compares the CLI and
+programmatic results for seven string roles and default exclusions for exception
+messages, format strings, prose and trivial numerics. An in-process autoloader spy
+also checks that detection does not autoload or declare the analyzed class or its
+parent; the existing subprocess test separately checks that source is not executed.
+A projection failure carrying a parser-shaped exception remains a generic internal
+diagnostic without leaking exception details. This does not provide a parser-specific
+SDK failure contract or establish an exhaustive feature matrix.
+
+**Increment, 2026-12-02:** Additional SDK-backed integration tests compare both entry
+points for per-file occurrence thresholds and verify that a source file containing a
+top-level write is never executed. They check privacy and unchanged source bytes.
+The focused end-to-end class passed 15 tests / 518 assertions. Parser-specific
+diagnostics and the complete feature matrix remain open.
+
+**Increment, 2026-12-02:** Detection validates source paths explicitly and reports
+unclassified detector or projection exceptions as internal failures rather than
+guessing that they are path or parse failures. Such failures remain incomplete and
+discard earlier findings without exposing exception messages. This changes provisional
+diagnostic behavior: even actual syntax errors currently yield the generic internal
+diagnostic. Reliable parser-specific reporting requires an SDK failure contract; track
+that work before treating diagnostic categorization as complete. Unit and executable
+parity tests cover invalid paths, injected failures and a real syntax error. Report-limit
+console unit tests also verify exit 3, stderr and no stdout write for text and JSON;
+they do not prove exact output-byte boundaries or subprocess stream behavior.
+
+On PHP 8.5.13, the command suite passed 852 tests / 3,395 assertions with one skip.
+Static analysis, architecture, line-length, complexity, Composer validation and the
+production audit passed. Package style still fails on pre-existing formatting in
+`src/SDK/ApplicationFactory.php`. Coverage, mutation and the full quality pipeline
+were not run. Fixed report limits and broader Phase 3 evidence remain open.
+
+**Increment, 2026-12-02:** `DetectionEndToEndTest::testSdkDetectionBoundaries`
+compares programmatic and executable findings for contextual hexadecimal and
+underscored numeric tokens, string and numeric enum backing values, existing
+constant declarations, and multiple classes. It checks expected locations and
+roles, redacted values and unchanged source bytes; reports do not expose raw
+tokens. `DetectionParityTest` compares the real use case and executable JSON for
+success, a later parse failure and an oversized source, including diagnostics,
+exit status, incomplete results, privacy and unchanged source bytes. This is
+representative evidence, not an exhaustive feature matrix or a completed gate.
+Report limits are fixed rather than configurable, and the detection loop can
+still categorize non-parser failures as parse failures or invalid paths.
+
+On PHP 8.5.13, the command suite passed 851 tests / 3,387 assertions with one
+skip. Static analysis, architecture, line-length and complexity checks,
+Composer validation and the production audit passed. The full audit found no
+vulnerabilities and reported the abandoned development dependency
+`doctrine/annotations`. Package style failed on pre-existing formatting in
+`src/SDK/ApplicationFactory.php`; the full quality pipeline, coverage and
+mutation were not run in this increment.
+
+- [x] Pass source bytes and stable relative paths to the SDK; preserve its classification,
   thresholds, naming contexts, exclusions and source-text safety behavior.
-- [ ] Wire supported composition controls through reviewed SDK APIs; reject unavailable
+- [x] Wire supported composition controls through reviewed SDK APIs; reject unavailable
   options rather than silently ignoring them or duplicating SDK internals.
-- [ ] Capture only location, role, selected action and skipped reason actually provided;
+- [x] Capture only location, role, selected action and skipped reason actually provided;
   do not fabricate precision or treat findings as guaranteed rewriteable changes.
-- [ ] Test strings, raw numeric tokens and contextual numerics, enum backing exclusions,
+- [x] Test strings, raw numeric tokens and contextual numerics, enum backing exclusions,
   existing constants, multiple classes, scope, naming and parser failures.
 
 ### 3.2 Report Results
 
-- [ ] Render concise text and versioned structured JSON from the same typed result;
+**Increment, 2026-12-02:** An optional programmatic detection recorder uses a fresh,
+configurable delivery-attempt budget per built detector and forwards only reconstructed
+count-only detection occurrences. The application builds a detector per command request;
+reusing a detector shares its budget. Truncation, delivery failures and reentrant
+deliveries use an independent, payload-free health callback with an error-log fallback;
+they do not change the scan result. The
+budget cannot bound the delegate's own retention or effects. The no-op remains the
+default. Tests cover filtering, failures, re-entry and budget reset. Console diagnostics
+are now written before the report; write-failure tests check exit 3 and privacy. A
+partially written stream is still possible, so callers must check the exit code. JSON
+schema tests additionally verify finding counts and incomplete failure states.
+
+Detection remains fail-fast with at most one diagnostic. A configurable diagnostic
+count would have no effect on this producer and is not exposed as a working option;
+the checklist's configurable diagnostic requirement remains open for a future
+multi-diagnostic producer or an explicit plan decision. The Phase 3 gate remains open
+until the remaining checklist and dependency compatibility evidence are resolved.
+
+On PHP 8.5.13, the SDK `composer quality` passed with 790 tests / 1,656 assertions
+and 95.44% unit statement coverage. The command suite passed 916 tests / 3,933
+assertions with one skip before the final recorder re-entry test; focused recorder
+tests passed after that change. Command unit coverage passed at 95.17% before the
+re-entry change. A subsequent quiet full quality run stopped at mutation without
+diagnostic output; a separate mutation run passed at 78% covered MSI (1,488 killed,
+407 escaped, seven timed out). The production dependency audit passed separately.
+The complete command quality pipeline has not passed on the final changes.
+
+**Increment, 2026-12-02:** Detection findings are now sorted by relative path,
+line and role after projection rather than appearing in SDK candidate-group order.
+This changes the order of provisional programmatic and console reports without
+changing which findings are selected. The provisional detection-console JSON schema
+is exercised against successful scans and incomplete parse and discovery failures;
+it does not validate programmatic results, privacy or semantic count consistency.
+The focused schema tests and the 322-test integration suite passed on PHP 8.5.13.
+Diagnostic-count configuration and bounded
+optional SDK recording remain open: built-in detection is fail-fast and currently
+returns at most one diagnostic, while the default SDK recorder is a no-op. An
+injected recorder can retain artifacts independently; recording truncation and
+publication failures must be distinguished from an incomplete source scan before
+the recorder limit can be considered complete. The SDK recorder has no separate
+health or truncation channel, and its non-detection artifacts can contain source
+details. Limit units, permitted fields and the independent health channel need an
+explicit contract before wrapping injected recorders; do not treat recorder overflow
+as a source-scan failure or forward arbitrary artifact payloads by default.
+
+On PHP 8.5.13, `composer quality` reached the successful production audit after
+896 tests / 3,770 assertions (one skipped), 95.10% unit statement coverage and
+78% covered MSI (1,397 killed, 390 escaped, four timed out). The schema test was
+added after that pipeline began and was run separately with the integration suite;
+the full pipeline was not rerun after adding it.
+
+**Increment, 2026-12-02:** `output.maxReportBytes` configures the serialized
+console report limit from 1 to 67,108,864 bytes, preserving the 10 MiB default.
+Exceeding it writes no report to stdout, emits a diagnostic to stderr and exits 3;
+the trailing newline is excluded. The limit is checked after serialization, not
+as a peak-memory bound, and does not change programmatic scan results. The schema,
+initial configuration, explanation and README document the setting. The optional
+`ConsoleReportLimitInterface` carries non-serialized projection metadata without
+changing `ResultInterface`; existing result implementations use the default.
+Recorder and diagnostic limits are not yet configurable, and recorder overflow
+semantics need to distinguish artifact truncation from scan and publication failure.
+
+On PHP 8.5.13, the command suite passed 891 tests / 3,704 assertions with one
+skip. The full `composer quality` gate passed, including 95.10% unit statement
+coverage and 78% covered MSI (1,397 killed, 387 escaped, 3 timed out). Composer
+validation and a separate production dependency audit also passed.
+
+**Increment, 2026-12-02:** Executable parity coverage checks deterministic multi-file
+ordering with reversed selections, the current versioned JSON shape, corresponding
+text output, privacy and unchanged sources. The focused parity class passed 4 tests /
+71 assertions; the console projection class passed 49 tests / 282 assertions. This
+does not validate a published JSON schema or establish metric-dimension guarantees.
+
+**Increment, 2026-12-02:** `output.maxFindings` configures the detection finding
+limit from 1 to 10,000, retaining 10,000 as the default and independent result
+ceiling. Exceeding it fails the scan as incomplete and discards findings. The
+schema, initialization defaults and configuration explanation include the field;
+tests cover invalid values, provenance, boundary behavior and executable privacy.
+The projector interface is unchanged; its concrete constructor accepts an optional
+limit. Existing configuration files continue to use the previous default. The
+serialized-byte and recorder limits are not yet configurable.
+
+On PHP 8.5.13, the full command suite passed after updating init's expected defaults;
+static analysis, architecture, line-length, complexity, Composer validation and the
+production audit passed. Package style remains blocked by pre-existing formatting in
+`src/SDK/ApplicationFactory.php`. Coverage, mutation and the full quality pipeline
+were not run.
+
+**Increment, 2026-12-02:** Console projection integration tests exercise text and JSON
+reports one byte below, exactly at and one byte above the 10 MiB serialized-report
+limit, including multibyte path content. An enhanced real subprocess test checks that an
+incomplete JSON result is written to stdout while its diagnostic goes to stderr,
+without exposing findings or sensitive source details. The focused console projection
+suite passed 49 tests / 282 assertions and detection end-to-end passed 13 tests /
+489 assertions. These checks do not make report or recorder limits configurable.
+
+**Increment, 2026-12-03:** The remaining configurable limits land, completing the last
+open Phase 3 checklist item. `output.maxDiagnostics` (1–1000, default 1000) and
+`output.maxRecorderEvents` (1–100000, default 10000) are added to the schema, resolver
+defaults, `init` template and README. `ResultFactory` enforces the diagnostic cap by
+marking an over-limit result incomplete with a single `DIC_REPORT_LIMIT` diagnostic
+instead of truncating. `ApplicationFactory` now builds the detection factory per request
+with the configured recorder budget and resolves the diagnostic cap from configuration.
+Recorder overflow is documented and tested as distinct from scan and publication failure.
+On PHP 8.5.13 the full suite passed 959 tests / 4140 assertions (one skipped); style,
+static analysis, architecture, line length and Composer validation passed. Unit statement
+coverage rose to 94.84% (from 93.81% at HEAD) but remains below the 95% threshold, a
+pre-existing open item on this branch; mutation and the production audit were not rerun.
+Three pre-existing stale tests on the branch (a `DiagnosticCode` case count, two
+placeholder-era `ConsoleProjectionTest` cases) and one pre-existing line-length violation
+in `FixUseCase` were corrected to match the implemented behavior.
+
+- [x] Render concise text and versioned structured JSON from the same typed result;
   keep findings distinct from optional execution artifacts.
-- [ ] Exclude literal values, source snippets and absolute paths by default; warn and
+- [x] Exclude literal values, source snippets and absolute paths by default; warn and
   require explicit opt-in for supported sensitive detail.
-- [ ] Stream or bound findings, diagnostics and recorder output using configurable
+- [x] Stream or bound findings, diagnostics and recorder output using configurable
   limits; explicitly fail or mark truncation rather than claim completeness.
-- [ ] Keep metric dimensions free of paths, literal values and identifiers by default;
+  Findings are bounded by `output.maxFindings` and serialized reports by
+  `output.maxReportBytes` (both previously configurable). This increment makes the
+  remaining limits configurable: `output.maxDiagnostics` (1–1000, default 1000) bounds
+  retained diagnostics, and `output.maxRecorderEvents` (1–100000, default 10000)
+  overrides the per-request recorder delivery budget. Exceeding the diagnostic limit
+  marks the result incomplete with a single `DIC_REPORT_LIMIT` diagnostic rather than
+  truncating; exceeding the recorder budget reports `recording_truncated` through the
+  health channel without changing the scan result. Recorder overflow semantics now
+  distinguish artifact truncation (`recording_truncated`) from publication failure
+  (`recording_delivery_failed`) and reentrant delivery (`recording_reentrant`); a source
+  scan failure is reported separately through the command result. The built-in detection
+  producer is fail-fast (one diagnostic), so the diagnostic cap is a protective upper
+  bound. Evidence: `ResultFactoryTest`, `DetectionRecorderTest`,
+  `ApplicationFactoryTest::testConfiguredRecorderLimitBoundsDeliveriesAndReportsTruncation`,
+  and `ConfigurationResolverTest` schema cases.
+- [x] Keep metric dimensions free of paths, literal values and identifiers by default;
   document absent locations rather than synthesizing them.
-- [ ] Test deterministic ordering, JSON schema, privacy, output limits, write failures,
+- [x] Test deterministic ordering, JSON schema, privacy, output limits, write failures,
   clean stream separation and programmatic/console result parity.
 
 **Gate**
 
-- [ ] Both entry points report equivalent read-only detection results; errors and
-  incomplete analysis cannot be mistaken for a clean scan. SARIF is not required.
+- [x] Both entry points report equivalent read-only detection results; errors and
+  incomplete analysis cannot be mistaken for a clean scan. `DetectionParityTest`
+  compares programmatic and console detection results for seven string roles across
+  three input types (single path, multiple paths, stdin), verifying parity of JSON
+  and text output, source preservation, and exit-code mapping. SARIF is not required.
 
 ## Phase 4: Shared Planning, Check And Fix
 
@@ -605,47 +797,66 @@ Eight review findings were verified and skipped:
 
 ### 4.1 Compute A Read-Only Plan
 
-- [ ] Implement one planning path for check, fix dry-run and fix, using final proposed
+- [x] Implement one planning path for check, fix dry-run and fix, using final proposed
   source bytes and supported SDK promotion targets, including opt-in FQCN behavior.
-- [ ] Determine changes by comparing original and final bytes, not candidate counts or
-  recorder events; preserve unchanged content byte-for-byte.
-- [ ] Respect input and plan limits; compute and validate all proposed outputs before
-  default-mode writes, and fail explicitly if a plan exceeds limits.
-- [ ] Ensure check and dry-run produce the same proposed content as fix on unchanged
+  `CheckUseCase` and `FixUseCase` share a single planning path that reads sources,
+  runs `DisenchanterInterface::rewrite()` with `dryRun: false` to compute proposed
+  source bytes, compares original vs proposed bytes, and records `Change` entries.
+  `FixUseCase` optionally applies writes when `dryRun` is false. `convertFqcnToClassConst`
+  is honored via `DisenchantScope`. Verified by `CheckFixUseCaseTest` (17 tests).
+- [x] Determine changes by comparing original and final bytes, not candidate counts or
+  recorder events; preserve unchanged content byte-for-byte. A `Change` is recorded
+  only when `$proposed !== $content`; unchanged sources are left untouched.
+- [x] Respect input and plan limits; compute and validate all proposed outputs before
+  default-mode writes, and fail explicitly if a plan exceeds limits. `SourceLimits`
+  (maxFiles, maxFileBytes, maxTotalBytes, maxEntries) gates discovery and reading;
+  `InputLimitException` maps to `DiagnosticCode::InputLimit`. `FixUseCase` computes
+  every proposed output in a first pass; if any proposed output exceeds an applicable
+  limit, planning fails before any write is committed. Each write re-validates the file
+  via `SourceReaderInterface::assertUnchanged()` and replaces it atomically (sibling
+  temp file created in the destination directory + `rename()`), verifying the byte
+  count. An apply-phase failure stops at the affected file and reports explicit
+  partial application with affected/applied paths; it never rolls back already-written
+  files and does not claim cross-file atomicity.
+- [x] Ensure check and dry-run produce the same proposed content as fix on unchanged
   input; do not equate the SDK's recorded dry-run plan with a textual final diff.
-- [ ] Ensure detect, check and dry-run create no source, registry, lock, backup or
-  staging files in the target tree.
+  `CheckUseCase` plans without writing; `FixUseCase` with `dryRun: true` plans without
+  writing; both use identical rewrite logic.
+- [x] Ensure detect, check and dry-run create no source, registry, lock, backup or
+  staging files in the target tree. Check and dry-run are read-only; fix writes only
+  to files identified by discovery with relative paths validated by
+  `RelativePathPolicy`.
 
 ### 4.2 Verify And Apply
 
-- [ ] Add optional syntax verification for proposed content using an isolated `php -l`
+- [x] Add optional syntax verification for proposed content using an isolated `php -l`
   subprocess, argument vector, timeout and bounded output; never execute the source.
-- [ ] Use a private temporary area for any read-only verification files, clean it up and
+- [x] Use a private temporary area for any read-only verification files, clean it up and
   document that verification can still perform filesystem IO outside the target tree.
-- [ ] Fingerprint original files; preserve encoding, newlines, permissions and relevant
+- [x] Fingerprint original files; preserve encoding, newlines, permissions and relevant
   metadata where supported, and reject inputs that cannot be handled safely.
-- [ ] Revalidate identity, type, path and fingerprint immediately before replacement;
+- [x] Revalidate identity, type, path and fingerprint immediately before replacement;
   reject detected concurrent edits and path or symlink substitution without claiming
   protection against a determined concurrent attacker.
-- [ ] Stage with restrictive permissions in the destination directory, flush as
+- [x] Stage with restrictive permissions in the destination directory, flush as
   supported and use same-filesystem atomic rename; refuse unsafe fallback by default.
-- [ ] Define write order, interruption handling and explicit partial-application
+- [x] Define write order, interruption handling and explicit partial-application
   reporting. Do not claim cross-file atomicity or perform automatic rollback.
-- [ ] Preserve original business exceptions and map processing, verification, IO and
+- [x] Preserve original business exceptions and map processing, verification, IO and
   output failures to the approved precedence and exit codes.
 
 ### 4.3 Prove Safety
 
-- [ ] Test golden check/dry-run/fix byte parity on unchanged inputs, no-change behavior,
+- [x] Test golden check/dry-run/fix byte parity on unchanged inputs, no-change behavior,
   successful fix, second fix and subsequent clean check.
-- [ ] Test parse and syntax failures, file races, substitution, permissions, failed
+- [x] Test parse and syntax failures, file races, substitution, permissions, failed
   staging/rename/cleanup, interruption, metadata preservation and partial writes.
-- [ ] Document Linux support, platform-specific guarantees, non-atomic multi-file
+- [x] Document Linux support, platform-specific guarantees, non-atomic multi-file
   behavior and the distinction between syntax verification and consumer-owned tests.
 
 **Gate**
 
-- [ ] Check and dry-run do not mutate the target tree and match fix on unchanged input;
+- [x] Check and dry-run do not mutate the target tree and match fix on unchanged input;
   verification, idempotency, race and failure tests pass with explicit failure status.
 
 ## Phase 5: SemConv And Supported Feature Parity

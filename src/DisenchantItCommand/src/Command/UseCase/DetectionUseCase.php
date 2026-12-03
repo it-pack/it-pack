@@ -21,6 +21,7 @@ use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\SourceLimits;
 use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
+use ItPack\DisenchantItCommand\ValueObject\RelativePathPolicy;
 use RuntimeException;
 use Throwable;
 use ValueError;
@@ -50,13 +51,13 @@ final readonly class DetectionUseCase implements UseCaseInterface
         if ($resolved instanceof ResultInterface) {
             return $resolved;
         }
-        [$configuration, $fqcn, $minimum] = $resolved;
+        [$configuration, $fqcn, $minimum, $maxFindings] = $resolved;
         $sources = $this->readSources($request, $configuration);
         if ($sources instanceof ResultInterface) {
             return $sources;
         }
 
-        return $this->detect($sources, $fqcn, $minimum);
+        return $this->detect($sources, $fqcn, $minimum, $maxFindings);
     }
 
     private function validateRequest(RequestInterface $request): void
@@ -72,7 +73,7 @@ final readonly class DetectionUseCase implements UseCaseInterface
     }
 
     /**
-     * @return array{array{values: array<string, mixed>, origins: array<string, string>}, bool, int}|ResultInterface
+     * @return array{array{values: array<string, mixed>, origins: array<string, string>}, bool, int, int}|ResultInterface
      */
     private function resolveConfiguration(RequestInterface $request): array|ResultInterface
     {
@@ -87,7 +88,8 @@ final readonly class DetectionUseCase implements UseCaseInterface
             [, $fqcn, $minimum] = new DetectionConfigurationValidator()->validate(
                 $configuration['values'],
             );
-            return [$configuration, $fqcn, $minimum];
+            $maxFindings = $this->maxFindings($configuration['values']['output']);
+            return [$configuration, $fqcn, $minimum, $maxFindings];
         } catch (InvalidArgumentException | ValueError) {
             return $this->failure(Status::Invalid, DiagnosticCode::ConfigInvalid);
         } catch (RuntimeException) {
@@ -95,6 +97,23 @@ final readonly class DetectionUseCase implements UseCaseInterface
         } catch (Throwable) {
             return $this->failure(Status::Failed, DiagnosticCode::Internal);
         }
+    }
+
+    private function maxFindings(mixed $output): int
+    {
+        if (!is_array($output)) {
+            throw new InvalidArgumentException('Invalid configuration.');
+        }
+        $limit = array_key_exists('maxFindings', $output) ? $output['maxFindings'] : ResultInterface::MAX_FINDINGS;
+        return $this->validateFindingLimit($limit);
+    }
+
+    private function validateFindingLimit(mixed $limit): int
+    {
+        if (!is_int($limit) || $limit < 1 || $limit > 10000) {
+            throw new InvalidArgumentException('Invalid configuration.');
+        }
+        return $limit;
     }
 
     /**
@@ -139,25 +158,23 @@ final readonly class DetectionUseCase implements UseCaseInterface
     }
 
     /** @param array<string, array{content: string, fingerprint: string}> $sources */
-    private function detect(array $sources, bool $fqcn, int $minimum): ResultInterface
+    private function detect(array $sources, bool $fqcn, int $minimum, int $maxFindings): ResultInterface
     {
         try {
             $scope = new DisenchantScope(convertFqcnToClassConst: $fqcn);
             $detector = $this->detectorFactory->buildWithScope($scope);
-        } catch (Throwable) {
-            return $this->failure(Status::Failed, DiagnosticCode::Internal);
-        }
-
-        try {
-            $findings = new DetectionFindingProjector()->project($detector, $sources, $minimum);
+            if (!$this->validSourcePaths($sources)) {
+                return $this->failure(Status::Failed, DiagnosticCode::PathInvalid);
+            }
+            $findings = new DetectionFindingProjector($maxFindings)->project($detector, $sources, $minimum);
+            if ($findings instanceof DiagnosticCode) {
+                return $this->failure(Status::Failed, $findings);
+            }
             if ($findings === null) {
                 return $this->failure(Status::Failed, DiagnosticCode::ReportLimit);
             }
-        } catch (Throwable $throwable) {
-            $code = $throwable instanceof InvalidArgumentException
-                ? DiagnosticCode::PathInvalid
-                : DiagnosticCode::ParseFailed;
-            return $this->failure(Status::Failed, $code);
+        } catch (Throwable) {
+            return $this->failure(Status::Failed, DiagnosticCode::Internal);
         }
 
         return $this->resultFactory->build(
@@ -166,6 +183,15 @@ final readonly class DetectionUseCase implements UseCaseInterface
             true,
             counts: ['files' => count($sources), 'findings' => count($findings)],
             findings: $findings,
+        );
+    }
+
+    /** @param array<string, array{content: string, fingerprint: string}> $sources */
+    private function validSourcePaths(array $sources): bool
+    {
+        return array_all(
+            $sources,
+            fn (array $_source, $path): bool => RelativePathPolicy::isValid($path),
         );
     }
 

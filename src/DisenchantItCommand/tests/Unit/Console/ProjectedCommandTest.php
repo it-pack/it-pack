@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Console;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use ItPack\CommandIt\Contract\Command\CommandBusInterface;
 use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
 use ItPack\CommandIt\Contract\Command\CommandResultInterface;
@@ -15,6 +16,7 @@ use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
@@ -95,21 +97,25 @@ final class ProjectedCommandTest extends TestCase
         self::assertSame(DiagnosticCode::UsageInvalid->message() . PHP_EOL, $errors->fetch());
     }
 
-    public function testExecuteReturnsThreeOnReportLimit(): void
+    #[DataProvider('reportFormats')]
+    #[CodeceptionDataProvider('reportFormats')]
+    public function testExecuteReturnsThreeOnReportLimit(string $format): void
     {
         $definition = $this->definition();
         $bus = $this->bus();
 
         $input = new ArrayInput([]);
-        $consoleOutput = new ConsoleOutput(OutputInterface::VERBOSITY_NORMAL);
         $errors = new BufferedOutput();
-        $consoleOutput->setErrorOutput($errors);
+        $consoleOutput = $this->createMock(ConsoleOutputInterface::class);
+        $consoleOutput->expects($this->never())->method('writeln');
+        $consoleOutput->method('getErrorOutput')->willReturn($errors);
 
         $largeResult = new Result(
             CommandName::Detect,
             Status::Success,
             true,
             findings: array_fill(0, 10000, new Finding(str_repeat('a/', 1000) . 'file.php')),
+            outputFormat: $format,
         );
         $bus->method('dispatch')->willReturn($this->payloadResult($largeResult));
 
@@ -119,6 +125,12 @@ final class ProjectedCommandTest extends TestCase
         $exitCode = $method->invoke($command, $input, $consoleOutput);
         self::assertSame(3, $exitCode);
         self::assertSame(DiagnosticCode::ReportLimit->message() . PHP_EOL, $errors->fetch());
+    }
+
+    /** @return array<string, array{string}> */
+    public static function reportFormats(): array
+    {
+        return ['text' => ['text'], 'json' => ['json']];
     }
 
     public function testExecuteReturnsThreeOnOutputError(): void
@@ -173,7 +185,7 @@ final class ProjectedCommandTest extends TestCase
         self::assertSame('{"command":"detect","status":"success","complete":true}', $json);
     }
 
-    public function testSerializePayloadReturnsNullWhenTooLarge(): void
+    public function testSerializePayloadDoesNotEnforceLimitBeforeRendering(): void
     {
         $definition = $this->definition();
         $command = new ProjectedCommand($definition, $this->bus());
@@ -182,7 +194,8 @@ final class ProjectedCommandTest extends TestCase
 
         $largePayload = ['data' => str_repeat('a', 10 * 1024 * 1024 + 1)];
         $json = $method->invoke($command, $largePayload);
-        self::assertNull($json);
+        self::assertIsString($json);
+        self::assertGreaterThan(10 * 1024 * 1024, strlen($json));
     }
 
     public function testWriteReportLimitWritesToErrorOutput(): void

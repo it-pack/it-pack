@@ -65,6 +65,7 @@ final class ConfigurationUseCaseTest extends TestCase
         $resolver->expects($this->never())->method('resolve');
         $request = new class ($command, $paths, $excludes, $dryRun) implements RequestInterface {
             public ?string $config = null;
+
             public ?string $format = 'json';
 
             /**
@@ -200,9 +201,13 @@ final class ConfigurationUseCaseTest extends TestCase
         $resolver->method('resolve')->willThrowException($exception);
         $request = new class ($format) implements RequestInterface {
             public CommandName $command = CommandName::ConfigExplain;
+
             public ?array $paths = null;
+
             public ?string $config = null;
+
             public ?bool $dryRun = null;
+
             public ?array $excludes = null;
 
             public function __construct(public ?string $format)

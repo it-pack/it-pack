@@ -13,19 +13,22 @@ use ItPack\DisenchantIt\Contract\Detection\MagicStringVisitorFactoryInterface;
 use ItPack\DisenchantIt\Contract\Detection\ParsedSourceCacheInterface;
 use ItPack\DisenchantIt\Contract\Detection\ParserFactoryInterface;
 use ItPack\DisenchantIt\Contract\Detection\TraverserFactoryInterface;
+use ItPack\DisenchantIt\Exception\ParseFailureException;
 use ItPack\DisenchantIt\Exception\SourceTooLargeException;
 use ItPack\DisenchantIt\Factory\MagicStringVisitorFactory;
 use ItPack\DisenchantIt\Factory\NikicParserFactory;
 use ItPack\DisenchantIt\Factory\NikicTraverserFactory;
 use ItPack\DisenchantIt\ValueObject\Source\SourceCode;
+use PhpParser\Error as ParserError;
 use PhpParser\NodeTraverser;
 use PhpParser\Parser;
 use PHPUnit\Framework\Attributes\CoversClass;
+use RuntimeException;
 
 #[CoversClass(Detector::class)]
 final class DetectorTest extends Unit
 {
-    public function testScanSourceReturnsEmptyOnParseFailure(): void
+    public function testScanSourceReturnsEmptyWhenParserReturnsNull(): void
     {
         $parser = $this->createMock(Parser::class);
         $parser->method('parse')->willReturn(null);
@@ -54,6 +57,46 @@ final class DetectorTest extends Unit
         );
 
         $this->assertSame([], $detector->scanSource(new SourceCode('<?php echo 1;')));
+    }
+
+    public function testParserErrorIsWrappedWithSafeMessageAndOriginalCause(): void
+    {
+        $detector = new Detector(
+            new RoleClassifier(),
+            NikicParserFactory::create(),
+            NikicTraverserFactory::create(),
+            MagicStringVisitorFactory::create(),
+            new ParsedSourceCache(),
+        );
+        try {
+            $detector->scanSource(new SourceCode('<?php class Secret { function broken( {'));
+            self::fail('Expected a parse failure.');
+        } catch (ParseFailureException $parseFailureException) {
+            self::assertSame('Source could not be parsed into an AST.', $parseFailureException->getMessage());
+            self::assertInstanceOf(ParserError::class, $parseFailureException->getPrevious());
+        }
+    }
+
+    public function testNonParserFailureFromParserIsNotWrapped(): void
+    {
+        $failure = new RuntimeException('unexpected');
+        $parser = $this->createMock(Parser::class);
+        $parser->method('parse')->willThrowException($failure);
+        $factory = $this->createMock(ParserFactoryInterface::class);
+        $factory->method('build')->willReturn($parser);
+        $detector = new Detector(
+            new RoleClassifier(),
+            $factory,
+            $this->createMock(TraverserFactoryInterface::class),
+            $this->createMock(MagicStringVisitorFactoryInterface::class),
+            new ParsedSourceCache(),
+        );
+        try {
+            $detector->scanSource(new SourceCode('<?php'));
+            self::fail('Expected the original failure.');
+        } catch (RuntimeException $runtimeException) {
+            self::assertSame($failure, $runtimeException);
+        }
     }
 
     public function testScanSourceThrowsOnSourceTooLarge(): void

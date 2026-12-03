@@ -9,13 +9,9 @@ use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 
 /** Provisional v1 outcome. Counts are partial when complete is false. */
-final readonly class Result implements ResultInterface
+final readonly class Result implements ResultInterface, ConsoleReportLimitInterface, AppliedPathsInterface
 {
     use ReportMetadataValidation;
-
-    private const int MAX_DIAGNOSTICS = 1000;
-
-    private const int MAX_CHANGES = 1000;
 
     private const int MAX_COUNTS = 32;
 
@@ -24,6 +20,7 @@ final readonly class Result implements ResultInterface
      * @param list<DiagnosticInterface> $diagnostics
      * @param list<FindingInterface> $findings
      * @param list<ChangeInterface> $changes
+     * @param list<string> $appliedPaths
      */
     public function __construct(
         public CommandName $command,
@@ -37,22 +34,28 @@ final readonly class Result implements ResultInterface
         public array $changes = [],
         public ?ConfigurationExplanationInterface $configuration = null,
         public string $outputFormat = OutputFormat::DEFAULT,
+        public int $consoleReportMaxBytes = ConsoleReportLimitInterface::DEFAULT_BYTES,
+        public array $appliedPaths = [],
     ) {
+        if ($consoleReportMaxBytes < 1 || $consoleReportMaxBytes > ConsoleReportLimitInterface::MAX_BYTES) {
+            throw new InvalidArgumentException('Invalid console report limit.');
+        }
         if (!OutputFormat::isValid($outputFormat)) {
             throw new InvalidArgumentException('Invalid output format.');
         }
-        self::validateDiagnostics($diagnostics);
-        self::validateFindings($findings);
-        self::validateChanges($changes);
-        self::validateCounts($counts);
-        self::validateSuccess($status, $complete, $diagnostics, $verification, $application);
+        $this->validateDiagnostics($diagnostics);
+        $this->validateFindings($findings);
+        $this->validateChanges($changes);
+        $this->validateCounts($counts);
+        $this->validateAppliedPaths($appliedPaths);
+        $this->validateSuccess($status, $complete, $diagnostics, $verification, $application);
     }
 
     /** @param array<mixed> $diagnostics */
-    private static function validateDiagnostics(array $diagnostics): void
+    private function validateDiagnostics(array $diagnostics): void
     {
         if (
-            count($diagnostics) > self::MAX_DIAGNOSTICS
+            count($diagnostics) > ResultInterface::MAX_DIAGNOSTICS
             || !array_is_list($diagnostics)
             || array_any($diagnostics, static fn (mixed $d): bool => !$d instanceof DiagnosticInterface)
         ) {
@@ -61,7 +64,7 @@ final readonly class Result implements ResultInterface
     }
 
     /** @param array<mixed> $findings */
-    private static function validateFindings(array $findings): void
+    private function validateFindings(array $findings): void
     {
         if (
             count($findings) > self::MAX_FINDINGS
@@ -73,7 +76,7 @@ final readonly class Result implements ResultInterface
     }
 
     /** @param array<mixed> $changes */
-    private static function validateChanges(array $changes): void
+    private function validateChanges(array $changes): void
     {
         if (
             count($changes) > self::MAX_CHANGES
@@ -85,25 +88,36 @@ final readonly class Result implements ResultInterface
     }
 
     /** @param array<mixed> $counts */
-    private static function validateCounts(array $counts): void
+    private function validateCounts(array $counts): void
     {
         if (count($counts) > self::MAX_COUNTS) {
             throw new InvalidArgumentException('Counts must contain at most 32 entries.');
         }
         foreach ($counts as $key => $count) {
-            if (!self::isValidCount($key, $count)) {
+            if (!$this->isValidCount($key, $count)) {
                 throw new InvalidArgumentException('Counts must be non-negative integers keyed by name.');
             }
         }
     }
 
-    private static function isValidCount(mixed $key, mixed $count): bool
+    /** @param array<mixed> $appliedPaths */
+    private function validateAppliedPaths(array $appliedPaths): void
+    {
+        if (
+            !array_is_list($appliedPaths)
+            || array_any($appliedPaths, static fn (mixed $p): bool => !is_string($p) || !self::isSafePath($p))
+        ) {
+            throw new InvalidArgumentException('Applied paths must be a list of relative paths.');
+        }
+    }
+
+    private function isValidCount(mixed $key, mixed $count): bool
     {
         return is_string($key) && self::isSafeIdentifier($key) && is_int($count) && $count >= 0;
     }
 
     /** @param array<mixed> $diagnostics */
-    private static function validateSuccess(
+    private function validateSuccess(
         Status $status,
         bool $complete,
         array $diagnostics,
@@ -112,13 +126,13 @@ final readonly class Result implements ResultInterface
     ): void {
         if (
             $status === Status::Success
-            && (!$complete || $diagnostics !== [] || self::hasFailed($verification, $application))
+            && (!$complete || $diagnostics !== [] || $this->hasFailed($verification, $application))
         ) {
             throw new InvalidArgumentException('An incomplete or failed operation cannot succeed.');
         }
     }
 
-    private static function hasFailed(VerificationStatus $verification, ApplicationStatus $application): bool
+    private function hasFailed(VerificationStatus $verification, ApplicationStatus $application): bool
     {
         return $verification === VerificationStatus::Failed
             || $application === ApplicationStatus::Partial
@@ -142,6 +156,9 @@ final readonly class Result implements ResultInterface
         ];
         if ($this->configuration instanceof ConfigurationExplanationInterface) {
             $result['configuration'] = $this->configuration;
+        }
+        if ($this->appliedPaths !== []) {
+            $result['appliedPaths'] = $this->appliedPaths;
         }
 
         return $result;

@@ -1,11 +1,50 @@
 # DisenchantIt Command
 
 This package contains the in-progress command and console for DisenchantIt. It is
-not ready for production use. `detect` scans source read-only; `check` and `fix`
-still dispatch placeholder handlers that return an error. `config:validate`
-resolves configuration without scanning source, and `config:explain` reports
-redacted effective values and their origins. `init` creates an initial configuration
-without scanning or modifying source.
+not ready for production use. `detect` scans source read-only; `check` reports
+the changes `fix` would make without writing, and `fix` applies them with a
+guarded, per-file atomic replacement. `config:validate` resolves configuration
+without scanning source, and `config:explain` reports redacted effective values
+and their origins. `init` creates an initial configuration without scanning or
+modifying source.
+
+Programmatic console composition can supply an optional SDK execution recorder:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use ItPack\DisenchantItCommand\SDK\ApplicationFactory;
+
+$application = new ApplicationFactory(
+    recorder: $recorder,
+    recorderHealth: static function (string $code): void { error_log($code); },
+    recorderLimit: 10000,
+)->build();
+```
+
+The recorder defaults to no-op. The limit is a per-built-detector maximum of delivery
+attempts, from 1 to 100000, default 10000. The application builds a detector per
+command request; repeated SDK `detect()` calls on that detector share its budget. The
+per-request limit can be overridden by `output.maxRecorderEvents` (1–100000) in the
+configuration file; the constructor `recorderLimit` is the fallback default. Only
+detection occurrences with a non-negative integer count are forwarded, rebuilt with that
+count alone. Unknown artifacts and extra fields are not forwarded. Recorder overflow is
+distinct from a scan failure and from a publication failure: artifact truncation
+(`recording_truncated`, the delivery budget overflowed), publication failure
+(`recording_delivery_failed`, the delegate recorder threw), and reentrant delivery
+(`recording_reentrant`) are reported at most once per built detector through the separate
+health callback. None of them changes the scan result, the report, or the exit code; a
+source scan that fails is reported separately through the command result. Recursive
+delivery through the same composition is suppressed and reports
+`recording_reentrant` at most once per active delivery. A missing or throwing callback
+falls back to PHP's error log using only the
+fixed code; reporting and re-entry failures do not change scan results. A limit bounds
+calls to the supplied recorder, not its own storage or external effects. This applies
+only to detection composition, not the general-purpose SDK rewrite factory.
+Overlapping deliveries through the same composition, including across Fibers, are
+also suppressed while a delivery is active; use separate compositions for isolation.
 
 ```sh
 vendor/bin/disenchant init
@@ -63,6 +102,10 @@ field it actually supplies; omitted values retain the lower-priority value.
 | `promotion.fqcn`              | `false`    | boolean          | none                         | none                         |
 | `output.format`               | `text`     | `text` or `json` | none                         | `--format`                   |
 | `output.includeSourceDetails` | `false`    | boolean          | none                         | none                         |
+| `output.maxFindings`          | `10000`    | integer          | none                         | none                         |
+| `output.maxReportBytes`       | `10485760` | integer          | none                         | none                         |
+| `output.maxDiagnostics`       | `1000`     | integer          | none                         | none                         |
+| `output.maxRecorderEvents`    | `10000`    | integer          | none                         | none                         |
 | `verification.syntax`         | `false`    | boolean          | `DISENCHANT_VERIFY_SYNTAX`   | none                         |
 | `semconv.enabled`             | `false`    | boolean          | none                         | none                         |
 | `semconv.path`                | `null`     | path or `null`   | none                         | none                         |
@@ -103,15 +146,50 @@ these directories.
 
 `detect` uses the invocation directory as its discovery root, reports root-relative
 paths, line numbers and roles, and omits literal values and source snippets. Findings
-are candidates, not guaranteed changes. Text and versioned JSON output use the same
-result; findings alone exit 0. Diagnostics go to stderr. Detection honors
+are ordered by path, line and role; they are candidates, not guaranteed changes. Text
+and versioned JSON output use the same result; findings alone exit 0. Diagnostics go
+to stderr. Detection honors
 `minOccurrences` and `promotion.fqcn`; it rejects enabled `output.includeSourceDetails`,
 `verification.syntax` and `semconv.enabled` rather than silently ignoring them. It
-fails instead of truncating at 10,000 findings or a 10 MiB serialized report. Source
-files are read but never executed or modified.
+accepts `output.maxFindings` from 1 to 10,000, defaulting to 10,000. Exceeding it
+fails the scan as incomplete and discards findings rather than reporting a partial
+result as complete. Source files are read but never executed or modified.
+`output.maxReportBytes` limits serialized text or JSON console reports to 1 through
+67,108,864 bytes (64 MiB), defaulting to 10,485,760 bytes (10 MiB). An oversized
+report is suppressed, a diagnostic is written to stderr, and the command exits 3;
+reports are not truncated. The limit excludes the trailing output newline and is
+checked after serialization, so it is not a peak-memory bound. If configuration
+cannot be resolved, the default limit applies.
+With the SDK parser-failure contract in this checkout, syntax errors produce a
+`DIC_PARSE_FAILED` diagnostic; unrelated detection failures produce a generic internal
+diagnostic. Both yield an incomplete result and discard earlier findings. Detection is
+fail-fast and emits at most one diagnostic; `output.maxDiagnostics` (1–1000, default
+1000) bounds the diagnostics retained on any result. If a producer would exceed the
+configured limit, the result is marked incomplete with a single `DIC_REPORT_LIMIT`
+diagnostic rather than silently truncated; the built-in detection producer's single
+diagnostic always fits. Diagnostics are written before the console report. Output writes
+can fail after partial bytes have reached a stream, so consumers must check the process
+exit code.
+
+When the programmatic fix use case fails while applying changes, files written before
+the failure remain changed; there is no automatic rollback. The result reports partial
+application status and lists the paths that were applied, so callers can tell what
+changed on disk. Apply failures also include a stage-specific diagnostic without file
+paths or source contents.
+
+[`schema/detection-report.schema.json`](schema/detection-report.schema.json) describes
+the provisional version 1 `detect --format=json` stdout report only. It covers current
+successful and failed detection results, not programmatic results, other commands,
+stderr diagnostics, suppressed oversized reports, or console/usage errors that do not
+produce a report. Failure counts are currently an empty JSON array, while successful
+counts are an object. The schema validates structure, not count consistency, ordering,
+path safety, privacy, or the absence of source execution. It is not a stability promise;
+both the schema and report format may change.
 
 Detection uses the SDK's `createWithScope()` API, available from
-`it-pack/disenchant-it` 1.2. The declared dependency requires `^1.2`.
+`it-pack/disenchant-it` 1.2. The declared dependency requires `^1.2`; older SDK releases
+allowed by that constraint may not provide the parser-failure contract added in this
+checkout. A compatible released minimum must be established before publication.
 
 Discovery deduplicates overlapping selections and sorts the resulting relative paths.
 An explicitly selected excluded path, a missing or unreadable path, or a selection
