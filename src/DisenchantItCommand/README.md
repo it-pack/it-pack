@@ -113,6 +113,30 @@ field it actually supplies; omitted values retain the lower-priority value.
 `--format` selects console rendering; it is not part of the resolver's CLI layer.
 The schema requires file `version: 1`; this is not a separately overridable setting.
 
+For `check` and `fix`, including dry runs, the standard application factory injects a
+syntax verifier even when `verification.syntax` is `false`, so proposed changes are
+verified before any fix writes. A direct use-case composition without a verifier can
+skip verification when the setting is false; enabling it without a verifier fails.
+The verifier parses proposed bytes in-process using `nikic/php-parser`,
+without a PHP lint fallback or executing, including, requiring, or autoloading the
+analyzed source. Parser acceptance is not PHP compiler acceptance, semantic validation,
+or a substitute for project tests; detection uses the same parser family, so this is
+not an independent parser check. There is no subprocess isolation or
+timeout: parsing can consume substantial memory or time in the command process, and
+fatal resource exhaustion can terminate it. Use external resource limits and isolation
+appropriate to the input. The existing per-input limits are not peak-memory or runtime
+guarantees.
+
+The concrete `PhpSyntaxVerifier` no longer accepts constructor arguments `phpBinary`, `timeoutSeconds`, and
+`maxOutputBytes`, breaking direct callers that supply them. The
+`SyntaxVerifierInterface` and existing verification status and diagnostic contracts
+remain unchanged.
+
+After `fix`, run `php -l` (or another PHP linter) over the changed files before
+committing. Parser acceptance is not compiler acceptance: `nikic/php-parser` accepts
+some inputs that the PHP compiler rejects, so verification before writes is not a
+substitute for a final lint pass over applied output.
+
 Path and exclusion lists contain at most 1,000 entries. Paths must be valid UTF-8,
 and the resolver limits both supplied and normalized paths to 4,096 bytes, even when
 the JSON Schema validator counts Unicode characters. Parent traversal, control

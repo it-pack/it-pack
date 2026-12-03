@@ -48,7 +48,7 @@ dry-run before enabling fixes; use it in CI once the corresponding behavior is v
 ### Non-goals
 
 - Executing, requiring or autoloading analysed PHP files, including during discovery,
-  detection, preview or rewriting. An optional `php -l` subprocess is syntax-only.
+  detection, preview, rewriting or syntax verification.
 - Replacing DisenchantIt's domain decisions with CLI-specific heuristics.
 - Treating telemetry as the authoritative command result.
 - Claiming cross-file transactional atomicity on a general filesystem.
@@ -198,7 +198,7 @@ opt-in features.
 | Scope               | Deterministic relative paths, includes/excludes, excluded values, test-directory and heredoc controls where exposed. Namespace filters remain unavailable until implemented and tested upstream. |
 | SemConv             | Existing registry merge, collisions, aliasing and preservation of prior entries; deterministic cross-file accumulation. Do not imply enum or flag-set artifacts become SemConv entries.          |
 | Diagnostics         | Candidate location where truly available, classification, selected action, skipped reason and processing errors; never fabricate precise locations.                                              |
-| Verification        | Optional independent syntax check of proposed content and registry; do not claim `php -l` proves semantic correctness or executes project tests.                                                 |
+| Verification        | Verify proposed content before writes; the parser-only check is not independent of detection and does not guarantee compiler acceptance or semantic correctness.                                   |
 | Execution recording | Support a no-op default and optional recorder, subject to boundedness and redaction; artifacts are not the primary report.                                                                       |
 
 Some controls are not configurable through `DisenchanterFactory::create()` today.
@@ -291,9 +291,10 @@ Proposed JSON configuration, subject to the final schema and adapter capabilitie
    collisions, conflicting destinations and inconsistent changes before writing.
    Compare original/proposed bytes, make a deterministic plan and validate results.
    If a plan exceeds resource limits, fail explicitly, not partially.
-5. Optionally syntax-check staged output through an isolated subprocess with an
-   argument vector, timeout and bounded output. The process must not run source. A
-   parse, lint, SemConv or planning failure prevents all writes in the default mode.
+5. Verify proposed output before writes. The standard application factory injects a
+   verifier for check and fix, including dry runs, even when `verification.syntax`
+   is false. Direct use cases without a verifier can skip verification when false,
+   but must fail if it is true. A verification or planning failure prevents writes.
 6. Before each replacement, revalidate file identity, type and content fingerprint;
    reject detected concurrent modification or path/symlink substitution. These checks
    reduce accidental overwrites but do not guarantee race-proof containment. Stage
@@ -311,11 +312,27 @@ Proposed JSON configuration, subject to the final schema and adapter capabilitie
    recovery are not release requirements.
 
 Check, detect and dry-run must not create source, registry, lock, backup or staging
-files in the target tree; if syntax verification needs temporary files, use a private
-temporary area, clean up and document that it is not literally zero filesystem IO.
+files in the target tree. The verifier parses the proposed bytes in-process with
+`nikic/php-parser`, without staging, a lint fallback, or executing or autoloading
+analyzed source.
+
+Parser acceptance is not PHP compiler acceptance, semantic validation, or a project
+test. Because detection uses the same parser family, verification is no longer an
+independent parser check. Removing the subprocess also removes its timeout and process
+isolation; in-process parsing may consume substantial time or memory, and fatal
+resource exhaustion can terminate the command. Input limits do not guarantee peak
+memory or runtime bounds; use appropriate external limits and isolation. The change
+removed `phpBinary`, `timeoutSeconds`, and `maxOutputBytes` from the concrete
+`PhpSyntaxVerifier` constructor, breaking direct callers that pass them, while keeping
+`SyntaxVerifierInterface`, verification status and diagnostics unchanged.
+
 No changes to analyzed source can be considered verified until preview/fix parity,
-lint and idempotency tests pass. A diff view is a future option, not an initial-release
-requirement.
+verification and idempotency tests pass. A diff view is a future option, not an
+initial-release requirement.
+
+After `fix`, run `php -l` over the applied files before committing. Parser acceptance
+is not PHP compiler acceptance, so the in-process verifier is not a substitute for a
+final lint pass over applied output.
 
 ## 8. Reporting, Security And Operations
 
@@ -466,8 +483,8 @@ marking incomplete analysis clean.
 1. Implement one shared plan function that computes proposed source bytes without
    writes, including SDK promotion targets and opt-in FQCN behavior. Define a reliable
    change predicate based on final content, not merely candidates or recorder events.
-2. Implement check, fix dry-run and fix from the same plan; add optional syntax
-   verification and guarded per-file replacement. Respect stated exit precedence.
+2. Implement check, fix dry-run and fix from the same plan; verify proposed changes
+   as described in section 7 and use guarded per-file replacement. Respect exit precedence.
 3. Test golden preview/fix byte parity, no-change behavior, idempotency, original
    exceptions, failed verification, races and interrupted/failed writes.
 
@@ -516,8 +533,8 @@ approve the package and any cross-package contract changes.
 | CLI subprocess  | Real executable, help/version, argv edge cases, stdout/stderr separation, every exit category, JSON schema, no colors in machine output and CI non-interactivity.                       |
 | Filesystem      | Symlink and traversal attacks, permissions, same-directory staging, concurrent edit and substitution, failed rename/cleanup, interruption, partial application and metadata preservation. |
 | Preview         | Detect/check/dry-run never modify target tree; check and fix plans match; unchanged outputs stay byte-identical; second fix/check clean.                                                      |
-| Security        | Config injection, executable config opt-in, include policy, path escape, secret-bearing literals/config, report/telemetry redaction, bounded output and subprocess timeout.                   |
-| Resilience      | Parse and lint failures, malformed registry, publication failures, cancellation, resource exhaustion and report write errors preserve correct status and original failure.                    |
+| Security        | Config injection, executable config opt-in, include policy, path escape, secret-bearing literals/config, report/telemetry redaction, bounded output and external isolation risks.            |
+| Resilience      | Parse and verification failures, malformed registry, publication failures, cancellation, resource exhaustion and report write errors preserve correct status where recoverable.              |
 | Compatibility   | Supported Linux/PHP matrix from manifests, clean Composer install, independently usable commands, Symfony dependency resolution and supported sibling versions.                               |
 | Quality         | Codeception suites, PHPStan, PHPArkitect, coding style, mutation testing and security audit via actual package scripts; document missing tools or failures.                                   |
 

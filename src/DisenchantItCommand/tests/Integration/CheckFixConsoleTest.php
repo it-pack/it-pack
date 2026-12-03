@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\ConsoleProcess;
 
@@ -126,6 +128,39 @@ final class CheckFixConsoleTest extends TestCase
         self::assertStringContainsString('check: success', $output);
         self::assertStringContainsString('changes: 1', $output);
         self::assertSame(self::SOURCE, file_get_contents($this->root . '/sample.php'));
+    }
+
+    /** @return iterable<string, array{list<string>, ?bool}> */
+    public static function invalidProposalModes(): iterable
+    {
+        yield 'check default' => [['check'], null];
+        yield 'fix default' => [['fix'], null];
+        yield 'dry run default' => [['fix', '--dry-run'], null];
+        yield 'fix syntax disabled' => [['fix', '--config=disenchant.json'], false];
+        yield 'dry run syntax enabled' => [['fix', '--dry-run', '--config=disenchant.json'], true];
+    }
+
+    /** @param list<string> $arguments */
+    #[DataProvider('invalidProposalModes')]
+    #[CodeceptionDataProvider('invalidProposalModes')]
+    public function testInvalidLaterProposalBlocksEveryWrite(array $arguments, ?bool $syntax): void
+    {
+        if ($syntax !== null) {
+            file_put_contents(
+                $this->root . '/disenchant.json',
+                $syntax ? '{"version":1,"verification":{"syntax":true}}' :
+                    '{"version":1,"verification":{"syntax":false}}',
+            );
+        }
+        file_put_contents($this->root . '/a.php', self::SOURCE);
+        file_put_contents($this->root . '/b.php', self::LINT_FAILING_SOURCE);
+        [$exit, $output, $error] = ConsoleProcess::run($this->root, ...[...$arguments, 'a.php', 'b.php']);
+
+        self::assertSame(3, $exit, $error);
+        self::assertStringContainsString('failed', $output);
+        self::assertStringContainsString('could not be verified', $error);
+        self::assertSame(self::SOURCE, file_get_contents($this->root . '/a.php'));
+        self::assertSame(self::LINT_FAILING_SOURCE, file_get_contents($this->root . '/b.php'));
     }
 
     private function writeSource(): void
