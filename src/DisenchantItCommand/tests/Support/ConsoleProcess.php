@@ -31,7 +31,11 @@ final class ConsoleProcess
      */
     public static function runProcess(array $command, ?string $cwd, array $environment, float $timeout): array
     {
-        $process = new Process($command, $cwd, $environment);
+        $process = new Process(
+            $command,
+            $cwd,
+            [...self::isolatedEnvironment(), ...$environment],
+        );
         $process->setTimeout($timeout);
         $process->run();
 

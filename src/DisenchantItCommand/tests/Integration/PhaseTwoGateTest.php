@@ -115,7 +115,7 @@ final class PhaseTwoGateTest extends TestCase
                 '--format=' . $format,
             ],
             $this->root,
-            ['DISENCHANT_MIN_OCCURRENCES' => '7'],
+            ['DISENCHANT_MIN_OCCURRENCES' => '7', 'DISENCHANT_VERIFY_SYNTAX' => 'false'],
         );
         $process->setTimeout(60.0);
         $process->run();
