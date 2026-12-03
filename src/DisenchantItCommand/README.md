@@ -187,7 +187,7 @@ path safety, privacy, or the absence of source execution. It is not a stability 
 both the schema and report format may change.
 
 Detection uses the SDK's `createWithScope()` API, available from
-`it-pack/disenchant-it` 1.2. The declared dependency requires `^1.2`; older SDK releases
+`it-pack/disenchant-it` 1.3. The declared dependency requires `^1.3`; older SDK releases
 allowed by that constraint may not provide the parser-failure contract added in this
 checkout. A compatible released minimum must be established before publication.
 
