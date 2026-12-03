@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Report\VerificationStatus;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
 use ValueError;
@@ -25,13 +26,13 @@ final readonly class CheckUseCase implements UseCaseInterface
         if ($resolved instanceof ResultInterface) {
             return $resolved;
         }
-        [$configuration, $fqcn, $minimum] = $resolved;
+        [$configuration, $fqcn, $minimum, $verifySyntax] = $resolved;
         $sources = $this->readSources($request, $configuration);
         if ($sources instanceof ResultInterface) {
             return $sources;
         }
 
-        return $this->plan($sources, $fqcn, $minimum);
+        return $this->plan($sources, $fqcn, $minimum, $verifySyntax);
     }
 
     private function validateRequest(RequestInterface $request): void
@@ -44,11 +45,21 @@ final readonly class CheckUseCase implements UseCaseInterface
     /**
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
      */
-    private function plan(array $sources, bool $fqcn, int $minimum): ResultInterface
+    private function plan(array $sources, bool $fqcn, int $minimum, bool $verifySyntax): ResultInterface
     {
         $planned = $this->planSources($sources, $fqcn, $minimum);
         if ($planned instanceof ResultInterface) {
             return $planned;
+        }
+        if ($this->exceedsChangeLimit($planned)) {
+            return $this->failure(Status::Failed, DiagnosticCode::PlanLimit);
+        }
+        $verification = $this->verifyProposed($planned['proposed'], $verifySyntax);
+        if ($verification instanceof ResultInterface) {
+            return $verification;
+        }
+        if ($verification === VerificationStatus::Failed) {
+            return $this->verifyFailure($planned);
         }
 
         try {
@@ -57,10 +68,27 @@ final readonly class CheckUseCase implements UseCaseInterface
                 Status::Success,
                 true,
                 counts: ['files' => $planned['files'], 'changes' => count($planned['changes'])],
+                verification: $verification,
                 changes: $planned['changes'],
             );
         } catch (InvalidArgumentException) {
             return $this->failure(Status::Failed, DiagnosticCode::PlanLimit);
         }
+    }
+
+    /**
+     * @param array{changes: list<\ItPack\DisenchantItCommand\Command\Report\Change>, files: int, proposed: array<string, string>} $planned
+     */
+    private function verifyFailure(array $planned): ResultInterface
+    {
+        return $this->resultFactory->withDiagnosticCodes(
+            self::COMMAND,
+            Status::Failed,
+            false,
+            counts: ['files' => $planned['files'], 'changes' => count($planned['changes'])],
+            diagnostics: [DiagnosticCode::VerifyFailed],
+            verification: VerificationStatus::Failed,
+            changes: $planned['changes'],
+        );
     }
 }

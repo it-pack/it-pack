@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Integration;
+
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\TestCase;
+use Tests\Support\ConsoleProcess;
+
+#[CoversNothing]
+final class CheckFixConsoleTest extends TestCase
+{
+    private const string SOURCE = "<?php\n"
+        . "class Example\n"
+        . "{\n"
+        . "    public function value(): string\n"
+        . "    {\n"
+        . "        return \"magic_value\";\n"
+        . "    }\n"
+        . "}\n";
+
+    /**
+     * A single-line class body: the line-based rewriter appends the promoted
+     * constant after the closing brace, so the proposed content does not lint.
+     */
+    private const string LINT_FAILING_SOURCE =
+        '<?php class Example { public function value(): string { return "magic_value"; } }';
+
+    private string $root;
+
+    protected function setUp(): void
+    {
+        $this->root = sys_get_temp_dir() . '/disenchant-checkfix-' . bin2hex(random_bytes(8));
+        mkdir($this->root);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->removeTree($this->root);
+    }
+
+    public function testCheckAndDryRunDoNotWriteAndMatchFix(): void
+    {
+        $this->writeSource();
+        [$checkExit, $checkOut, $checkErr] = ConsoleProcess::run($this->root, 'check', 'sample.php');
+        self::assertSame(1, $checkExit, $checkErr);
+        self::assertStringContainsString('check: success', $checkOut);
+        self::assertStringContainsString('changes: 1', $checkOut);
+        self::assertSame(self::SOURCE, file_get_contents($this->root . '/sample.php'));
+        self::assertSame([], $this->extraFiles());
+
+        [$dryExit, $dryOut, $dryErr] = ConsoleProcess::run($this->root, 'fix', '--dry-run', 'sample.php');
+        self::assertSame(1, $dryExit, $dryErr);
+        self::assertStringContainsString('fix: success', $dryOut);
+        self::assertStringContainsString('changes: 1', $dryOut);
+        self::assertStringContainsString('applied: 0', $dryOut);
+        self::assertSame(self::SOURCE, file_get_contents($this->root . '/sample.php'));
+        self::assertSame([], $this->extraFiles());
+    }
+
+    public function testFixThenSecondFixAndCheckAreClean(): void
+    {
+        $this->writeSource();
+        [$fixExit, $fixOut, $fixErr] = ConsoleProcess::run($this->root, 'fix', 'sample.php');
+        self::assertSame(0, $fixExit, $fixErr);
+        self::assertStringContainsString('fix: success', $fixOut);
+        self::assertStringContainsString('applied: 1', $fixOut);
+        $fixed = file_get_contents($this->root . '/sample.php');
+        self::assertIsString($fixed);
+        self::assertNotSame(self::SOURCE, $fixed);
+        self::assertStringContainsString('const', $fixed);
+
+        [$secondExit, $secondOut, $secondErr] = ConsoleProcess::run($this->root, 'fix', 'sample.php');
+        self::assertSame(0, $secondExit, $secondErr);
+        self::assertStringContainsString('changes: 0', $secondOut);
+        self::assertStringContainsString('applied: 0', $secondOut);
+        self::assertSame($fixed, file_get_contents($this->root . '/sample.php'));
+
+        [$checkExit, $checkOut, $checkErr] = ConsoleProcess::run($this->root, 'check', 'sample.php');
+        self::assertSame(0, $checkExit, $checkErr);
+        self::assertStringContainsString('changes: 0', $checkOut);
+    }
+
+    public function testSyntaxVerificationFailureBlocksFix(): void
+    {
+        file_put_contents($this->root . '/disenchant.json', '{"version":1,"verification":{"syntax":true}}');
+        file_put_contents($this->root . '/sample.php', self::LINT_FAILING_SOURCE);
+        [$exit, $output, $error] = ConsoleProcess::run(
+            $this->root,
+            'fix',
+            '--config=disenchant.json',
+            'sample.php',
+        );
+        self::assertSame(3, $exit, $error);
+        self::assertStringContainsString('fix: failed', $output);
+        self::assertSame(self::LINT_FAILING_SOURCE, file_get_contents($this->root . '/sample.php'));
+        self::assertStringContainsString('could not be verified', $error);
+    }
+
+    public function testSyntaxVerificationPassesForValidProposedContent(): void
+    {
+        file_put_contents($this->root . '/disenchant.json', '{"version":1,"verification":{"syntax":true}}');
+        $this->writeSource();
+        [$exit, $output, $error] = ConsoleProcess::run(
+            $this->root,
+            'check',
+            '--config=disenchant.json',
+            'sample.php',
+        );
+        self::assertSame(1, $exit, $error);
+        self::assertStringContainsString('check: success', $output);
+        self::assertStringContainsString('changes: 1', $output);
+        self::assertSame(self::SOURCE, file_get_contents($this->root . '/sample.php'));
+    }
+
+    private function writeSource(): void
+    {
+        file_put_contents($this->root . '/sample.php', self::SOURCE);
+    }
+
+    /** @return list<string> */
+    private function extraFiles(): array
+    {
+        $entries = array_map(
+            static fn (string $path): string => basename($path),
+            $this->globOrEmpty($this->root . '/*'),
+        );
+        sort($entries);
+
+        return array_values(array_diff($entries, ['sample.php']));
+    }
+
+    private function removeTree(string $path): void
+    {
+        foreach ($this->globOrEmpty($path . '/*') as $entry) {
+            is_dir($entry) ? $this->removeTree($entry) : @unlink($entry);
+        }
+        @rmdir($path);
+    }
+
+    /** @return list<string> */
+    private function globOrEmpty(string $pattern): array
+    {
+        $paths = glob($pattern);
+
+        return is_array($paths) ? $paths : [];
+    }
+}

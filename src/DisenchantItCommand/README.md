@@ -1,11 +1,12 @@
 # DisenchantIt Command
 
 This package contains the in-progress command and console for DisenchantIt. It is
-not ready for production use. `detect` scans source read-only; `check` and `fix`
-still dispatch placeholder handlers that return an error. `config:validate`
-resolves configuration without scanning source, and `config:explain` reports
-redacted effective values and their origins. `init` creates an initial configuration
-without scanning or modifying source.
+not ready for production use. `detect` scans source read-only; `check` reports
+the changes `fix` would make without writing, and `fix` applies them with a
+guarded, per-file atomic replacement. `config:validate` resolves configuration
+without scanning source, and `config:explain` reports redacted effective values
+and their origins. `init` creates an initial configuration without scanning or
+modifying source.
 
 Programmatic console composition can supply an optional SDK execution recorder:
 

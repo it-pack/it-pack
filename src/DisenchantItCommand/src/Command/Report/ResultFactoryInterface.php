@@ -13,6 +13,7 @@ interface ResultFactoryInterface
      * @param list<DiagnosticInterface> $diagnostics
      * @param list<FindingInterface> $findings
      * @param list<ChangeInterface> $changes
+     * @param list<string> $appliedPaths
      */
     public function build(
         CommandName $command,
@@ -25,6 +26,7 @@ interface ResultFactoryInterface
         array $findings = [],
         array $changes = [],
         ?ConfigurationExplanationInterface $configuration = null,
+        array $appliedPaths = [],
     ): ResultInterface;
 
     /**
@@ -32,6 +34,7 @@ interface ResultFactoryInterface
      * @param list<DiagnosticCode> $diagnostics
      * @param list<FindingInterface> $findings
      * @param list<ChangeInterface> $changes
+     * @param list<string> $appliedPaths
      */
     public function withDiagnosticCodes(
         CommandName $command,
@@ -44,5 +47,6 @@ interface ResultFactoryInterface
         array $findings = [],
         array $changes = [],
         ?ConfigurationExplanationInterface $configuration = null,
+        array $appliedPaths = [],
     ): ResultInterface;
 }

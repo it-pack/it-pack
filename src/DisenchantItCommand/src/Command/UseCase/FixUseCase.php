@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Command\UseCase;
 
 use InvalidArgumentException;
+use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
+use ItPack\DisenchantItCommand\Command\Report\Change;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Report\VerificationStatus;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
 use Throwable;
@@ -26,15 +29,13 @@ final readonly class FixUseCase implements UseCaseInterface
         if ($resolved instanceof ResultInterface) {
             return $resolved;
         }
-        [$configuration, $fqcn, $minimum] = $resolved;
+        [$configuration, $fqcn, $minimum, $verifySyntax] = $resolved;
         $sources = $this->readSources($request, $configuration);
         if ($sources instanceof ResultInterface) {
             return $sources;
         }
 
-        $dryRun = $request->dryRun === true;
-
-        return $this->planAndApply($sources, $fqcn, $minimum, $dryRun);
+        return $this->planAndApply($sources, $fqcn, $minimum, $verifySyntax, $request->dryRun === true);
     }
 
     private function validateRequest(RequestInterface $request): void
@@ -45,111 +46,121 @@ final readonly class FixUseCase implements UseCaseInterface
     }
 
     /**
-     * Compute every proposed output first, then apply only after the whole plan
-     * validates; when an apply fails mid-pass, roll back writes already
-     * committed on a best-effort basis.
+     * Compute every proposed output, verify it, then either report (dry-run) or
+     * apply each file with a guarded, same-filesystem atomic replacement. A failed
+     * or interrupted apply stops at the first affected file and reports known
+     * partial application; it never rolls back already-written files.
      *
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
      */
-    private function planAndApply(array $sources, bool $fqcn, int $minimum, bool $dryRun): ResultInterface
-    {
+    private function planAndApply(
+        array $sources,
+        bool $fqcn,
+        int $minimum,
+        bool $verifySyntax,
+        bool $dryRun,
+    ): ResultInterface {
         $planned = $this->planSources($sources, $fqcn, $minimum);
         if ($planned instanceof ResultInterface) {
             return $planned;
         }
-        $changes = $planned['changes'];
-        $files = $planned['files'];
-        /** @var array<string, string> $proposed */
-        $proposed = $planned['proposed'];
-
-        $applied = [];
-        if (!$dryRun) {
-            $applied = $this->applyProposed($sources, $proposed);
-            if ($applied instanceof ResultInterface) {
-                return $applied;
-            }
-        }
-
-        try {
-            return $this->resultFactory->build(
-                self::COMMAND,
-                Status::Success,
-                true,
-                counts: ['files' => $files, 'changes' => count($changes), 'applied' => count($applied)],
-                changes: $changes,
-            );
-        } catch (InvalidArgumentException) {
+        if ($this->exceedsChangeLimit($planned)) {
             return $this->failure(Status::Failed, DiagnosticCode::PlanLimit);
         }
+        $verification = $this->verifyProposed($planned['proposed'], $verifySyntax);
+        if ($verification instanceof ResultInterface) {
+            return $verification;
+        }
+        if ($verification === VerificationStatus::Failed) {
+            return $this->verifyFailure($planned, $verification);
+        }
+        if ($dryRun) {
+            return $this->buildResult(Status::Success, $planned, $verification, 0, ApplicationStatus::NotAttempted);
+        }
+
+        return $this->applyPlan($sources, $planned, $verification);
     }
 
     /**
-     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $applied
-     */
-    private function applyFailure(array $applied, DiagnosticCode $reason): ResultInterface
-    {
-        $rollbackFailed = false;
-        foreach ($applied as $relativePath => $source) {
-            $target = $this->root . '/' . $relativePath;
-            if ($this->apply($target, $source['content'], $source['mode']) instanceof DiagnosticCode) {
-                $rollbackFailed = true;
-            }
-        }
-
-        $diagnostics = [DiagnosticCode::ApplyFailed, $reason];
-        if ($rollbackFailed) {
-            $diagnostics[] = DiagnosticCode::RollbackFailed;
-        }
-        return $this->resultFactory->withDiagnosticCodes(
-            self::COMMAND,
-            Status::Failed,
-            false,
-            diagnostics: $diagnostics,
-        );
-    }
-
-    /**
-     * @param array<string, string> $proposed
+     * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
-     * @return array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}>|ResultInterface
      */
-    private function applyProposed(
-        array $sources,
-        array $proposed,
-    ): array|ResultInterface {
+    private function applyPlan(array $sources, array $planned, VerificationStatus $verification): ResultInterface
+    {
+        $outcome = $this->applyProposed($sources, $planned['proposed']);
+        if ($outcome['failure'] === null) {
+            return $this->buildResult(
+                Status::Success,
+                $planned,
+                $verification,
+                count($outcome['applied']),
+                ApplicationStatus::Complete,
+            );
+        }
+
+        return $this->partialResult($planned, $verification, $outcome);
+    }
+
+    /**
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array<string, string> $proposed
+     * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}
+     */
+    private function applyProposed(array $sources, array $proposed): array
+    {
         $applied = [];
         foreach ($proposed as $relativePath => $rewritten) {
-            $source = $sources[$relativePath];
-            try {
-                $this->reader->assertUnchanged($relativePath, $source, $this->limits->maxFileBytes);
-            } catch (Throwable) {
-                return $this->applyFailure($applied, DiagnosticCode::ApplyCheckFailed);
+            if ($this->interrupted()) {
+                return $this->outcome($applied, DiagnosticCode::Interrupted, true);
             }
-            $target = $this->root . '/' . $relativePath;
-            $failure = $this->apply($target, $rewritten, $source['mode']);
+            $failure = $this->applyOne($relativePath, $rewritten, $sources[$relativePath]);
             if ($failure instanceof DiagnosticCode) {
-                return $this->applyFailure($applied, $failure);
+                return $this->outcome($applied, $failure, false);
             }
-            $applied[$relativePath] = $source;
+            $applied[$relativePath] = true;
         }
 
-        return $applied;
+        return $this->outcome($applied, null, false);
     }
 
     /**
-     * Atomically replace $target with $bytes by writing a sibling temp file and
-     * renaming it over the target, so a crash or short write never truncates the
-     * original source. The temp file inherits the original permission bits so the
-     * rename does not silently change the target's mode.
+     * @param array<string, true> $applied
+     * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}
+     */
+    private function outcome(array $applied, ?DiagnosticCode $failure, bool $interrupted): array
+    {
+        return ['applied' => array_keys($applied), 'failure' => $failure, 'interrupted' => $interrupted];
+    }
+
+    /**
+     * @param array{content: string, fingerprint: string, device: int, inode: int, mode: int} $source
+     */
+    private function applyOne(string $relativePath, string $rewritten, array $source): ?DiagnosticCode
+    {
+        try {
+            $this->reader->assertUnchanged($relativePath, $source, $this->limits->maxFileBytes);
+        } catch (Throwable) {
+            return DiagnosticCode::ApplyCheckFailed;
+        }
+
+        return $this->apply($this->root . '/' . $relativePath, $rewritten, $source['mode']);
+    }
+
+    /**
+     * Atomically replace $target with $bytes by writing a sibling temp file in the
+     * destination directory (so the rename stays on one filesystem) and renaming it
+     * over the target. The temp file inherits the original permission bits. There is
+     * no fallback to another filesystem; a staging failure is reported.
      */
     private function apply(string $target, string $bytes, int $mode): ?DiagnosticCode
     {
         $temporary = false;
         try {
-            $temporary = @tempnam(sys_get_temp_dir(), 'disenchant-');
+            $temporary = @tempnam(dirname($target), '.disenchant-');
             if ($temporary === false) {
                 return DiagnosticCode::ApplyTempFailed;
             }
+
             return $this->writeAndRenameTempFile($temporary, $bytes, $target, $mode);
         } catch (Throwable) {
             return DiagnosticCode::ApplyTempFailed;
@@ -170,6 +181,7 @@ final readonly class FixUseCase implements UseCaseInterface
         if (!@chmod($temporary, $mode & 0o7777)) {
             return DiagnosticCode::ApplyModeFailed;
         }
+
         return @rename($temporary, $target) ? null : DiagnosticCode::ApplyRenameFailed;
     }
 
@@ -179,8 +191,97 @@ final readonly class FixUseCase implements UseCaseInterface
             try {
                 @unlink($temporary);
             } catch (Throwable) {
-                // Cleanup must not interrupt rollback or replace the apply failure.
+                // Cleanup must not replace the apply failure.
             }
         }
+    }
+
+    /**
+     * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
+     */
+    private function buildResult(
+        Status $status,
+        array $planned,
+        VerificationStatus $verification,
+        int $applied,
+        ApplicationStatus $application,
+    ): ResultInterface {
+        try {
+            return $this->resultFactory->build(
+                self::COMMAND,
+                $status,
+                true,
+                counts: [
+                    'files' => $planned['files'],
+                    'changes' => count($planned['changes']),
+                    'applied' => $applied,
+                ],
+                verification: $verification,
+                application: $application,
+                changes: $planned['changes'],
+            );
+        } catch (InvalidArgumentException) {
+            return $this->failure(Status::Failed, DiagnosticCode::PlanLimit);
+        }
+    }
+
+    /**
+     * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
+     * @param array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool} $outcome
+     */
+    private function partialResult(
+        array $planned,
+        VerificationStatus $verification,
+        array $outcome,
+    ): ResultInterface {
+        $status = $outcome['interrupted'] ? Status::Interrupted : Status::Failed;
+        $application = $outcome['applied'] === []
+            ? ApplicationStatus::NotAttempted
+            : ApplicationStatus::Partial;
+
+        return $this->resultFactory->withDiagnosticCodes(
+            self::COMMAND,
+            $status,
+            false,
+            counts: [
+                'files' => $planned['files'],
+                'changes' => count($planned['changes']),
+                'applied' => count($outcome['applied']),
+            ],
+            diagnostics: $this->partialDiagnostics($outcome),
+            verification: $verification,
+            application: $application,
+            changes: $planned['changes'],
+            appliedPaths: $outcome['applied'],
+        );
+    }
+
+    /**
+     * @param array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool} $outcome
+     * @return list<DiagnosticCode>
+     */
+    private function partialDiagnostics(array $outcome): array
+    {
+        if ($outcome['interrupted']) {
+            return [DiagnosticCode::Interrupted];
+        }
+
+        return [DiagnosticCode::ApplyFailed, $outcome['failure'] ?? DiagnosticCode::Internal];
+    }
+
+    /**
+     * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
+     */
+    private function verifyFailure(array $planned, VerificationStatus $verification): ResultInterface
+    {
+        return $this->resultFactory->withDiagnosticCodes(
+            self::COMMAND,
+            Status::Failed,
+            false,
+            counts: ['files' => $planned['files'], 'changes' => count($planned['changes']), 'applied' => 0],
+            diagnostics: [DiagnosticCode::VerifyFailed],
+            verification: $verification,
+            changes: $planned['changes'],
+        );
     }
 }

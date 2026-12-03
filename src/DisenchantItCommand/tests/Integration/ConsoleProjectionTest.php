@@ -22,6 +22,7 @@ use ItPack\CommandIt\Domain\CommandInput;
 use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
 use ItPack\DisenchantItCommand\Command\Dispatch\Handler;
 use ItPack\DisenchantItCommand\Command\Dispatch\Registration;
+use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
 use ItPack\DisenchantItCommand\Command\Report\Change;
 use ItPack\DisenchantItCommand\Command\Report\ChangeInterface;
 use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanationInterface;
@@ -33,6 +34,7 @@ use ItPack\DisenchantItCommand\Command\Report\FindingInterface;
 use ItPack\DisenchantItCommand\Command\Report\Result;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Report\VerificationStatus;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\Request;
 use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
@@ -174,6 +176,10 @@ final class ConsoleProjectionTest extends TestCase
             public array $changes { get => $this->base->changes; }
 
             public ?ConfigurationExplanationInterface $configuration { get => $this->base->configuration; }
+
+            public VerificationStatus $verification { get => $this->base->verification; }
+
+            public ApplicationStatus $application { get => $this->base->application; }
 
             public function __construct(private readonly Result $base)
             {

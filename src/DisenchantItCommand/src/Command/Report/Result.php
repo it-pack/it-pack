@@ -9,11 +9,9 @@ use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 
 /** Provisional v1 outcome. Counts are partial when complete is false. */
-final readonly class Result implements ResultInterface, ConsoleReportLimitInterface
+final readonly class Result implements ResultInterface, ConsoleReportLimitInterface, AppliedPathsInterface
 {
     use ReportMetadataValidation;
-
-    private const int MAX_CHANGES = 1000;
 
     private const int MAX_COUNTS = 32;
 
@@ -22,6 +20,7 @@ final readonly class Result implements ResultInterface, ConsoleReportLimitInterf
      * @param list<DiagnosticInterface> $diagnostics
      * @param list<FindingInterface> $findings
      * @param list<ChangeInterface> $changes
+     * @param list<string> $appliedPaths
      */
     public function __construct(
         public CommandName $command,
@@ -36,6 +35,7 @@ final readonly class Result implements ResultInterface, ConsoleReportLimitInterf
         public ?ConfigurationExplanationInterface $configuration = null,
         public string $outputFormat = OutputFormat::DEFAULT,
         public int $consoleReportMaxBytes = ConsoleReportLimitInterface::DEFAULT_BYTES,
+        public array $appliedPaths = [],
     ) {
         if ($consoleReportMaxBytes < 1 || $consoleReportMaxBytes > ConsoleReportLimitInterface::MAX_BYTES) {
             throw new InvalidArgumentException('Invalid console report limit.');
@@ -47,6 +47,7 @@ final readonly class Result implements ResultInterface, ConsoleReportLimitInterf
         $this->validateFindings($findings);
         $this->validateChanges($changes);
         $this->validateCounts($counts);
+        $this->validateAppliedPaths($appliedPaths);
         $this->validateSuccess($status, $complete, $diagnostics, $verification, $application);
     }
 
@@ -99,6 +100,17 @@ final readonly class Result implements ResultInterface, ConsoleReportLimitInterf
         }
     }
 
+    /** @param array<mixed> $appliedPaths */
+    private function validateAppliedPaths(array $appliedPaths): void
+    {
+        if (
+            !array_is_list($appliedPaths)
+            || array_any($appliedPaths, static fn (mixed $p): bool => !is_string($p) || !self::isSafePath($p))
+        ) {
+            throw new InvalidArgumentException('Applied paths must be a list of relative paths.');
+        }
+    }
+
     private function isValidCount(mixed $key, mixed $count): bool
     {
         return is_string($key) && self::isSafeIdentifier($key) && is_int($count) && $count >= 0;
@@ -144,6 +156,9 @@ final readonly class Result implements ResultInterface, ConsoleReportLimitInterf
         ];
         if ($this->configuration instanceof ConfigurationExplanationInterface) {
             $result['configuration'] = $this->configuration;
+        }
+        if ($this->appliedPaths !== []) {
+            $result['appliedPaths'] = $this->appliedPaths;
         }
 
         return $result;

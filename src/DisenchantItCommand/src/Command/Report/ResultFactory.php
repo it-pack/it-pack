@@ -28,6 +28,7 @@ final readonly class ResultFactory implements ResultFactoryInterface
      * @param list<DiagnosticInterface> $diagnostics
      * @param list<FindingInterface> $findings
      * @param list<ChangeInterface> $changes
+     * @param list<string> $appliedPaths
      */
     public function build(
         CommandName $command,
@@ -40,6 +41,7 @@ final readonly class ResultFactory implements ResultFactoryInterface
         array $findings = [],
         array $changes = [],
         ?ConfigurationExplanationInterface $configuration = null,
+        array $appliedPaths = [],
     ): ResultInterface {
         if (count($diagnostics) > $this->maxDiagnostics) {
             return $this->withDiagnosticCodes(
@@ -63,6 +65,7 @@ final readonly class ResultFactory implements ResultFactoryInterface
             $configuration,
             $this->outputFormat,
             $this->consoleReportMaxBytes,
+            $appliedPaths,
         );
     }
 
@@ -71,6 +74,7 @@ final readonly class ResultFactory implements ResultFactoryInterface
      * @param list<DiagnosticCode> $diagnostics
      * @param list<FindingInterface> $findings
      * @param list<ChangeInterface> $changes
+     * @param list<string> $appliedPaths
      */
     public function withDiagnosticCodes(
         CommandName $command,
@@ -84,6 +88,7 @@ final readonly class ResultFactory implements ResultFactoryInterface
         array $findings = [],
         array $changes = [],
         ?ConfigurationExplanationInterface $configuration = null,
+        array $appliedPaths = [],
     ): ResultInterface {
         return $this->build(
             $command,
@@ -99,6 +104,7 @@ final readonly class ResultFactory implements ResultFactoryInterface
             $findings,
             $changes,
             $configuration,
+            $appliedPaths,
         );
     }
 }

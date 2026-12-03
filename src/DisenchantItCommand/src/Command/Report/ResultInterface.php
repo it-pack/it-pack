@@ -20,6 +20,8 @@ interface ResultInterface extends JsonSerializable
 
     public const int MAX_DIAGNOSTICS = 1000;
 
+    public const int MAX_CHANGES = 1000;
+
     public CommandName $command { get; }
 
     public Status $status { get; }
@@ -41,6 +43,10 @@ interface ResultInterface extends JsonSerializable
     public array $changes { get; }
 
     public ?ConfigurationExplanationInterface $configuration { get; }
+
+    public VerificationStatus $verification { get; }
+
+    public ApplicationStatus $application { get; }
 
     /** @return array<string, mixed> */
     public function jsonSerialize(): array;

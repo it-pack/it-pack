@@ -812,14 +812,12 @@ in `FixUseCase` were corrected to match the implemented behavior.
   (maxFiles, maxFileBytes, maxTotalBytes, maxEntries) gates discovery and reading;
   `InputLimitException` maps to `DiagnosticCode::InputLimit`. `FixUseCase` computes
   every proposed output in a first pass; if any proposed output exceeds an applicable
-  limit, planning fails before any write is committed. A mid-plan `ParseFailed`
-  never leaves a partially-applied tree, and an apply-phase failure rolls back
-  writes already committed via `SourceReaderInterface::assertUnchanged()` re-
-  validation and atomic `rename()` rollback. Each write re-validates the file via
-  `SourceReaderInterface::assertUnchanged()` and replaces it atomically (sibling
-  temp file + `rename()`), verifying the byte count. **Note:** an unconditional
-  rollback would overwrite a concurrently edited file; the checklist explicitly
-  says not to perform automatic rollback in that case.
+  limit, planning fails before any write is committed. Each write re-validates the file
+  via `SourceReaderInterface::assertUnchanged()` and replaces it atomically (sibling
+  temp file created in the destination directory + `rename()`), verifying the byte
+  count. An apply-phase failure stops at the affected file and reports explicit
+  partial application with affected/applied paths; it never rolls back already-written
+  files and does not claim cross-file atomicity.
 - [x] Ensure check and dry-run produce the same proposed content as fix on unchanged
   input; do not equate the SDK's recorded dry-run plan with a textual final diff.
   `CheckUseCase` plans without writing; `FixUseCase` with `dryRun: true` plans without
@@ -831,34 +829,34 @@ in `FixUseCase` were corrected to match the implemented behavior.
 
 ### 4.2 Verify And Apply
 
-- [ ] Add optional syntax verification for proposed content using an isolated `php -l`
+- [x] Add optional syntax verification for proposed content using an isolated `php -l`
   subprocess, argument vector, timeout and bounded output; never execute the source.
-- [ ] Use a private temporary area for any read-only verification files, clean it up and
+- [x] Use a private temporary area for any read-only verification files, clean it up and
   document that verification can still perform filesystem IO outside the target tree.
-- [ ] Fingerprint original files; preserve encoding, newlines, permissions and relevant
+- [x] Fingerprint original files; preserve encoding, newlines, permissions and relevant
   metadata where supported, and reject inputs that cannot be handled safely.
-- [ ] Revalidate identity, type, path and fingerprint immediately before replacement;
+- [x] Revalidate identity, type, path and fingerprint immediately before replacement;
   reject detected concurrent edits and path or symlink substitution without claiming
   protection against a determined concurrent attacker.
-- [ ] Stage with restrictive permissions in the destination directory, flush as
+- [x] Stage with restrictive permissions in the destination directory, flush as
   supported and use same-filesystem atomic rename; refuse unsafe fallback by default.
-- [ ] Define write order, interruption handling and explicit partial-application
+- [x] Define write order, interruption handling and explicit partial-application
   reporting. Do not claim cross-file atomicity or perform automatic rollback.
-- [ ] Preserve original business exceptions and map processing, verification, IO and
+- [x] Preserve original business exceptions and map processing, verification, IO and
   output failures to the approved precedence and exit codes.
 
 ### 4.3 Prove Safety
 
-- [ ] Test golden check/dry-run/fix byte parity on unchanged inputs, no-change behavior,
+- [x] Test golden check/dry-run/fix byte parity on unchanged inputs, no-change behavior,
   successful fix, second fix and subsequent clean check.
-- [ ] Test parse and syntax failures, file races, substitution, permissions, failed
+- [x] Test parse and syntax failures, file races, substitution, permissions, failed
   staging/rename/cleanup, interruption, metadata preservation and partial writes.
-- [ ] Document Linux support, platform-specific guarantees, non-atomic multi-file
+- [x] Document Linux support, platform-specific guarantees, non-atomic multi-file
   behavior and the distinction between syntax verification and consumer-owned tests.
 
 **Gate**
 
-- [ ] Check and dry-run do not mutate the target tree and match fix on unchanged input;
+- [x] Check and dry-run do not mutate the target tree and match fix on unchanged input;
   verification, idempotency, race and failure tests pass with explicit failure status.
 
 ## Phase 5: SemConv And Supported Feature Parity

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Command;
 
+use Closure;
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use InvalidArgumentException;
 use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
@@ -12,10 +13,13 @@ use ItPack\DisenchantIt\Contract\DisenchanterInterface;
 use ItPack\DisenchantIt\Exception\ParseFailureException;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
+use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
+use ItPack\DisenchantItCommand\Command\Report\AppliedPathsInterface;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticInterface;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
 use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Report\VerificationStatus;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\Request;
 use ItPack\DisenchantItCommand\Command\UseCase\CheckUseCase;
@@ -29,6 +33,8 @@ use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryInterface;
 use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
+use ItPack\DisenchantItCommand\Contract\SyntaxVerifierInterface;
+use ItPack\DisenchantItCommand\Contract\VerificationException;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use JsonSchema\Validator;
 use LogicException;
@@ -327,10 +333,14 @@ final class CheckFixUseCaseTest extends TestCase
         self::assertSame('example.php', $serialized['path']);
     }
 
-    public function testApplyFailureRollsBackCommittedWrites(): void
+    public function testApplyFailureReportsPartialApplicationWithoutRollback(): void
     {
-        $contentA = "<?php\nclass A {\n    public function value(): string { return 'private_token'; }\n}\n";
-        $contentB = "<?php\nclass B {\n    public function value(): string { return 'private_token'; }\n}\n";
+        $root = sys_get_temp_dir() . '/disenchant-test-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $contentA = self::sourceWithToken();
+        $contentB = self::sourceWithToken();
+        file_put_contents($root . '/a.php', $contentA);
+        file_put_contents($root . '/b.php', $contentB);
         $sources = [
             'a.php' => ['content' => $contentA, 'fingerprint' => 'abc', 'mode' => 0o100644],
             'b.php' => ['content' => $contentB, 'fingerprint' => 'def', 'mode' => 0o100644],
@@ -342,66 +352,12 @@ final class CheckFixUseCaseTest extends TestCase
         $reader = self::createStub(SourceReaderInterface::class);
         $reader->method('read')->willReturn($sources);
         $reader->method('assertUnchanged')->willReturnCallback(
-            static function (string $path, array $snapshot, int $maxFileBytes): void {
+            static function (string $path): void {
                 if ($path === 'b.php') {
                     throw new RuntimeException('secret');
                 }
             },
         );
-        $disenchanter = self::createStub(DisenchanterInterface::class);
-        $disenchanter->method('rewrite')->willReturnCallback(static function (string $content): string {
-            if (!str_contains($content, 'private_token')) {
-                return $content;
-            }
-
-            return str_replace("return 'private_token';", 'return self::TOKEN;', $content)
-                . "\n    private const TOKEN = 'private_token';";
-        });
-        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
-        $detectorFactory->method('buildWithScope')->willReturn($disenchanter);
-
-        $useCase = new FixUseCase(
-            $this->resolver(),
-            $factory,
-            $reader,
-            $detectorFactory,
-            sys_get_temp_dir(),
-            sys_get_temp_dir(),
-            resultFactory: new ResultFactory('text'),
-        );
-        $result = $useCase(new Request(CommandName::Fix, ['a.php', 'b.php']));
-
-        self::assertSame(Status::Failed, $result->status);
-        self::assertSame(DiagnosticCode::ApplyFailed, $result->diagnostics[0]->code);
-        self::assertSame(DiagnosticCode::ApplyCheckFailed, $result->diagnostics[1]->code);
-        self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
-        self::assertSame($contentA, (string) file_get_contents('/tmp/a.php'));
-        @unlink('/tmp/a.php');
-    }
-
-    public function testRollbackContinuesAfterFailureAndReportsSafeDiagnostics(): void
-    {
-        $root = sys_get_temp_dir() . '/disenchant-test-' . bin2hex(random_bytes(8));
-        mkdir($root);
-        $content = self::sourceWithToken();
-        $sources = [];
-        foreach (['a.php', 'b.php', 'c.php'] as $path) {
-            file_put_contents($root . '/' . $path, $content);
-            $sources[$path] = ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644];
-        }
-        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
-        $discovery->method('discover')->willReturn(array_keys($sources));
-        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
-        $factory->method('build')->willReturn($discovery);
-        $reader = self::createStub(SourceReaderInterface::class);
-        $reader->method('read')->willReturn($sources);
-        $reader->method('assertUnchanged')->willReturnCallback(static function (string $path) use ($root): void {
-            if ($path === 'c.php') {
-                unlink($root . '/a.php');
-                mkdir($root . '/a.php');
-                throw new RuntimeException('secret diagnostic');
-            }
-        });
         $disenchanter = self::createStub(DisenchanterInterface::class);
         $disenchanter->method('rewrite')->willReturn($this->tokenRewrittenSource());
         $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
@@ -414,42 +370,208 @@ final class CheckFixUseCaseTest extends TestCase
                 $detectorFactory,
                 $root,
                 $root,
-                new ResultFactory('text'),
-            )(new Request(CommandName::Fix));
+                resultFactory: new ResultFactory('text'),
+            )(new Request(CommandName::Fix, ['a.php', 'b.php']));
+
             self::assertSame(Status::Failed, $result->status);
+            self::assertSame(ApplicationStatus::Partial, $result->application);
+            self::assertSame(1, $result->counts['applied'] ?? 0);
             self::assertSame(
-                [DiagnosticCode::ApplyFailed, DiagnosticCode::ApplyCheckFailed, DiagnosticCode::RollbackFailed],
+                [DiagnosticCode::ApplyFailed, DiagnosticCode::ApplyCheckFailed],
                 array_map(
                     static fn (DiagnosticInterface $diagnostic): DiagnosticCode => $diagnostic->code,
                     $result->diagnostics,
                 ),
             );
-            self::assertSame($content, file_get_contents($root . '/b.php'));
+            self::assertSame($this->tokenRewrittenSource(), (string) file_get_contents($root . '/a.php'));
+            self::assertSame($contentB, (string) file_get_contents($root . '/b.php'));
+            self::assertInstanceOf(AppliedPathsInterface::class, $result);
+            self::assertSame(['a.php'], $result->appliedPaths);
             $encoded = (string) json_encode($result);
             self::assertStringNotContainsString('secret', $encoded);
             self::assertStringNotContainsString('private_token', $encoded);
-            self::assertStringNotContainsString($root, $encoded);
         } finally {
-            rmdir($root . '/a.php');
-            unlink($root . '/b.php');
-            unlink($root . '/c.php');
-            rmdir($root);
+            @unlink($root . '/a.php');
+            @unlink($root . '/b.php');
+            @rmdir($root);
         }
+    }
+
+    public function testApplyFailureAtFirstFileReportsNotAttempted(): void
+    {
+        $root = sys_get_temp_dir() . '/disenchant-test-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $content = self::sourceWithToken();
+        file_put_contents($root . '/a.php', $content);
+        $sources = ['a.php' => ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644]];
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['a.php']);
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn($sources);
+        $reader->method('assertUnchanged')->willThrowException(new RuntimeException('secret'));
+        $disenchanter = self::createStub(DisenchanterInterface::class);
+        $disenchanter->method('rewrite')->willReturn($this->tokenRewrittenSource());
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $detectorFactory->method('buildWithScope')->willReturn($disenchanter);
+        try {
+            $result = new FixUseCase(
+                $this->resolver(),
+                $factory,
+                $reader,
+                $detectorFactory,
+                $root,
+                $root,
+                resultFactory: new ResultFactory('text'),
+            )(new Request(CommandName::Fix));
+
+            self::assertSame(Status::Failed, $result->status);
+            self::assertSame(ApplicationStatus::NotAttempted, $result->application);
+            self::assertSame(0, $result->counts['applied'] ?? -1);
+            self::assertSame($content, (string) file_get_contents($root . '/a.php'));
+            self::assertStringNotContainsString('secret', (string) json_encode($result));
+        } finally {
+            @unlink($root . '/a.php');
+            @rmdir($root);
+        }
+    }
+
+    public function testInterruptionReportsInterruptedPartialApplication(): void
+    {
+        $root = sys_get_temp_dir() . '/disenchant-test-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $content = self::sourceWithToken();
+        $sources = [];
+        foreach (['a.php', 'b.php'] as $path) {
+            file_put_contents($root . '/' . $path, $content);
+            $sources[$path] = ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644];
+        }
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['a.php', 'b.php']);
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn($sources);
+        $disenchanter = self::createStub(DisenchanterInterface::class);
+        $disenchanter->method('rewrite')->willReturn($this->tokenRewrittenSource());
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $detectorFactory->method('buildWithScope')->willReturn($disenchanter);
+        $calls = 0;
+        $interrupt = static function () use (&$calls): bool {
+            return ++$calls > 1;
+        };
+        try {
+            $result = new FixUseCase(
+                $this->resolver(),
+                $factory,
+                $reader,
+                $detectorFactory,
+                $root,
+                $root,
+                resultFactory: new ResultFactory('text'),
+                interrupt: $interrupt,
+            )(new Request(CommandName::Fix));
+
+            self::assertSame(Status::Interrupted, $result->status);
+            self::assertSame(ApplicationStatus::Partial, $result->application);
+            self::assertSame(1, $result->counts['applied'] ?? 0);
+            self::assertSame([DiagnosticCode::Interrupted], array_map(
+                static fn (DiagnosticInterface $diagnostic): DiagnosticCode => $diagnostic->code,
+                $result->diagnostics,
+            ));
+            self::assertSame($this->tokenRewrittenSource(), (string) file_get_contents($root . '/a.php'));
+            self::assertSame($content, (string) file_get_contents($root . '/b.php'));
+        } finally {
+            @unlink($root . '/a.php');
+            @unlink($root . '/b.php');
+            @rmdir($root);
+        }
+    }
+
+    public function testCheckVerificationFailureReportsVerifyFailed(): void
+    {
+        $sources = ['example.php' => ['content' => self::sourceWithToken(), 'fingerprint' => 'abc']];
+        $verifier = self::createStub(SyntaxVerifierInterface::class);
+        $verifier->method('isSyntaxValid')->willReturn(false);
+        $useCase = $this->buildUseCase(CommandName::Check, $sources, verifySyntax: true, verifier: $verifier);
+        $result = $useCase(new Request(CommandName::Check));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertFalse($result->complete);
+        self::assertSame(VerificationStatus::Failed, $result->verification);
+        self::assertSame(DiagnosticCode::VerifyFailed, $result->diagnostics[0]->code);
+    }
+
+    public function testFixVerificationFailureDoesNotWrite(): void
+    {
+        $root = sys_get_temp_dir() . '/disenchant-test-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $content = self::sourceWithToken();
+        file_put_contents($root . '/a.php', $content);
+        $sources = ['a.php' => ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644]];
+        $verifier = self::createStub(SyntaxVerifierInterface::class);
+        $verifier->method('isSyntaxValid')->willReturn(false);
+        $useCase = $this->buildUseCase(
+            CommandName::Fix,
+            $sources,
+            $root,
+            verifySyntax: true,
+            verifier: $verifier,
+        );
+        try {
+            $result = $useCase(new Request(CommandName::Fix));
+
+            self::assertSame(Status::Failed, $result->status);
+            self::assertSame(VerificationStatus::Failed, $result->verification);
+            self::assertSame(ApplicationStatus::NotAttempted, $result->application);
+            self::assertSame(DiagnosticCode::VerifyFailed, $result->diagnostics[0]->code);
+            self::assertSame($content, (string) file_get_contents($root . '/a.php'));
+        } finally {
+            @unlink($root . '/a.php');
+            @rmdir($root);
+        }
+    }
+
+    public function testCheckVerificationPassedReportsStatus(): void
+    {
+        $sources = ['example.php' => ['content' => self::sourceWithToken(), 'fingerprint' => 'abc']];
+        $verifier = self::createStub(SyntaxVerifierInterface::class);
+        $verifier->method('isSyntaxValid')->willReturn(true);
+        $useCase = $this->buildUseCase(CommandName::Check, $sources, verifySyntax: true, verifier: $verifier);
+        $result = $useCase(new Request(CommandName::Check));
+
+        self::assertSame(Status::Success, $result->status);
+        self::assertTrue($result->complete);
+        self::assertSame(VerificationStatus::Passed, $result->verification);
+    }
+
+    public function testVerificationInfrastructureFailureMapsToVerifyFailed(): void
+    {
+        $sources = ['example.php' => ['content' => self::sourceWithToken(), 'fingerprint' => 'abc']];
+        $verifier = self::createStub(SyntaxVerifierInterface::class);
+        $verifier->method('isSyntaxValid')->willThrowException(new VerificationException('secret'));
+        $useCase = $this->buildUseCase(CommandName::Check, $sources, verifySyntax: true, verifier: $verifier);
+        $result = $useCase(new Request(CommandName::Check));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::VerifyFailed, $result->diagnostics[0]->code);
+        self::assertStringNotContainsString('secret', (string) json_encode($result));
     }
 
     public function testApplyRenameFailureReportsSafeStage(): void
     {
         $root = sys_get_temp_dir() . '/disenchant-test-' . bin2hex(random_bytes(8));
         mkdir($root);
-        mkdir($root . '/secret.php');
+        mkdir($root . '/target.php');
         $source = self::sourceWithToken();
         $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
-        $discovery->method('discover')->willReturn(['secret.php']);
+        $discovery->method('discover')->willReturn(['target.php']);
         $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
         $factory->method('build')->willReturn($discovery);
         $reader = self::createStub(SourceReaderInterface::class);
         $reader->method('read')->willReturn([
-            'secret.php' => ['content' => $source, 'fingerprint' => 'abc', 'mode' => 0o100644],
+            'target.php' => ['content' => $source, 'fingerprint' => 'abc', 'mode' => 0o100644],
         ]);
         $disenchanter = self::createStub(DisenchanterInterface::class);
         $disenchanter->method('rewrite')->willReturn($this->tokenRewrittenSource());
@@ -468,11 +590,112 @@ final class CheckFixUseCaseTest extends TestCase
             self::assertSame(Status::Failed, $result->status);
             self::assertSame(DiagnosticCode::ApplyFailed, $result->diagnostics[0]->code);
             self::assertSame(DiagnosticCode::ApplyRenameFailed, $result->diagnostics[1]->code);
-            self::assertStringNotContainsString('secret', (string) json_encode($result));
-            self::assertStringNotContainsString('private_token', (string) json_encode($result));
+            $encoded = (string) json_encode($result);
+            self::assertStringNotContainsString('private_token', $encoded);
+            self::assertStringNotContainsString($root, $encoded);
         } finally {
-            rmdir($root . '/secret.php');
+            rmdir($root . '/target.php');
             rmdir($root);
+        }
+    }
+
+    public function testFixAppliesSuccessfullyAndReportsComplete(): void
+    {
+        $root = sys_get_temp_dir() . '/disenchant-test-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $content = self::sourceWithToken();
+        file_put_contents($root . '/a.php', $content);
+        $sources = ['a.php' => ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644]];
+        $useCase = $this->buildUseCase(CommandName::Fix, $sources, $root);
+        try {
+            $result = $useCase(new Request(CommandName::Fix));
+
+            self::assertSame(Status::Success, $result->status);
+            self::assertTrue($result->complete);
+            self::assertSame(ApplicationStatus::Complete, $result->application);
+            self::assertSame(1, $result->counts['applied'] ?? 0);
+            $written = (string) file_get_contents($root . '/a.php');
+            self::assertNotSame($content, $written);
+            self::assertStringContainsString('self::TOKEN', $written);
+            self::assertStringContainsString('private const TOKEN', $written);
+        } finally {
+            @unlink($root . '/a.php');
+            @rmdir($root);
+        }
+    }
+
+    public function testFixResolvesConfigurationErrorsWithoutSourceAccess(): void
+    {
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willThrowException(new RuntimeException('secret'));
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $result = new FixUseCase(
+            $resolver,
+            $factory,
+            $reader,
+            $detectorFactory,
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
+        )(new Request(CommandName::Fix));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::ConfigRead, $result->diagnostics[0]->code);
+        self::assertStringNotContainsString('secret', (string) json_encode($result));
+    }
+
+    public function testFixVerificationWithoutVerifierIsInternal(): void
+    {
+        $sources = ['example.php' => ['content' => self::sourceWithToken(), 'fingerprint' => 'abc']];
+        $useCase = $this->buildUseCase(CommandName::Fix, $sources, verifySyntax: true);
+        $result = $useCase(new Request(CommandName::Fix));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::Internal, $result->diagnostics[0]->code);
+    }
+
+    public function testFixDryRunPlanExceedingResultChangeLimitReportsPlanLimit(): void
+    {
+        $sources = [];
+        for ($index = 0; $index < 1001; ++$index) {
+            $sources['file' . $index . '.php'] = [
+                'content' => self::sourceWithToken(),
+                'fingerprint' => 'abc',
+            ];
+        }
+        $useCase = $this->buildUseCase(CommandName::Fix, $sources);
+        $result = $useCase(new Request(CommandName::Fix, dryRun: true));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::PlanLimit, $result->diagnostics[0]->code);
+    }
+
+    public function testFixPlanExceedingResultChangeLimitDoesNotWrite(): void
+    {
+        $root = sys_get_temp_dir() . '/disenchant-test-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $content = self::sourceWithToken();
+        $sources = [];
+        for ($index = 0; $index < 1001; ++$index) {
+            $path = 'file' . $index . '.php';
+            file_put_contents($root . '/' . $path, $content);
+            $sources[$path] = ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644];
+        }
+        $useCase = $this->buildUseCase(CommandName::Fix, $sources, $root);
+        try {
+            $result = $useCase(new Request(CommandName::Fix));
+
+            self::assertSame(Status::Failed, $result->status);
+            self::assertSame(DiagnosticCode::PlanLimit, $result->diagnostics[0]->code);
+            self::assertSame($content, (string) file_get_contents($root . '/file0.php'));
+            self::assertSame($content, (string) file_get_contents($root . '/file1000.php'));
+        } finally {
+            foreach (array_keys($sources) as $path) {
+                @unlink($root . '/' . $path);
+            }
+            @rmdir($root);
         }
     }
 
@@ -522,14 +745,20 @@ final class CheckFixUseCaseTest extends TestCase
     /**
      * @param array<string, array{content: string, fingerprint: string}> $sources
      */
-    private function buildUseCase(CommandName $command, array $sources): CheckUseCase|FixUseCase
-    {
+    private function buildUseCase(
+        CommandName $command,
+        array $sources,
+        ?string $root = null,
+        bool $verifySyntax = false,
+        ?SyntaxVerifierInterface $verifier = null,
+        ?Closure $interrupt = null,
+    ): CheckUseCase|FixUseCase {
         $resolver = self::createStub(ConfigurationResolverInterface::class);
         $resolver->method('resolve')->willReturn([
             'values' => [
                 'output' => ['format' => 'text', 'includeSourceDetails' => false],
                 'promotion' => ['fqcn' => false],
-                'verification' => ['syntax' => false],
+                'verification' => ['syntax' => $verifySyntax],
                 'semconv' => ['enabled' => false, 'path' => null],
                 'minOccurrences' => 1,
             ],
@@ -553,15 +782,18 @@ final class CheckFixUseCaseTest extends TestCase
         $detectorFactory->method('buildWithScope')->willReturn($disenchanter);
 
         $useCaseClass = $command === CommandName::Check ? CheckUseCase::class : FixUseCase::class;
+        $base = $root ?? sys_get_temp_dir();
 
         return new $useCaseClass(
             $resolver,
             $factory,
             $reader,
             $detectorFactory,
-            sys_get_temp_dir(),
-            sys_get_temp_dir(),
+            $base,
+            $base,
             resultFactory: new ResultFactory('text'),
+            verifier: $verifier,
+            interrupt: $interrupt,
         );
     }
 }

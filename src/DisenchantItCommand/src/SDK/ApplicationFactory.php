@@ -26,6 +26,7 @@ use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Adapter\DefaultStreamAccess;
 use ItPack\DisenchantItCommand\Adapter\InitialConfigurationWriter;
+use ItPack\DisenchantItCommand\Adapter\PhpSyntaxVerifier;
 use ItPack\DisenchantItCommand\Adapter\RequestConfigurationResolver;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\Dispatch\Handler;
@@ -257,6 +258,7 @@ final readonly class ApplicationFactory implements ApplicationFactoryInterface
                         $resultFactory,
                         $environment,
                         new SourceLimits(),
+                        new PhpSyntaxVerifier(),
                     )($request);
                 } catch (Throwable) {
                     return $this->internalFailure($request);

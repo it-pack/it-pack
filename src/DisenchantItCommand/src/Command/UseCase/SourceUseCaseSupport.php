@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Command\UseCase;
 
+use Closure;
 use InvalidArgumentException;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
@@ -12,6 +13,7 @@ use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactoryInterface;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Report\VerificationStatus;
 use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use ItPack\DisenchantItCommand\Contract\DiscoveryEmptyException;
@@ -21,6 +23,8 @@ use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\SourceLimits;
 use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
+use ItPack\DisenchantItCommand\Contract\SyntaxVerifierInterface;
+use ItPack\DisenchantItCommand\Contract\VerificationException;
 use ItPack\DisenchantItCommand\ValueObject\RelativePathPolicy;
 use RuntimeException;
 use Throwable;
@@ -47,11 +51,13 @@ trait SourceUseCaseSupport
         private readonly ResultFactoryInterface $resultFactory,
         private readonly array $environment = [],
         private readonly SourceLimits $limits = new SourceLimits(),
+        private readonly ?SyntaxVerifierInterface $verifier = null,
+        private readonly ?Closure $interrupt = null,
     ) {
     }
 
     /**
-     * @return array{array{values: array<string, mixed>, origins: array<string, string>}, bool, int}|ResultInterface
+     * @return array{array{values: array<string, mixed>, origins: array<string, string>}, bool, int, bool}|ResultInterface
      */
     private function resolveConfiguration(RequestInterface $request): array|ResultInterface
     {
@@ -63,10 +69,10 @@ trait SourceUseCaseSupport
                 $request->paths,
                 $request->excludes,
             );
-            [, $fqcn, $minimum] = new DetectionConfigurationValidator()->validate(
+            [, $fqcn, $minimum, $verifySyntax] = new SourceConfigurationValidator()->validate(
                 $configuration['values'],
             );
-            return [$configuration, $fqcn, $minimum];
+            return [$configuration, $fqcn, $minimum, $verifySyntax];
         } catch (InvalidArgumentException | ValueError) {
             return $this->failure(Status::Invalid, DiagnosticCode::ConfigInvalid);
         } catch (RuntimeException) {
@@ -143,6 +149,17 @@ trait SourceUseCaseSupport
     }
 
     /**
+     * Enforce the report change limit before any source is mutated, so a plan that
+     * cannot be reported never partially rewrites the tree.
+     *
+     * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
+     */
+    private function exceedsChangeLimit(array $planned): bool
+    {
+        return count($planned['changes']) > ResultInterface::MAX_CHANGES;
+    }
+
+    /**
      * @param array{content: string} $source
      * @return array{0: string}|ResultInterface
      */
@@ -172,6 +189,59 @@ trait SourceUseCaseSupport
     private function validSourcePath(string $path): bool
     {
         return RelativePathPolicy::isValid($path);
+    }
+
+    /**
+     * Cooperative interruption seam. Returns true when an injected predicate asks
+     * the apply loop to stop; the default composition never interrupts.
+     */
+    private function interrupted(): bool
+    {
+        $interrupt = $this->interrupt;
+        if (!$interrupt instanceof Closure) {
+            return false;
+        }
+
+        return $interrupt() === true;
+    }
+
+    /**
+     * Lint every proposed output without executing it. Returns the verification
+     * status, or a failure result when verification is requested but impossible or
+     * a subprocess/infrastructure error occurs.
+     *
+     * @param array<string, string> $proposed
+     * @return VerificationStatus|ResultInterface
+     */
+    private function verifyProposed(array $proposed, bool $verifySyntax): VerificationStatus|ResultInterface
+    {
+        if (!$verifySyntax) {
+            return VerificationStatus::NotAttempted;
+        }
+        if (!$this->verifier instanceof SyntaxVerifierInterface) {
+            return $this->failure(Status::Failed, DiagnosticCode::Internal);
+        }
+        try {
+            return $this->lintProposed($proposed, $this->verifier);
+        } catch (VerificationException) {
+            return $this->failure(Status::Failed, DiagnosticCode::VerifyFailed);
+        } catch (Throwable) {
+            return $this->failure(Status::Failed, DiagnosticCode::Internal);
+        }
+    }
+
+    /**
+     * @param array<string, string> $proposed
+     */
+    private function lintProposed(array $proposed, SyntaxVerifierInterface $verifier): VerificationStatus
+    {
+        foreach ($proposed as $content) {
+            if (!$verifier->isSyntaxValid($content)) {
+                return VerificationStatus::Failed;
+            }
+        }
+
+        return VerificationStatus::Passed;
     }
 
     private function failure(Status $status, DiagnosticCode $code): ResultInterface

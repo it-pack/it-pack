@@ -31,8 +31,8 @@ this command package.
   `require-dev`; Composer keywords are a reminder, not enforcement.
 - `detect` scans source read-only. `config:validate` and `config:explain` resolve
   configuration without scanning source; `init` creates configuration without
-  scanning source. `check` and `fix` currently return
-  placeholder errors. Do not describe planned behavior as implemented.
+  scanning source. `check` reports planned changes without writing; `fix` applies
+  them with a guarded, per-file atomic replacement.
 - CommandIt, ConfigureIt, Symfony Console and Finder, and the DisenchantIt SDK
   are current integrations. Full optional RunIt integration is not implemented;
   keep optional integrations optional and consult the CLI plan before expanding
