@@ -52,4 +52,15 @@ final class ConfigurationExplanationTest extends TestCase
         $data = $explanation->jsonSerialize();
         self::assertSame('default', $data['version']['origin']);
     }
+
+    public function testExplanationProjectsDiagnosticAndRecorderLimits(): void
+    {
+        $explanation = new ConfigurationExplanation(
+            ['output' => ['maxDiagnostics' => 5, 'maxRecorderEvents' => 42]],
+            ['output.maxDiagnostics' => 'file', 'output.maxRecorderEvents' => 'cli'],
+        );
+        $data = $explanation->jsonSerialize();
+        self::assertSame(['value' => 5, 'origin' => 'file'], $data['output.maxDiagnostics']);
+        self::assertSame(['value' => 42, 'origin' => 'cli'], $data['output.maxRecorderEvents']);
+    }
 }

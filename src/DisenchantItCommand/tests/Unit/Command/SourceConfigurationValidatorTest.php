@@ -35,7 +35,7 @@ final class SourceConfigurationValidatorTest extends TestCase
     #[CodeceptionDataProvider('validConfigurations')]
     public function testItAcceptsSupportedConfigurations(array $values, array $expected): void
     {
-        self::assertSame($expected, (new SourceConfigurationValidator())->validate($values));
+        self::assertSame($expected, new SourceConfigurationValidator()->validate($values));
     }
 
     /** @return iterable<string, array{array<string, mixed>}> */
@@ -61,7 +61,7 @@ final class SourceConfigurationValidatorTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        (new SourceConfigurationValidator())->validate($values);
+        new SourceConfigurationValidator()->validate($values);
     }
 
     /** @return array<string, mixed> */

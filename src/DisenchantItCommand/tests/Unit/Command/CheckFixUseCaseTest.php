@@ -15,9 +15,13 @@ use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
 use ItPack\DisenchantItCommand\Command\Report\AppliedPathsInterface;
+use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanationInterface;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticInterface;
+use ItPack\DisenchantItCommand\Command\Report\Result;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
+use ItPack\DisenchantItCommand\Command\Report\ResultFactoryInterface;
+use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Report\VerificationStatus;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
@@ -152,6 +156,7 @@ final class CheckFixUseCaseTest extends TestCase
     #[DataProvider('discoveryAndReaderFailures')]
     #[CodeceptionDataProvider('discoveryAndReaderFailures')]
     public function testDiscoveryAndReaderFailuresAreClassified(
+        CommandName $command,
         string $exceptionClass,
         DiagnosticCode $code,
         string $stage,
@@ -171,36 +176,35 @@ final class CheckFixUseCaseTest extends TestCase
             $reader->method('read')->willReturn([]);
         }
 
-        $checkUseCase = new CheckUseCase(
-            $this->resolver(),
-            $factory,
-            $reader,
-            new DisenchanterFactory(),
-            sys_get_temp_dir(),
-            sys_get_temp_dir(),
-            resultFactory: new ResultFactory('text'),
-        );
-        $fixUseCase = new FixUseCase(
-            $this->resolver(),
-            $factory,
-            $reader,
-            new DisenchanterFactory(),
-            sys_get_temp_dir(),
-            sys_get_temp_dir(),
-            resultFactory: new ResultFactory('text'),
-        );
-        $checkResult = $checkUseCase(new Request(CommandName::Check));
-        $fixResult = $fixUseCase(new Request(CommandName::Fix));
-        foreach ([$checkResult, $fixResult] as $result) {
-            self::assertSame(Status::Failed, $result->status);
-            self::assertSame($code, $result->diagnostics[0]->code);
-        }
+        $useCase = $command === CommandName::Check
+            ? new CheckUseCase(
+                $this->resolver(),
+                $factory,
+                $reader,
+                new DisenchanterFactory(),
+                sys_get_temp_dir(),
+                sys_get_temp_dir(),
+                resultFactory: new ResultFactory('text'),
+            )
+            : new FixUseCase(
+                $this->resolver(),
+                $factory,
+                $reader,
+                new DisenchanterFactory(),
+                sys_get_temp_dir(),
+                sys_get_temp_dir(),
+                resultFactory: new ResultFactory('text'),
+            );
+        $result = $useCase(new Request($command));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame($code, $result->diagnostics[0]->code);
     }
 
-    /** @return array<string, array{class-string<Throwable>, DiagnosticCode, string}> */
+    /** @return array<string, array{CommandName, class-string<Throwable>, DiagnosticCode, string}> */
     public static function discoveryAndReaderFailures(): array
     {
-        return [
+        $failures = [
             'discovery path' => [PathException::class, DiagnosticCode::PathInvalid, 'discovery'],
             'reader path' => [PathException::class, DiagnosticCode::PathInvalid, 'reader'],
             'discovery empty' => [DiscoveryEmptyException::class, DiagnosticCode::DiscoveryEmpty, 'discovery'],
@@ -210,6 +214,14 @@ final class CheckFixUseCaseTest extends TestCase
             'discovery internal' => [LogicException::class, DiagnosticCode::Internal, 'discovery'],
             'reader internal' => [LogicException::class, DiagnosticCode::Internal, 'reader'],
         ];
+        $cases = [];
+        foreach ([CommandName::Check, CommandName::Fix] as $command) {
+            foreach ($failures as $name => $failure) {
+                $cases[$command->value . ' ' . $name] = [$command, ...$failure];
+            }
+        }
+
+        return $cases;
     }
 
     public function testRewriteFailureMapsToParseFailed(): void
@@ -295,6 +307,50 @@ final class CheckFixUseCaseTest extends TestCase
 
         self::assertSame(Status::Failed, $result->status);
         self::assertSame(DiagnosticCode::ConfigRead, $result->diagnostics[0]->code);
+        self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
+    }
+
+    public function testResolverLogicExceptionYieldsInternal(): void
+    {
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willThrowException(new LogicException('secret'));
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([]);
+
+        $result = new CheckUseCase(
+            $resolver,
+            self::createStub(ResolvedSourceDiscoveryFactoryInterface::class),
+            $reader,
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
+        )(new Request(CommandName::Check));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::Internal, $result->diagnostics[0]->code);
+        self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
+    }
+
+    public function testDetectorFactoryThrowYieldsPlanFailed(): void
+    {
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $detectorFactory->method('buildWithScope')->willThrowException(new LogicException('secret'));
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn([]);
+
+        $result = new CheckUseCase(
+            $this->resolver(),
+            self::createStub(ResolvedSourceDiscoveryFactoryInterface::class),
+            $reader,
+            $detectorFactory,
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
+        )(new Request(CommandName::Check));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(DiagnosticCode::PlanFailed, $result->diagnostics[0]->code);
         self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
     }
 
@@ -555,6 +611,7 @@ final class CheckFixUseCaseTest extends TestCase
         $result = $useCase(new Request(CommandName::Check));
 
         self::assertSame(Status::Failed, $result->status);
+        self::assertSame(VerificationStatus::Failed, $result->verification);
         self::assertSame(DiagnosticCode::VerifyFailed, $result->diagnostics[0]->code);
         self::assertStringNotContainsString('secret', (string) json_encode($result));
     }
@@ -716,6 +773,51 @@ final class CheckFixUseCaseTest extends TestCase
         self::assertSame(DiagnosticCode::PlanLimit, $result->diagnostics[0]->code);
     }
 
+    public function testCheckResultFactoryBuildFailureReportsPlanLimit(): void
+    {
+        $resultFactory = new class () implements ResultFactoryInterface {
+            public function build(
+                CommandName $command,
+                Status $status,
+                bool $complete,
+                array $counts = [],
+                array $diagnostics = [],
+                VerificationStatus $verification = VerificationStatus::NotAttempted,
+                ApplicationStatus $application = ApplicationStatus::NotAttempted,
+                array $findings = [],
+                array $changes = [],
+                ?ConfigurationExplanationInterface $configuration = null,
+                array $appliedPaths = [],
+            ): ResultInterface {
+                throw new InvalidArgumentException('boom');
+            }
+
+            public function withDiagnosticCodes(
+                CommandName $command,
+                Status $status,
+                bool $complete,
+                array $counts = [],
+                array $diagnostics = [],
+                VerificationStatus $verification = VerificationStatus::NotAttempted,
+                ApplicationStatus $application = ApplicationStatus::NotAttempted,
+                array $findings = [],
+                array $changes = [],
+                ?ConfigurationExplanationInterface $configuration = null,
+                array $appliedPaths = [],
+            ): ResultInterface {
+                return new Result($command, $status, $complete, [], [], $verification, $application);
+            }
+        };
+
+        $sources = ['example.php' => ['content' => '<?php class Example {}', 'fingerprint' => 'abc']];
+        $useCase = $this->buildUseCase(CommandName::Check, $sources, resultFactory: $resultFactory);
+        $result = $useCase(new Request(CommandName::Check));
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertFalse($result->complete);
+        self::assertSame([], $result->diagnostics);
+    }
+
     private static function sourceWithToken(): string
     {
         return "<?php\n"
@@ -752,6 +854,7 @@ final class CheckFixUseCaseTest extends TestCase
         bool $verifySyntax = false,
         ?SyntaxVerifierInterface $verifier = null,
         ?Closure $interrupt = null,
+        ?ResultFactoryInterface $resultFactory = null,
     ): CheckUseCase|FixUseCase {
         $resolver = self::createStub(ConfigurationResolverInterface::class);
         $resolver->method('resolve')->willReturn([
@@ -791,7 +894,7 @@ final class CheckFixUseCaseTest extends TestCase
             $detectorFactory,
             $base,
             $base,
-            resultFactory: new ResultFactory('text'),
+            resultFactory: $resultFactory ?? new ResultFactory('text'),
             verifier: $verifier,
             interrupt: $interrupt,
         );

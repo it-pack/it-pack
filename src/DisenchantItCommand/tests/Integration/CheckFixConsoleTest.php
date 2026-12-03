@@ -123,7 +123,7 @@ final class CheckFixConsoleTest extends TestCase
     private function extraFiles(): array
     {
         $entries = array_map(
-            static fn (string $path): string => basename($path),
+            basename(...),
             $this->globOrEmpty($this->root . '/*'),
         );
         sort($entries);

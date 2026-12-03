@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Command;
 
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
+use Exception;
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
@@ -197,7 +198,7 @@ final class InitUseCaseTest extends TestCase
     {
         $request = new Request(CommandName::Init, directory: '/tmp');
         $writer = $this->createMock(InitialConfigurationWriterInterface::class);
-        $writer->method('write')->willThrowException(new \Exception('disk error'));
+        $writer->method('write')->willThrowException(new Exception('disk error'));
         $result = new InitUseCase(
             $writer,
             '/tmp',

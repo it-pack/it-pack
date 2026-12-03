@@ -9,6 +9,8 @@ use ItPack\CommandIt\Contract\Command\CommandBusInterface;
 use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
 use ItPack\CommandIt\Domain\Command;
 use ItPack\CommandIt\Domain\CommandInput;
+use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
+use ItPack\DisenchantItCommand\Command\Report\AppliedPathsInterface;
 use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanationInterface;
 use ItPack\DisenchantItCommand\Command\Report\ConsoleReportLimitInterface;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
@@ -234,8 +236,16 @@ final class ProjectedCommand extends SymfonyCommand
             foreach ($result->counts as $name => $count) {
                 $lines[] = $name . ': ' . $count;
             }
+            if ($result->application !== ApplicationStatus::NotAttempted) {
+                $lines[] = 'application: ' . $result->application->value;
+            }
             foreach ($result->changes as $change) {
                 $lines[] = json_encode($change, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            }
+            if ($result instanceof AppliedPathsInterface) {
+                foreach ($result->appliedPaths as $appliedPath) {
+                    $lines[] = 'applied: ' . json_encode($appliedPath, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+                }
             }
         }
         return implode("\n", $lines);

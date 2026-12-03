@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Command;
 
+use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\Request;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -30,5 +31,35 @@ final class RequestTest extends TestCase
         $json = json_encode($request, JSON_THROW_ON_ERROR);
         self::assertStringContainsString('"paths":null', $json);
         self::assertStringContainsString('"config":null', $json);
+    }
+
+    public function testRejectsPathsForConfigurationCommand(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Request(CommandName::ConfigValidate, ['src']);
+    }
+
+    public function testRejectsDryRunForNonFixCommand(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Request(CommandName::Check, dryRun: true);
+    }
+
+    public function testRejectsFormatForNonFormatCommand(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Request(CommandName::Check, format: 'json');
+    }
+
+    public function testRejectsDirectoryForNonInitCommand(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Request(CommandName::Fix, directory: '/tmp');
+    }
+
+    public function testRejectsConfigForInitCommand(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Request(CommandName::Init, config: 'config.json');
     }
 }

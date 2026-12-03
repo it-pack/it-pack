@@ -8,9 +8,11 @@ $finder = PhpCsFixer\Finder::create()
     ->name('*.php')
     ->ignoreDotFiles(true)
     ->ignoreVCS(true)
-    // Codeception auto-generates these support actors; they are not
-    // first-party code and must not be style-checked.
-    ->exclude(['_generated', '_output']);
+    ->exclude([
+        '_generated',
+        '_output',
+        'Support/Fixtures',
+    ]);
 
 if (is_dir(__DIR__ . '/bin')) {
     $finder->in(__DIR__ . '/bin')->append(glob(__DIR__ . '/bin/*') ?: []);
@@ -18,6 +20,7 @@ if (is_dir(__DIR__ . '/bin')) {
 
 $config = new PhpCsFixer\Config();
 return $config
+    ->setUnsupportedPhpVersionAllowed(true)
     ->setRules([
         '@PSR12' => true,
         '@PHP85Migration' => true,

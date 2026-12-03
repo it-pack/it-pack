@@ -23,6 +23,8 @@ final class DetectionRecorder implements ExecutionRecorderInterface
 {
     private bool $reportingHealth = false;
 
+    private bool $delivering = false;
+
     private int $attempts = 0;
 
     private bool $truncationReported = false;
@@ -67,6 +69,7 @@ final class DetectionRecorder implements ExecutionRecorderInterface
             return;
         }
         ++$this->attempts;
+        $this->delivering = true;
         try {
             $this->delegate->record(new DisenchantOccurrence(
                 $artifact->name,
@@ -78,6 +81,7 @@ final class DetectionRecorder implements ExecutionRecorderInterface
                 $this->report('recording_delivery_failed');
             }
         } finally {
+            $this->delivering = false;
             if ($this->deliveryGuard instanceof Closure) {
                 ($this->deliveryGuard)('leave');
             }
@@ -86,6 +90,10 @@ final class DetectionRecorder implements ExecutionRecorderInterface
 
     private function enterDelivery(): bool
     {
+        if ($this->delivering) {
+            return false;
+        }
+
         return !$this->deliveryGuard instanceof Closure || ($this->deliveryGuard)('enter');
     }
 

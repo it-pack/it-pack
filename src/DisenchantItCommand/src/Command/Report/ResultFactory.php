@@ -46,9 +46,14 @@ final readonly class ResultFactory implements ResultFactoryInterface
         if (count($diagnostics) > $this->maxDiagnostics) {
             return $this->withDiagnosticCodes(
                 $command,
-                Status::Failed,
+                $status,
                 false,
+                counts: $counts,
                 diagnostics: [DiagnosticCode::ReportLimit],
+                verification: $verification,
+                application: $application,
+                changes: $changes,
+                appliedPaths: $appliedPaths,
             );
         }
 

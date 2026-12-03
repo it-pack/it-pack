@@ -177,6 +177,42 @@ class ApplicationFactoryTest extends TestCase
         }
     }
 
+    public function testCheckPreservesConfiguredJsonFormatWithSyntaxVerification(): void
+    {
+        $original = getcwd();
+        self::assertIsString($original);
+        $directory = sys_get_temp_dir() . '/disenchant-factory-' . bin2hex(random_bytes(8));
+        self::assertTrue(mkdir($directory));
+        try {
+            self::assertNotFalse(file_put_contents(
+                $directory . '/disenchant.json',
+                '{"version":1,"output":{"format":"json"},"verification":{"syntax":true}}',
+            ));
+            self::assertNotFalse(file_put_contents(
+                $directory . '/sample.php',
+                "<?php\nclass Example {\n    public function value(): string {\n"
+                . "        return \"magic_value\";\n    }\n}\n",
+            ));
+            self::assertTrue(chdir($directory));
+            $application = new ApplicationFactory()->build();
+            $actual = '';
+            $output = $this->createMock(ConsoleOutputInterface::class);
+            $output->method('writeln')->willReturnCallback(static function (string $message) use (&$actual): void {
+                $actual = $message;
+            });
+            $output->method('getErrorOutput')->willReturn(new BufferedOutput());
+            $exit = $application->doRun(new ArgvInput(['disenchant', 'check', 'sample.php']), $output);
+            self::assertContains($exit, [0, 1]);
+            self::assertStringContainsString('"status"', $actual);
+            self::assertStringNotContainsString('check: ', $actual);
+        } finally {
+            chdir($original);
+            @unlink($directory . '/disenchant.json');
+            @unlink($directory . '/sample.php');
+            @rmdir($directory);
+        }
+    }
+
     /** @param list<string> $options */
     #[DataProvider('formatCases')]
     public function testFactoryResolvesFormatForEachRequest(

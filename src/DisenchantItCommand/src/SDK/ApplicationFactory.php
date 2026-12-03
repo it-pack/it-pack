@@ -46,6 +46,7 @@ use ItPack\DisenchantItCommand\Command\UseCase\DetectionConfigurationValidator;
 use ItPack\DisenchantItCommand\Command\UseCase\DetectionUseCase;
 use ItPack\DisenchantItCommand\Command\UseCase\FixUseCase;
 use ItPack\DisenchantItCommand\Command\UseCase\InitUseCase;
+use ItPack\DisenchantItCommand\Command\UseCase\SourceConfigurationValidator;
 use ItPack\DisenchantItCommand\Command\UseCase\UseCaseInterface;
 use ItPack\DisenchantItCommand\Console\Application;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
@@ -297,6 +298,11 @@ final readonly class ApplicationFactory implements ApplicationFactoryInterface
     /** @param array{values: array<string, mixed>, origins: array<string, string>} $resolved */
     private function configuredRecorderLimit(array $resolved): int
     {
+        $origin = $resolved['origins']['output.maxRecorderEvents'] ?? 'default';
+        if ($origin === 'default') {
+            return $this->recorderLimit;
+        }
+
         return $this->limitForKey(
             $resolved,
             'maxRecorderEvents',
@@ -358,7 +364,8 @@ final readonly class ApplicationFactory implements ApplicationFactoryInterface
             if ($request->command === CommandName::Detect) {
                 $format = $this->resolveDetectFormat($cached, $directory, $environment, $request);
             } else {
-                [$format] = new DetectionConfigurationValidator()->validate($resolved['values']);
+                [$configuredFormat] = new SourceConfigurationValidator()->validate($resolved['values']);
+                $format = $this->chooseDetectFormat($request, $configuredFormat);
             }
         } catch (Throwable) {
             // The use case reports resolution failures.

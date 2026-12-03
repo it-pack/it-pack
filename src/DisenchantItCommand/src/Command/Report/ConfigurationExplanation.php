@@ -13,6 +13,7 @@ final readonly class ConfigurationExplanation implements ConfigurationExplanatio
     private const array FIELDS = [
         'version', 'paths', 'exclude', 'minOccurrences', 'promotion.fqcn',
         'output.format', 'output.includeSourceDetails', 'output.maxFindings', 'output.maxReportBytes',
+        'output.maxDiagnostics', 'output.maxRecorderEvents',
         'verification.syntax',
         'semconv.enabled', 'semconv.path',
     ];

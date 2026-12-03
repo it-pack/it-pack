@@ -37,4 +37,10 @@ final class ConfigurationOutputTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         new ConfigurationOutput()->apply(['values' => ['output' => 'invalid'], 'origins' => []], 'json');
     }
+
+    public function testRejectsInvalidFormat(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new ConfigurationOutput()->apply(['values' => ['output' => ['format' => 'bogus']], 'origins' => []], null);
+    }
 }

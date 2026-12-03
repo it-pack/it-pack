@@ -23,7 +23,6 @@ final class PhpSyntaxVerifierTest extends TestCase
         yield 'missing semicolon' => ['<?php $value = 1', false];
     }
 
-    /** @param string $content */
     #[DataProvider('candidates')]
     #[CodeceptionDataProvider('candidates')]
     public function testItLintsContentWithoutExecutingIt(string $content, bool $expected): void
@@ -69,6 +68,6 @@ final class PhpSyntaxVerifierTest extends TestCase
         $paths = glob(sys_get_temp_dir() . '/disenchant-lint-*');
         $list = is_array($paths) ? $paths : [];
 
-        return array_values(array_map(static fn (string $path): string => basename($path), $list));
+        return array_values(array_map(basename(...), $list));
     }
 }

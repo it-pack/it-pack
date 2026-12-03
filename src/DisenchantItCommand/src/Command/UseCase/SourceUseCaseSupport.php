@@ -211,7 +211,6 @@ trait SourceUseCaseSupport
      * a subprocess/infrastructure error occurs.
      *
      * @param array<string, string> $proposed
-     * @return VerificationStatus|ResultInterface
      */
     private function verifyProposed(array $proposed, bool $verifySyntax): VerificationStatus|ResultInterface
     {
@@ -224,7 +223,11 @@ trait SourceUseCaseSupport
         try {
             return $this->lintProposed($proposed, $this->verifier);
         } catch (VerificationException) {
-            return $this->failure(Status::Failed, DiagnosticCode::VerifyFailed);
+            return $this->failure(
+                Status::Failed,
+                DiagnosticCode::VerifyFailed,
+                VerificationStatus::Failed,
+            );
         } catch (Throwable) {
             return $this->failure(Status::Failed, DiagnosticCode::Internal);
         }
@@ -235,22 +238,24 @@ trait SourceUseCaseSupport
      */
     private function lintProposed(array $proposed, SyntaxVerifierInterface $verifier): VerificationStatus
     {
-        foreach ($proposed as $content) {
-            if (!$verifier->isSyntaxValid($content)) {
-                return VerificationStatus::Failed;
-            }
+        if (array_any($proposed, fn (string $content): bool => !$verifier->isSyntaxValid($content))) {
+            return VerificationStatus::Failed;
         }
 
         return VerificationStatus::Passed;
     }
 
-    private function failure(Status $status, DiagnosticCode $code): ResultInterface
-    {
+    private function failure(
+        Status $status,
+        DiagnosticCode $code,
+        VerificationStatus $verification = VerificationStatus::NotAttempted,
+    ): ResultInterface {
         return $this->resultFactory->withDiagnosticCodes(
             self::COMMAND,
             $status,
             false,
             diagnostics: [$code],
+            verification: $verification,
         );
     }
 }

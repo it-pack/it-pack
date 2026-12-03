@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Command\UseCase;
 
 use InvalidArgumentException;
+use ItPack\DisenchantItCommand\Command\Report\Change;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
@@ -54,6 +55,14 @@ final readonly class CheckUseCase implements UseCaseInterface
         if ($this->exceedsChangeLimit($planned)) {
             return $this->failure(Status::Failed, DiagnosticCode::PlanLimit);
         }
+        return $this->verifyAndBuildResult($planned, $verifySyntax);
+    }
+
+    /**
+     * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
+     */
+    private function verifyAndBuildResult(array $planned, bool $verifySyntax): ResultInterface
+    {
         $verification = $this->verifyProposed($planned['proposed'], $verifySyntax);
         if ($verification instanceof ResultInterface) {
             return $verification;
@@ -77,7 +86,7 @@ final readonly class CheckUseCase implements UseCaseInterface
     }
 
     /**
-     * @param array{changes: list<\ItPack\DisenchantItCommand\Command\Report\Change>, files: int, proposed: array<string, string>} $planned
+     * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
      */
     private function verifyFailure(array $planned): ResultInterface
     {

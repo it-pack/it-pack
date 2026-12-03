@@ -94,6 +94,14 @@ final class ConfigurationResolverTest extends TestCase
             ['value' => $limit ?? 10000, 'origin' => $limit === null ? 'default' : 'file'],
             $data['configuration']['output.maxFindings'],
         );
+        self::assertSame(
+            ['value' => 1000, 'origin' => 'default'],
+            $data['configuration']['output.maxDiagnostics'],
+        );
+        self::assertSame(
+            ['value' => 10000, 'origin' => 'default'],
+            $data['configuration']['output.maxRecorderEvents'],
+        );
     }
 
     /** @return array<string, array{?int, int, int}> */

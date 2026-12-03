@@ -76,6 +76,20 @@ final class SourceReaderTest extends TestCase
         }
     }
 
+    public function testRejectsSymlinkRootInConstructor(): void
+    {
+        $linked = $this->root . '-linked';
+        mkdir($linked);
+        symlink($linked, $this->root . '-symlink');
+        try {
+            $this->expectException(RuntimeException::class);
+            new SourceReader($this->root . '-symlink');
+        } finally {
+            unlink($this->root . '-symlink');
+            rmdir($linked);
+        }
+    }
+
     public function testRejectsRootReplacedByDirectoryWithSameFile(): void
     {
         file_put_contents($this->root . '/source.php', 'abc');

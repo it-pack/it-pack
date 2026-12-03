@@ -23,6 +23,10 @@ final readonly class PhpSyntaxVerifier implements SyntaxVerifierInterface
 
     private const int DEFAULT_MAX_OUTPUT_BYTES = 65536;
 
+    private const int TERMINATE_GRACE_MICROSECONDS = 1000000;
+
+    private const int FORCE_SIGNAL = 9;
+
     public function __construct(
         private string $phpBinary = PHP_BINARY,
         private int $timeoutSeconds = self::DEFAULT_TIMEOUT_SECONDS,
@@ -131,11 +135,39 @@ final readonly class PhpSyntaxVerifier implements SyntaxVerifierInterface
             }
         }
 
+        // EOF on stdout/stderr does not mean the process has exited: a wrapper may
+        // close its pipes and keep running. Keep enforcing the deadline until exit.
+        $this->awaitExit($process, $deadline);
+
         return proc_close($process);
     }
 
     /**
+     * Poll the linter until it exits or the deadline passes, so a stalled wrapper
+     * cannot block verification past the configured timeout.
+     *
+     * @param resource $process
+     */
+    private function awaitExit($process, float $deadline): void
+    {
+        while (true) {
+            $status = @proc_get_status($process);
+            if (!$status['running']) {
+                return;
+            }
+            $remaining = $deadline - microtime(true);
+            if ($remaining <= 0) {
+                $this->terminate($process, []);
+                throw new VerificationException('The syntax linter timed out.');
+            }
+            usleep(min(1000, (int) max(1, $remaining * 1000000)));
+        }
+    }
+
+    /**
      * Close any open pipes and terminate the linter after a timeout or read error.
+     * A bounded grace period follows SIGTERM before escalating to a forced kill, so
+     * a process that ignores SIGTERM cannot block proc_close indefinitely.
      *
      * @param resource $process
      * @param array<int, resource> $streams
@@ -148,6 +180,18 @@ final readonly class PhpSyntaxVerifier implements SyntaxVerifierInterface
             }
         }
         @proc_terminate($process);
+        $grace = microtime(true) + self::TERMINATE_GRACE_MICROSECONDS / 1000000;
+        while (true) {
+            $status = @proc_get_status($process);
+            if (!$status['running']) {
+                break;
+            }
+            if (microtime(true) >= $grace) {
+                @proc_terminate($process, self::FORCE_SIGNAL);
+                break;
+            }
+            usleep(1000);
+        }
         @proc_close($process);
     }
 }

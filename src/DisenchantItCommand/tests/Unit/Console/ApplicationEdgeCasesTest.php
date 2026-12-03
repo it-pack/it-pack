@@ -7,6 +7,7 @@ namespace Tests\Unit\Console;
 use ItPack\CommandIt\Contract\Application\CommandRegistryInterface;
 use ItPack\CommandIt\Contract\Command\CommandBusInterface;
 use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
+use ItPack\CommandIt\Contract\ValueObject\CommandNameInterface;
 use ItPack\DisenchantItCommand\Console\Application;
 use ItPack\DisenchantItCommand\Console\ProjectedCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -108,6 +109,22 @@ final class ApplicationEdgeCasesTest extends TestCase
         $method->invoke($app, new ArgvInput(['app', '--config', 'a'])->getRawTokens());
     }
 
+    public function testValidateOccurrencesRepeatedStringOption(): void
+    {
+        $definition = new InputDefinition();
+        $definition->addOption(new InputOption('config', null, InputOption::VALUE_REQUIRED));
+
+        $command = new SymfonyCommand('test');
+        $command->setDefinition($definition);
+
+        $app = $this->makeApplication([$command]);
+        $method = new ReflectionMethod($app, 'validateOccurrences');
+
+        $this->expectException(ConsoleRuntimeException::class);
+        $this->expectExceptionMessage('Repeated option.');
+        $method->invoke($app, new ArgvInput(['app', '--config', 'a', '--config', 'b'])->getRawTokens());
+    }
+
     public function testGetOptionTypeStringArray(): void
     {
         $definition = new InputDefinition();
@@ -142,5 +159,25 @@ final class ApplicationEdgeCasesTest extends TestCase
 
         $result = $method->invoke($app, new ArrayInput([]), new BufferedOutput());
         self::assertSame(0, $result);
+    }
+
+    public function testConstructorAddsCommandsFromRegistry(): void
+    {
+        $commandName = $this->createMock(CommandNameInterface::class);
+        $commandName->method('toString')->willReturn('test-command');
+        $definition = $this->createMock(CommandDefinitionInterface::class);
+        $definition->method('name')->willReturn($commandName);
+        $registry = $this->createMock(CommandRegistryInterface::class);
+        $registry->method('definitions')->willReturn([$definition]);
+        $bus = $this->createMock(CommandBusInterface::class);
+
+        $app = new Application(
+            $registry,
+            $bus,
+            '1.0.0',
+            fn (CommandDefinitionInterface $d, CommandBusInterface $b): ProjectedCommand
+                => new ProjectedCommand($d, $b),
+        );
+        self::assertInstanceOf(Application::class, $app);
     }
 }

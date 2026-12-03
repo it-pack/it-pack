@@ -67,6 +67,15 @@ final readonly class FixUseCase implements UseCaseInterface
         if ($this->exceedsChangeLimit($planned)) {
             return $this->failure(Status::Failed, DiagnosticCode::PlanLimit);
         }
+        return $this->verifyAndApply($planned, $verifySyntax, $dryRun, $sources);
+    }
+
+    /**
+     * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     */
+    private function verifyAndApply(array $planned, bool $verifySyntax, bool $dryRun, array $sources): ResultInterface
+    {
         $verification = $this->verifyProposed($planned['proposed'], $verifySyntax);
         if ($verification instanceof ResultInterface) {
             return $verification;
@@ -77,7 +86,6 @@ final readonly class FixUseCase implements UseCaseInterface
         if ($dryRun) {
             return $this->buildResult(Status::Success, $planned, $verification, 0, ApplicationStatus::NotAttempted);
         }
-
         return $this->applyPlan($sources, $planned, $verification);
     }
 
@@ -143,16 +151,20 @@ final readonly class FixUseCase implements UseCaseInterface
             return DiagnosticCode::ApplyCheckFailed;
         }
 
-        return $this->apply($this->root . '/' . $relativePath, $rewritten, $source['mode']);
+        return $this->apply($relativePath, $this->root . '/' . $relativePath, $rewritten, $source);
     }
 
     /**
      * Atomically replace $target with $bytes by writing a sibling temp file in the
      * destination directory (so the rename stays on one filesystem) and renaming it
-     * over the target. The temp file inherits the original permission bits. There is
-     * no fallback to another filesystem; a staging failure is reported.
+     * over the target. The temp file inherits the original permission bits. The
+     * staging file must resolve to the target's own directory; a temp file created
+     * elsewhere (for example a system-temp fallback) is rejected so there is no
+     * cross-filesystem copy and a staging failure is reported.
+     *
+     * @param array{content: string, fingerprint: string, device: int, inode: int, mode: int} $source
      */
-    private function apply(string $target, string $bytes, int $mode): ?DiagnosticCode
+    private function apply(string $relativePath, string $target, string $bytes, array $source): ?DiagnosticCode
     {
         $temporary = false;
         try {
@@ -160,8 +172,13 @@ final readonly class FixUseCase implements UseCaseInterface
             if ($temporary === false) {
                 return DiagnosticCode::ApplyTempFailed;
             }
+            $expected = realpath(dirname($target));
+            $actual = realpath(dirname($temporary));
+            if ($expected === false || $actual !== $expected) {
+                return DiagnosticCode::ApplyTempFailed;
+            }
 
-            return $this->writeAndRenameTempFile($temporary, $bytes, $target, $mode);
+            return $this->writeAndRenameTempFile($temporary, $bytes, $target, $source, $relativePath);
         } catch (Throwable) {
             return DiagnosticCode::ApplyTempFailed;
         } finally {
@@ -169,17 +186,29 @@ final readonly class FixUseCase implements UseCaseInterface
         }
     }
 
+    /**
+     * @param array{content: string, fingerprint: string, device: int, inode: int, mode: int} $source
+     */
     private function writeAndRenameTempFile(
         string $temporary,
         string $bytes,
         string $target,
-        int $mode,
+        array $source,
+        string $relativePath,
     ): ?DiagnosticCode {
         if (@file_put_contents($temporary, $bytes) !== strlen($bytes)) {
             return DiagnosticCode::ApplyWriteFailed;
         }
-        if (!@chmod($temporary, $mode & 0o7777)) {
+        if (!@chmod($temporary, $source['mode'] & 0o7777)) {
             return DiagnosticCode::ApplyModeFailed;
+        }
+        // Revalidate the source identity, type and content fingerprint immediately
+        // before the rename. This reduces accidental overwrites but does not make the
+        // replacement race-proof against concurrent path or symlink replacement.
+        try {
+            $this->reader->assertUnchanged($relativePath, $source, $this->limits->maxFileBytes);
+        } catch (Throwable) {
+            return DiagnosticCode::ApplyCheckFailed;
         }
 
         return @rename($temporary, $target) ? null : DiagnosticCode::ApplyRenameFailed;

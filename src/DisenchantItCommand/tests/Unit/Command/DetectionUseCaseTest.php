@@ -708,6 +708,90 @@ final class DetectionUseCaseTest extends TestCase
         self::assertSame(DiagnosticCode::Internal, $result->diagnostics[0]->code);
         self::assertFalse($result->complete);
         self::assertSame([], $result->findings);
-        self::assertStringNotContainsString('private source detail', (string) json_encode($result));
+        self::assertStringNotContainsString('secret', (string) json_encode($result));
+    }
+
+    public function testValidatorRejectsSyntaxVerification(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $validator = new DetectionConfigurationValidator();
+        $validator->validate([
+            'output' => ['includeSourceDetails' => false, 'format' => 'text'],
+            'promotion' => ['fqcn' => true],
+            'verification' => ['syntax' => true],
+            'semconv' => ['enabled' => false],
+            'minOccurrences' => 1,
+        ]);
+    }
+
+    public function testRejectsInvalidFormat(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $useCase = new DetectionUseCase(
+            $this->resolver(),
+            self::createStub(ResolvedSourceDiscoveryFactoryInterface::class),
+            self::createStub(SourceReaderInterface::class),
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
+        );
+        $useCase(new Request(CommandName::Detect, format: 'bogus'));
+    }
+
+    public function testRejectsNonArrayOutputInMaxFindings(): void
+    {
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willReturn([
+            'values' => [
+                'output' => null,
+                'promotion' => ['fqcn' => false],
+                'verification' => ['syntax' => false],
+                'semconv' => ['enabled' => false, 'path' => null],
+                'minOccurrences' => 1,
+            ],
+            'origins' => [],
+        ]);
+        $useCase = new DetectionUseCase(
+            $resolver,
+            self::createStub(ResolvedSourceDiscoveryFactoryInterface::class),
+            self::createStub(SourceReaderInterface::class),
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
+        );
+        $result = $useCase(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Invalid, $result->status);
+        self::assertSame(DiagnosticCode::ConfigInvalid, $result->diagnostics[0]->code);
+    }
+
+    public function testRejectsInvalidMaxFindingsLimit(): void
+    {
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willReturn([
+            'values' => [
+                'output' => ['maxFindings' => 0],
+                'promotion' => ['fqcn' => false],
+                'verification' => ['syntax' => false],
+                'semconv' => ['enabled' => false, 'path' => null],
+                'minOccurrences' => 1,
+            ],
+            'origins' => [],
+        ]);
+        $useCase = new DetectionUseCase(
+            $resolver,
+            self::createStub(ResolvedSourceDiscoveryFactoryInterface::class),
+            self::createStub(SourceReaderInterface::class),
+            new DisenchanterFactory(),
+            sys_get_temp_dir(),
+            sys_get_temp_dir(),
+            resultFactory: new ResultFactory('text'),
+        );
+        $result = $useCase(new Request(CommandName::Detect));
+
+        self::assertSame(Status::Invalid, $result->status);
+        self::assertSame(DiagnosticCode::ConfigInvalid, $result->diagnostics[0]->code);
     }
 }
