@@ -191,7 +191,7 @@ final readonly class DetectionUseCase implements UseCaseInterface
     {
         return array_all(
             $sources,
-            fn ($_source, $path) => RelativePathPolicy::isValid($path),
+            fn (array $_source, $path): bool => RelativePathPolicy::isValid($path),
         );
     }
 

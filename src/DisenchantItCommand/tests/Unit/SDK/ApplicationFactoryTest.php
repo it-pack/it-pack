@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Unit\SDK;
 
 use Codeception\Attribute\DataProvider;
+use ItPack\DisenchantIt\Contract\Reporting\ExecutionRecorderInterface;
+use ItPack\DisenchantIt\ValueObject\Execution\ExecutionArtifactInterface;
 use ItPack\DisenchantItCommand\SDK\ApplicationFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -63,6 +65,114 @@ class ApplicationFactoryTest extends TestCase
             self::assertStringContainsString('An unexpected error occurred.', $errors->fetch());
         } finally {
             chdir($original);
+            @rmdir($directory);
+        }
+    }
+
+    public function testConfiguredRecorderLimitBoundsDeliveriesAndReportsTruncation(): void
+    {
+        $original = getcwd();
+        self::assertIsString($original);
+        $directory = sys_get_temp_dir() . '/disenchant-factory-' . bin2hex(random_bytes(8));
+        self::assertTrue(mkdir($directory));
+        try {
+            self::assertNotFalse(file_put_contents(
+                $directory . '/disenchant.json',
+                '{"version":1,"output":{"maxRecorderEvents":1}}',
+            ));
+            self::assertNotFalse(file_put_contents(
+                $directory . '/a.php',
+                '<?php class A { public function x(): string { return "alpha_value"; } }',
+            ));
+            self::assertNotFalse(file_put_contents(
+                $directory . '/b.php',
+                '<?php class B { public function y(): string { return "beta_value"; } }',
+            ));
+            self::assertTrue(chdir($directory));
+            $recorder = new class () implements ExecutionRecorderInterface {
+                public int $deliveries = 0;
+
+                public function record(ExecutionArtifactInterface $artifact): void
+                {
+                    ++$this->deliveries;
+                }
+            };
+            $health = [];
+            $application = new ApplicationFactory(
+                recorder: $recorder,
+                recorderHealth: static function (string $code) use (&$health): void {
+                    $health[] = $code;
+                },
+            )->build();
+            $output = $this->createMock(ConsoleOutputInterface::class);
+            $output->method('getErrorOutput')->willReturn(new BufferedOutput());
+            $input = new ArgvInput(['disenchant', 'detect', 'a.php', 'b.php']);
+            self::assertSame(0, $application->doRun($input, $output));
+            self::assertSame(1, $recorder->deliveries);
+            self::assertContains('recording_truncated', $health);
+        } finally {
+            chdir($original);
+            @unlink($directory . '/disenchant.json');
+            @unlink($directory . '/a.php');
+            @unlink($directory . '/b.php');
+            @rmdir($directory);
+        }
+    }
+
+    /** @param list<string> $options */
+    #[DataProvider('checkFixCases')]
+    public function testCheckAndFixRunThroughFactoryWiringWithoutWriting(
+        string $command,
+        array $options,
+    ): void {
+        $original = getcwd();
+        self::assertIsString($original);
+        $directory = sys_get_temp_dir() . '/disenchant-factory-' . bin2hex(random_bytes(8));
+        self::assertTrue(mkdir($directory));
+        $contents = '<?php class Example { public function value(): string { return "magic_value"; } }';
+        try {
+            self::assertNotFalse(file_put_contents($directory . '/sample.php', $contents));
+            self::assertTrue(chdir($directory));
+            $application = new ApplicationFactory()->build();
+            $output = $this->createMock(ConsoleOutputInterface::class);
+            $output->method('getErrorOutput')->willReturn(new BufferedOutput());
+            self::assertSame(1, $application->doRun(new ArgvInput(['disenchant', $command, ...$options]), $output));
+            self::assertSame($contents, file_get_contents($directory . '/sample.php'));
+        } finally {
+            chdir($original);
+            @unlink($directory . '/sample.php');
+            @rmdir($directory);
+        }
+    }
+
+    /** @return array<string, array{string, list<string>}> */
+    public static function checkFixCases(): array
+    {
+        return [
+            'check reports changes' => ['check', ['sample.php']],
+            'fix dry-run reports changes' => ['fix', ['--dry-run', 'sample.php']],
+        ];
+    }
+
+    public function testDetectRejectsInvalidFormatOption(): void
+    {
+        $original = getcwd();
+        self::assertIsString($original);
+        $directory = sys_get_temp_dir() . '/disenchant-factory-' . bin2hex(random_bytes(8));
+        self::assertTrue(mkdir($directory));
+        try {
+            self::assertNotFalse(file_put_contents($directory . '/sample.php', '<?php $value = 42;'));
+            self::assertTrue(chdir($directory));
+            $application = new ApplicationFactory()->build();
+            $output = $this->createMock(ConsoleOutputInterface::class);
+            $output->method('getErrorOutput')->willReturn(new BufferedOutput());
+            self::assertSame(2, $application->doRun(
+                new ArgvInput(['disenchant', 'detect', '--format=xml', 'sample.php']),
+                $output,
+            ));
+        } finally {
+            chdir($original);
+            @unlink($directory . '/sample.php');
             @rmdir($directory);
         }
     }

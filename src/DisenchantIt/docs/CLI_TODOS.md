@@ -741,15 +741,43 @@ without exposing findings or sensitive source details. The focused console proje
 suite passed 49 tests / 282 assertions and detection end-to-end passed 13 tests /
 489 assertions. These checks do not make report or recorder limits configurable.
 
+**Increment, 2026-12-03:** The remaining configurable limits land, completing the last
+open Phase 3 checklist item. `output.maxDiagnostics` (1–1000, default 1000) and
+`output.maxRecorderEvents` (1–100000, default 10000) are added to the schema, resolver
+defaults, `init` template and README. `ResultFactory` enforces the diagnostic cap by
+marking an over-limit result incomplete with a single `DIC_REPORT_LIMIT` diagnostic
+instead of truncating. `ApplicationFactory` now builds the detection factory per request
+with the configured recorder budget and resolves the diagnostic cap from configuration.
+Recorder overflow is documented and tested as distinct from scan and publication failure.
+On PHP 8.5.13 the full suite passed 959 tests / 4140 assertions (one skipped); style,
+static analysis, architecture, line length and Composer validation passed. Unit statement
+coverage rose to 94.84% (from 93.81% at HEAD) but remains below the 95% threshold, a
+pre-existing open item on this branch; mutation and the production audit were not rerun.
+Three pre-existing stale tests on the branch (a `DiagnosticCode` case count, two
+placeholder-era `ConsoleProjectionTest` cases) and one pre-existing line-length violation
+in `FixUseCase` were corrected to match the implemented behavior.
+
 - [x] Render concise text and versioned structured JSON from the same typed result;
   keep findings distinct from optional execution artifacts.
 - [x] Exclude literal values, source snippets and absolute paths by default; warn and
   require explicit opt-in for supported sensitive detail.
-- [ ] Stream or bound findings, diagnostics and recorder output using configurable
+- [x] Stream or bound findings, diagnostics and recorder output using configurable
   limits; explicitly fail or mark truncation rather than claim completeness.
-  Recorder and diagnostic limits are not yet configurable, and recorder overflow
-  semantics need to distinguish artifact truncation from scan and publication failure.
-  This item is deferred to a future explicit plan decision.
+  Findings are bounded by `output.maxFindings` and serialized reports by
+  `output.maxReportBytes` (both previously configurable). This increment makes the
+  remaining limits configurable: `output.maxDiagnostics` (1–1000, default 1000) bounds
+  retained diagnostics, and `output.maxRecorderEvents` (1–100000, default 10000)
+  overrides the per-request recorder delivery budget. Exceeding the diagnostic limit
+  marks the result incomplete with a single `DIC_REPORT_LIMIT` diagnostic rather than
+  truncating; exceeding the recorder budget reports `recording_truncated` through the
+  health channel without changing the scan result. Recorder overflow semantics now
+  distinguish artifact truncation (`recording_truncated`) from publication failure
+  (`recording_delivery_failed`) and reentrant delivery (`recording_reentrant`); a source
+  scan failure is reported separately through the command result. The built-in detection
+  producer is fail-fast (one diagnostic), so the diagnostic cap is a protective upper
+  bound. Evidence: `ResultFactoryTest`, `DetectionRecorderTest`,
+  `ApplicationFactoryTest::testConfiguredRecorderLimitBoundsDeliveriesAndReportsTruncation`,
+  and `ConfigurationResolverTest` schema cases.
 - [x] Keep metric dimensions free of paths, literal values and identifiers by default;
   document absent locations rather than synthesizing them.
 - [x] Test deterministic ordering, JSON schema, privacy, output limits, write failures,

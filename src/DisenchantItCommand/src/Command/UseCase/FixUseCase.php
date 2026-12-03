@@ -91,7 +91,7 @@ final readonly class FixUseCase implements UseCaseInterface
         $rollbackFailed = false;
         foreach ($applied as $relativePath => $source) {
             $target = $this->root . '/' . $relativePath;
-            if ($this->apply($target, $source['content'], $source['mode']) !== null) {
+            if ($this->apply($target, $source['content'], $source['mode']) instanceof DiagnosticCode) {
                 $rollbackFailed = true;
             }
         }
@@ -100,7 +100,12 @@ final readonly class FixUseCase implements UseCaseInterface
         if ($rollbackFailed) {
             $diagnostics[] = DiagnosticCode::RollbackFailed;
         }
-        return $this->resultFactory->withDiagnosticCodes(self::COMMAND, Status::Failed, false, diagnostics: $diagnostics);
+        return $this->resultFactory->withDiagnosticCodes(
+            self::COMMAND,
+            Status::Failed,
+            false,
+            diagnostics: $diagnostics,
+        );
     }
 
     /**
@@ -122,7 +127,7 @@ final readonly class FixUseCase implements UseCaseInterface
             }
             $target = $this->root . '/' . $relativePath;
             $failure = $this->apply($target, $rewritten, $source['mode']);
-            if ($failure !== null) {
+            if ($failure instanceof DiagnosticCode) {
                 return $this->applyFailure($applied, $failure);
             }
             $applied[$relativePath] = $source;
@@ -140,31 +145,41 @@ final readonly class FixUseCase implements UseCaseInterface
     private function apply(string $target, string $bytes, int $mode): ?DiagnosticCode
     {
         $temporary = false;
-        $stage = DiagnosticCode::ApplyTempFailed;
         try {
             $temporary = @tempnam(sys_get_temp_dir(), 'disenchant-');
             if ($temporary === false) {
-                return $stage;
+                return DiagnosticCode::ApplyTempFailed;
             }
-            $stage = DiagnosticCode::ApplyWriteFailed;
-            if (@file_put_contents($temporary, $bytes) !== strlen($bytes)) {
-                return $stage;
-            }
-            $stage = DiagnosticCode::ApplyModeFailed;
-            if (!@chmod($temporary, $mode & 0o7777)) {
-                return $stage;
-            }
-            $stage = DiagnosticCode::ApplyRenameFailed;
-            return @rename($temporary, $target) ? null : $stage;
+            return $this->writeAndRenameTempFile($temporary, $bytes, $target, $mode);
         } catch (Throwable) {
-            return $stage;
+            return DiagnosticCode::ApplyTempFailed;
         } finally {
-            if ($temporary !== false) {
-                try {
-                    @unlink($temporary);
-                } catch (Throwable) {
-                    // Cleanup must not interrupt rollback or replace the apply failure.
-                }
+            $this->removeTemporaryFile($temporary);
+        }
+    }
+
+    private function writeAndRenameTempFile(
+        string $temporary,
+        string $bytes,
+        string $target,
+        int $mode,
+    ): ?DiagnosticCode {
+        if (@file_put_contents($temporary, $bytes) !== strlen($bytes)) {
+            return DiagnosticCode::ApplyWriteFailed;
+        }
+        if (!@chmod($temporary, $mode & 0o7777)) {
+            return DiagnosticCode::ApplyModeFailed;
+        }
+        return @rename($temporary, $target) ? null : DiagnosticCode::ApplyRenameFailed;
+    }
+
+    private function removeTemporaryFile(string|false $temporary): void
+    {
+        if ($temporary !== false) {
+            try {
+                @unlink($temporary);
+            } catch (Throwable) {
+                // Cleanup must not interrupt rollback or replace the apply failure.
             }
         }
     }

@@ -19,10 +19,10 @@ final readonly class Finding implements FindingInterface
         if ($path !== null && !self::isSafePath($path)) {
             throw new InvalidArgumentException('Finding location must be relative and valid.');
         }
-        self::validateLineAndRole($line, $role);
+        $this->validateLineAndRole($line, $role);
     }
 
-    private static function validateLineAndRole(?int $line, ?string $role): void
+    private function validateLineAndRole(?int $line, ?string $role): void
     {
         if (($line !== null && $line < 1) || ($role !== null && !self::isSafeIdentifier($role))) {
             throw new InvalidArgumentException('Finding location must be relative and valid.');

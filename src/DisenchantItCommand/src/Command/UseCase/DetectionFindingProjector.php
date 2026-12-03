@@ -12,9 +12,9 @@ use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\Finding;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 
-final class DetectionFindingProjector implements DetectionFindingProjectorInterface
+final readonly class DetectionFindingProjector implements DetectionFindingProjectorInterface
 {
-    public function __construct(private readonly int $maxFindings = ResultInterface::MAX_FINDINGS)
+    public function __construct(private int $maxFindings = ResultInterface::MAX_FINDINGS)
     {
     }
 

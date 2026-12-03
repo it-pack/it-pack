@@ -2,10 +2,29 @@
 
 declare(strict_types=1);
 
+use PhpParser\Node\PropertyHook;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Function_;
+use PhpParser\Node\Expr\ArrowFunction;
+use PhpParser\Node\Stmt\If_;
+use PhpParser\Node\Stmt\ElseIf_;
+use PhpParser\Node\Stmt\For_;
+use PhpParser\Node\Stmt\Foreach_;
+use PhpParser\Node\Stmt\While_;
+use PhpParser\Node\Stmt\Do_;
+use PhpParser\Node\Stmt\Catch_;
+use PhpParser\Node\Stmt\Case_;
+use PhpParser\Node\MatchArm;
+use PhpParser\Node\Expr\Ternary;
+use PhpParser\Node\Expr\BinaryOp\Coalesce;
+use PhpParser\Node\Expr\BinaryOp\BooleanAnd;
+use PhpParser\Node\Expr\BinaryOp\BooleanOr;
+use PhpParser\Node\Expr\BinaryOp\LogicalAnd;
+use PhpParser\Node\Expr\BinaryOp\LogicalOr;
+use PhpParser\Node\Expr\BinaryOp\LogicalXor;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\FunctionLike;
-use PhpParser\Node\Stmt;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitorAbstract;
 use PhpParser\ParserFactory;
@@ -16,7 +35,7 @@ require __DIR__ . '/../../vendor/autoload.php';
 // loops, catch, non-default case and match arms, ternary, coalesce, and
 // boolean/logical and/or. Nested function-likes are scored separately.
 $root = $argv[1] ?? __DIR__ . '/../../src/Command';
-$parser = (new ParserFactory())->createForNewestSupportedVersion();
+$parser = new ParserFactory()->createForNewestSupportedVersion();
 $violations = [];
 
 try {
@@ -37,6 +56,7 @@ try {
         $visitor = new class($path) extends NodeVisitorAbstract {
             /** @var list<array{node: FunctionLike, score: int}> */
             private array $stack = [];
+
             /** @var list<string> */
             public array $violations = [];
 
@@ -62,14 +82,14 @@ try {
                     $item = array_pop($this->stack);
                     if ($item['score'] > 5) {
                         $name = match (true) {
-                            $node instanceof Node\PropertyHook => sprintf(
+                            $node instanceof PropertyHook => sprintf(
                                 'property $%s %s hook',
                                 $node->getAttribute('propertyName'),
                                 $node->name->toString(),
                             ),
-                            $node instanceof Stmt\ClassMethod,
-                            $node instanceof Stmt\Function_ => $node->name->toString(),
-                            $node instanceof Expr\ArrowFunction => 'arrow function',
+                            $node instanceof ClassMethod,
+                            $node instanceof Function_ => $node->name->toString(),
+                            $node instanceof ArrowFunction => 'arrow function',
                             default => 'closure',
                         };
                         $this->violations[] = sprintf(
@@ -86,16 +106,16 @@ try {
 
             private function isDecision(Node $node): bool
             {
-                return $node instanceof Stmt\If_ || $node instanceof Stmt\ElseIf_
-                    || $node instanceof Stmt\For_ || $node instanceof Stmt\Foreach_
-                    || $node instanceof Stmt\While_ || $node instanceof Stmt\Do_
-                    || $node instanceof Stmt\Catch_ || ($node instanceof Stmt\Case_ && $node->cond !== null)
-                    || ($node instanceof Node\MatchArm && $node->conds !== null)
-                    || $node instanceof Expr\Ternary || $node instanceof Expr\BinaryOp\Coalesce
+                return $node instanceof If_ || $node instanceof ElseIf_
+                    || $node instanceof For_ || $node instanceof Foreach_
+                    || $node instanceof While_ || $node instanceof Do_
+                    || $node instanceof Catch_ || ($node instanceof Case_ && $node->cond instanceof Expr)
+                    || ($node instanceof MatchArm && $node->conds !== null)
+                    || $node instanceof Ternary || $node instanceof Coalesce
                     || $node instanceof Expr\AssignOp\Coalesce
-                    || $node instanceof Expr\BinaryOp\BooleanAnd || $node instanceof Expr\BinaryOp\BooleanOr
-                    || $node instanceof Expr\BinaryOp\LogicalAnd || $node instanceof Expr\BinaryOp\LogicalOr
-                    || $node instanceof Expr\BinaryOp\LogicalXor;
+                    || $node instanceof BooleanAnd || $node instanceof BooleanOr
+                    || $node instanceof LogicalAnd || $node instanceof LogicalOr
+                    || $node instanceof LogicalXor;
             }
         };
         $traverser = new NodeTraverser();
@@ -103,8 +123,8 @@ try {
         $traverser->traverse($parser->parse($source) ?? []);
         array_push($violations, ...$visitor->violations);
     }
-} catch (Throwable $error) {
-    fwrite(STDERR, "Complexity check failed: " . $error->getMessage() . PHP_EOL);
+} catch (Throwable $throwable) {
+    fwrite(STDERR, "Complexity check failed: " . $throwable->getMessage() . PHP_EOL);
     exit(2);
 }
 

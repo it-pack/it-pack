@@ -13,6 +13,7 @@ use ItPack\DisenchantIt\Exception\ParseFailureException;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Report\DiagnosticInterface;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
 use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
@@ -79,7 +80,6 @@ final class CheckFixUseCaseTest extends TestCase
 
     /**
      * @param list<string> $expectedChanges
-     * @param ?bool $dryRun
      * @phpstan-param array<string, array{content: string, fingerprint: string}> $sources
      */
     #[DataProvider('scenarios')]
@@ -303,7 +303,7 @@ final class CheckFixUseCaseTest extends TestCase
             'example.php' => ['content' => self::sourceWithToken(), 'fingerprint' => 'abc'],
         ]);
         $disenchanter = self::createStub(DisenchanterInterface::class);
-        $disenchanter->method('rewrite')->willReturn(self::tokenRewrittenSource());
+        $disenchanter->method('rewrite')->willReturn($this->tokenRewrittenSource());
         $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
         $detectorFactory->method('buildWithScope')->willReturn($disenchanter);
 
@@ -403,7 +403,7 @@ final class CheckFixUseCaseTest extends TestCase
             }
         });
         $disenchanter = self::createStub(DisenchanterInterface::class);
-        $disenchanter->method('rewrite')->willReturn(self::tokenRewrittenSource());
+        $disenchanter->method('rewrite')->willReturn($this->tokenRewrittenSource());
         $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
         $detectorFactory->method('buildWithScope')->willReturn($disenchanter);
         try {
@@ -419,7 +419,10 @@ final class CheckFixUseCaseTest extends TestCase
             self::assertSame(Status::Failed, $result->status);
             self::assertSame(
                 [DiagnosticCode::ApplyFailed, DiagnosticCode::ApplyCheckFailed, DiagnosticCode::RollbackFailed],
-                array_map(static fn ($diagnostic) => $diagnostic->code, $result->diagnostics),
+                array_map(
+                    static fn (DiagnosticInterface $diagnostic): DiagnosticCode => $diagnostic->code,
+                    $result->diagnostics,
+                ),
             );
             self::assertSame($content, file_get_contents($root . '/b.php'));
             $encoded = (string) json_encode($result);
@@ -449,7 +452,7 @@ final class CheckFixUseCaseTest extends TestCase
             'secret.php' => ['content' => $source, 'fingerprint' => 'abc', 'mode' => 0o100644],
         ]);
         $disenchanter = self::createStub(DisenchanterInterface::class);
-        $disenchanter->method('rewrite')->willReturn(self::tokenRewrittenSource());
+        $disenchanter->method('rewrite')->willReturn($this->tokenRewrittenSource());
         $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
         $detectorFactory->method('buildWithScope')->willReturn($disenchanter);
         try {
@@ -498,7 +501,7 @@ final class CheckFixUseCaseTest extends TestCase
             . "}\n";
     }
 
-    private static function tokenRewrittenSource(): string
+    private function tokenRewrittenSource(): string
     {
         return "<?php\n"
             . "class Example {\n"
@@ -518,7 +521,6 @@ final class CheckFixUseCaseTest extends TestCase
 
     /**
      * @param array<string, array{content: string, fingerprint: string}> $sources
-     * @return CheckUseCase|FixUseCase
      */
     private function buildUseCase(CommandName $command, array $sources): CheckUseCase|FixUseCase
     {

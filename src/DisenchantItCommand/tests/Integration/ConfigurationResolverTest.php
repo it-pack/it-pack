@@ -773,6 +773,12 @@ final class ConfigurationResolverTest extends TestCase
             'finding limit string' => ['{"version":1,"output":{"maxFindings":"secret-payload"}}'],
             'finding limit null' => ['{"version":1,"output":{"maxFindings":null}}'],
             'finding limit fractional' => ['{"version":1,"output":{"maxFindings":1.5}}'],
+            'diagnostic limit zero' => ['{"version":1,"output":{"maxDiagnostics":0}}'],
+            'diagnostic limit too large' => ['{"version":1,"output":{"maxDiagnostics":1001}}'],
+            'diagnostic limit string' => ['{"version":1,"output":{"maxDiagnostics":"secret-payload"}}'],
+            'recorder limit zero' => ['{"version":1,"output":{"maxRecorderEvents":0}}'],
+            'recorder limit too large' => ['{"version":1,"output":{"maxRecorderEvents":100001}}'],
+            'recorder limit string' => ['{"version":1,"output":{"maxRecorderEvents":"secret-payload"}}'],
             'syntax string' => ['{"version":1,"verification":{"syntax":"secret-payload"}}'],
         ];
     }
@@ -997,6 +1003,8 @@ final class ConfigurationResolverTest extends TestCase
             'finding limit zero' => ['{"version":1,"output":{"maxFindings":0}}'],
             'finding limit too large' => ['{"version":1,"output":{"maxFindings":10001}}'],
             'finding limit string' => ['{"version":1,"output":{"maxFindings":"secret-payload"}}'],
+            'diagnostic limit zero' => ['{"version":1,"output":{"maxDiagnostics":0}}'],
+            'recorder limit too large' => ['{"version":1,"output":{"maxRecorderEvents":100001}}'],
             'syntax string' => ['{"version":1,"verification":{"syntax":"secret-payload"}}'],
         ];
     }

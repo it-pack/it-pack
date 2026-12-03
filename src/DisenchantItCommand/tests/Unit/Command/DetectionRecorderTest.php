@@ -44,7 +44,7 @@ final class DetectionRecorderTest extends TestCase
         $delegate = $this->createMock(ExecutionRecorderInterface::class);
         $delegate->expects($this->exactly(2))->method('record')->willThrowException(new RuntimeException('secret'));
         $health = [];
-        $factory = new DetectionDisenchanterFactory($delegate, static function (string $code) use (&$health): void {
+        $factory = new DetectionDisenchanterFactory($delegate, static function (string $code) use (&$health): never {
             $health[] = $code;
             throw new RuntimeException('secret');
         }, 1);
@@ -65,7 +65,7 @@ final class DetectionRecorderTest extends TestCase
         $recorder = null;
         $recorder = new DetectionRecorder($delegate, 1, static function () use (&$calls, &$recorder, $artifact): void {
             ++$calls;
-            if ($recorder !== null) {
+            if ($recorder instanceof DetectionRecorder) {
                 $recorder->record($artifact);
             }
         });
@@ -88,7 +88,7 @@ final class DetectionRecorderTest extends TestCase
         $calls = 0;
         $factory = new DetectionDisenchanterFactory($delegate, static function () use (&$factory, &$calls): void {
             ++$calls;
-            if ($factory !== null) {
+            if ($factory instanceof DetectionDisenchanterFactory) {
                 $factory->buildWithScope(new DisenchantScope())->detect('<?php');
             }
         });
@@ -110,7 +110,7 @@ final class DetectionRecorderTest extends TestCase
         $delegate->expects($this->exactly(2))->method('record')->willReturnCallback(
             static function (DisenchantOccurrence $artifact) use ($state, &$nested, $source, $scope): void {
                 self::assertSame(['count' => 1], $artifact->payload);
-                if ($state->factory !== null) {
+                if ($state->factory instanceof DetectionDisenchanterFactory) {
                     $nested[] = $state->factory->buildWithScope($scope)->detect($source);
                     $nested[] = $state->factory->buildWithScope($scope)->detect($source);
                 }
@@ -134,6 +134,22 @@ final class DetectionRecorderTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         new DetectionRecorder(self::createStub(ExecutionRecorderInterface::class), 0);
+    }
+
+    public function testArtifactTruncationAndPublicationFailureAreDistinctFromScan(): void
+    {
+        $delegate = $this->createMock(ExecutionRecorderInterface::class);
+        $delegate->expects($this->once())->method('record')->willThrowException(new RuntimeException('secret'));
+        $health = [];
+        $recorder = new DetectionRecorder($delegate, 1, static function (string $code) use (&$health): void {
+            $health[] = $code;
+        });
+        $artifact = new DisenchantOccurrence('disenchant.it.magic_value.detected.v1', ['count' => 1]);
+
+        $recorder->record($artifact);
+        $recorder->record($artifact);
+
+        self::assertSame(['recording_delivery_failed', 'recording_truncated'], $health);
     }
 
     public function testMissingHealthCallbackLogsDeliveryFailure(): void
@@ -174,7 +190,7 @@ final class DetectionRecorderTest extends TestCase
                 $artifact,
             ): void {
                 $health[] = $code;
-                if ($recorder !== null) {
+                if ($recorder instanceof DetectionRecorder) {
                     $recorder->record($artifact);
                 }
             });

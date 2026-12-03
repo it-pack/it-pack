@@ -35,7 +35,9 @@ final readonly class DetectionDisenchanterFactory implements ScopedDisenchanterF
         }
         $state = new class () {
             public bool $reporting = false;
+
             public bool $delivering = false;
+
             public bool $reentryReported = false;
         };
         $this->deliveryGuard = static function (string $action) use ($state): bool {
@@ -57,7 +59,7 @@ final readonly class DetectionDisenchanterFactory implements ScopedDisenchanterF
             $state->delivering = true;
             return true;
         };
-        $this->health = $health === null ? null : static function (string $code) use ($health, $state): void {
+        $this->health = $health instanceof Closure ? static function (string $code) use ($health, $state): void {
             if ($state->reporting) {
                 DetectionRecorder::fallback($code);
                 return;
@@ -68,13 +70,13 @@ final readonly class DetectionDisenchanterFactory implements ScopedDisenchanterF
             } finally {
                 $state->reporting = false;
             }
-        };
+        } : null;
     }
 
     public function buildWithScope(DisenchantScopeInterface $scope): DisenchanterInterface
     {
-        $recorder = $this->recorder === null
-            ? null : new DetectionRecorder($this->recorder, $this->limit, $this->health, $this->deliveryGuard);
+        $recorder = $this->recorder instanceof ExecutionRecorderInterface
+            ? new DetectionRecorder($this->recorder, $this->limit, $this->health, $this->deliveryGuard) : null;
         return new DisenchanterFactory($recorder)->buildWithScope($scope);
     }
 }

@@ -8,6 +8,7 @@ use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use FilesystemIterator;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Report\FindingInterface;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
@@ -124,7 +125,7 @@ final class DetectionEndToEndTest extends TestCase
             ];
             self::assertSame(
                 $expected,
-                array_map(static fn ($finding) => $finding->jsonSerialize(), $result->findings),
+                array_map(static fn (FindingInterface $finding): mixed => $finding->jsonSerialize(), $result->findings),
             );
             self::assertSame(0, $exit, $stderr);
             self::assertSame('', $stderr);
@@ -295,7 +296,7 @@ final class DetectionEndToEndTest extends TestCase
 
         self::assertSame(Status::Success, $result->status);
         self::assertTrue($result->complete);
-        $findings = array_map(static function ($finding): array {
+        $findings = array_map(static function (FindingInterface $finding): array {
             $serialized = $finding->jsonSerialize();
             self::assertIsArray($serialized);
             return $serialized;

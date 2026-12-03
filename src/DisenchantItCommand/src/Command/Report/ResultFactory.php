@@ -8,14 +8,18 @@ use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 
-final class ResultFactory implements ResultFactoryInterface
+final readonly class ResultFactory implements ResultFactoryInterface
 {
     public function __construct(
-        private readonly string $outputFormat,
-        private readonly int $consoleReportMaxBytes = ConsoleReportLimitInterface::DEFAULT_BYTES,
+        private string $outputFormat,
+        private int $consoleReportMaxBytes = ConsoleReportLimitInterface::DEFAULT_BYTES,
+        private int $maxDiagnostics = ResultInterface::MAX_DIAGNOSTICS,
     ) {
         if (!OutputFormat::isValid($outputFormat)) {
             throw new InvalidArgumentException('Invalid output format.');
+        }
+        if ($maxDiagnostics < 1 || $maxDiagnostics > ResultInterface::MAX_DIAGNOSTICS) {
+            throw new InvalidArgumentException('Invalid diagnostic limit.');
         }
     }
 
@@ -37,6 +41,15 @@ final class ResultFactory implements ResultFactoryInterface
         array $changes = [],
         ?ConfigurationExplanationInterface $configuration = null,
     ): ResultInterface {
+        if (count($diagnostics) > $this->maxDiagnostics) {
+            return $this->withDiagnosticCodes(
+                $command,
+                Status::Failed,
+                false,
+                diagnostics: [DiagnosticCode::ReportLimit],
+            );
+        }
+
         return new Result(
             $command,
             $status,

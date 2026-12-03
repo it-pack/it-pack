@@ -527,7 +527,7 @@ final class DetectionUseCaseTest extends TestCase
     #[CodeceptionDataProvider('findingBoundaries')]
     public function testResultIndependentlyEnforcesFindingLimit(int $count, Status $status, ?DiagnosticCode $code): void
     {
-        if ($code !== null) {
+        if ($code instanceof DiagnosticCode) {
             $this->expectException(InvalidArgumentException::class);
             $this->expectExceptionMessage('Findings must be a list of at most 10000 entries.');
         }

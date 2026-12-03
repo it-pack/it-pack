@@ -13,8 +13,6 @@ final readonly class Result implements ResultInterface, ConsoleReportLimitInterf
 {
     use ReportMetadataValidation;
 
-    private const int MAX_DIAGNOSTICS = 1000;
-
     private const int MAX_CHANGES = 1000;
 
     private const int MAX_COUNTS = 32;
@@ -45,18 +43,18 @@ final readonly class Result implements ResultInterface, ConsoleReportLimitInterf
         if (!OutputFormat::isValid($outputFormat)) {
             throw new InvalidArgumentException('Invalid output format.');
         }
-        self::validateDiagnostics($diagnostics);
-        self::validateFindings($findings);
-        self::validateChanges($changes);
-        self::validateCounts($counts);
-        self::validateSuccess($status, $complete, $diagnostics, $verification, $application);
+        $this->validateDiagnostics($diagnostics);
+        $this->validateFindings($findings);
+        $this->validateChanges($changes);
+        $this->validateCounts($counts);
+        $this->validateSuccess($status, $complete, $diagnostics, $verification, $application);
     }
 
     /** @param array<mixed> $diagnostics */
-    private static function validateDiagnostics(array $diagnostics): void
+    private function validateDiagnostics(array $diagnostics): void
     {
         if (
-            count($diagnostics) > self::MAX_DIAGNOSTICS
+            count($diagnostics) > ResultInterface::MAX_DIAGNOSTICS
             || !array_is_list($diagnostics)
             || array_any($diagnostics, static fn (mixed $d): bool => !$d instanceof DiagnosticInterface)
         ) {
@@ -65,7 +63,7 @@ final readonly class Result implements ResultInterface, ConsoleReportLimitInterf
     }
 
     /** @param array<mixed> $findings */
-    private static function validateFindings(array $findings): void
+    private function validateFindings(array $findings): void
     {
         if (
             count($findings) > self::MAX_FINDINGS
@@ -77,7 +75,7 @@ final readonly class Result implements ResultInterface, ConsoleReportLimitInterf
     }
 
     /** @param array<mixed> $changes */
-    private static function validateChanges(array $changes): void
+    private function validateChanges(array $changes): void
     {
         if (
             count($changes) > self::MAX_CHANGES
@@ -89,25 +87,25 @@ final readonly class Result implements ResultInterface, ConsoleReportLimitInterf
     }
 
     /** @param array<mixed> $counts */
-    private static function validateCounts(array $counts): void
+    private function validateCounts(array $counts): void
     {
         if (count($counts) > self::MAX_COUNTS) {
             throw new InvalidArgumentException('Counts must contain at most 32 entries.');
         }
         foreach ($counts as $key => $count) {
-            if (!self::isValidCount($key, $count)) {
+            if (!$this->isValidCount($key, $count)) {
                 throw new InvalidArgumentException('Counts must be non-negative integers keyed by name.');
             }
         }
     }
 
-    private static function isValidCount(mixed $key, mixed $count): bool
+    private function isValidCount(mixed $key, mixed $count): bool
     {
         return is_string($key) && self::isSafeIdentifier($key) && is_int($count) && $count >= 0;
     }
 
     /** @param array<mixed> $diagnostics */
-    private static function validateSuccess(
+    private function validateSuccess(
         Status $status,
         bool $complete,
         array $diagnostics,
@@ -116,13 +114,13 @@ final readonly class Result implements ResultInterface, ConsoleReportLimitInterf
     ): void {
         if (
             $status === Status::Success
-            && (!$complete || $diagnostics !== [] || self::hasFailed($verification, $application))
+            && (!$complete || $diagnostics !== [] || $this->hasFailed($verification, $application))
         ) {
             throw new InvalidArgumentException('An incomplete or failed operation cannot succeed.');
         }
     }
 
-    private static function hasFailed(VerificationStatus $verification, ApplicationStatus $application): bool
+    private function hasFailed(VerificationStatus $verification, ApplicationStatus $application): bool
     {
         return $verification === VerificationStatus::Failed
             || $application === ApplicationStatus::Partial

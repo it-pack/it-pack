@@ -62,8 +62,8 @@ final class RequestConfigurationResolverTest extends TestCase
             try {
                 $resolver->resolve($directory, null);
                 self::fail('Expected the original resolution failure.');
-            } catch (Throwable $caught) {
-                self::assertSame($failure, $caught);
+            } catch (Throwable $throwable) {
+                self::assertSame($failure, $throwable);
             }
         };
 

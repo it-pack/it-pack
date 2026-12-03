@@ -18,6 +18,7 @@ use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanation;
 use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanationInterface;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticInterface;
+use ItPack\DisenchantItCommand\Command\Report\Finding;
 use ItPack\DisenchantItCommand\Command\Report\Result;
 use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
@@ -126,7 +127,7 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
             CommandName::Detect,
             Status::Success,
             true,
-            findings: [new \ItPack\DisenchantItCommand\Command\Report\Finding('src/a.php')],
+            findings: [new Finding('src/a.php')],
             outputFormat: 'json',
         )));
         $command = new ProjectedCommand($this->definition(), $bus);

@@ -192,4 +192,21 @@ final class InitUseCaseTest extends TestCase
             chdir($originalCwd);
         }
     }
+
+    public function testInitWriterFailureReportsConfigWrite(): void
+    {
+        $request = new Request(CommandName::Init, directory: '/tmp');
+        $writer = $this->createMock(InitialConfigurationWriterInterface::class);
+        $writer->method('write')->willThrowException(new \Exception('disk error'));
+        $result = new InitUseCase(
+            $writer,
+            '/tmp',
+            new ResultFactory('text'),
+        )($request);
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame([DiagnosticCode::ConfigWrite], array_map(
+            static fn (mixed $diagnostic): mixed => $diagnostic->code,
+            $result->diagnostics,
+        ));
+    }
 }

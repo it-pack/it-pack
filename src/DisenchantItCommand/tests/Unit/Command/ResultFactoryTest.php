@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Command;
 
 use Codeception\Test\Unit;
+use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
 use ItPack\DisenchantItCommand\Command\Report\ChangeInterface;
 use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanationInterface;
@@ -23,8 +24,47 @@ class ResultFactoryTest extends Unit
 {
     public function testRejectsInvalidFormatAtConstruction(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         new ResultFactory('invalid');
+    }
+
+    public function testRejectsInvalidDiagnosticLimitAtConstruction(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new ResultFactory(OutputFormat::TEXT, 1000000, 0);
+    }
+
+    public function testDiagnosticsBeyondConfiguredLimitAreMarkedIncompleteNotTruncated(): void
+    {
+        $factory = new ResultFactory(OutputFormat::JSON, 1000000, 1);
+
+        $result = $factory->withDiagnosticCodes(
+            CommandName::Detect,
+            Status::Failed,
+            false,
+            diagnostics: [DiagnosticCode::ParseFailed, DiagnosticCode::InputLimit],
+        );
+
+        self::assertFalse($result->complete);
+        self::assertSame(Status::Failed, $result->status);
+        self::assertCount(1, $result->diagnostics);
+        self::assertSame(DiagnosticCode::ReportLimit, $result->diagnostics[0]->code);
+    }
+
+    public function testDiagnosticsWithinConfiguredLimitArePreserved(): void
+    {
+        $factory = new ResultFactory(OutputFormat::JSON, 1000000, 2);
+
+        $result = $factory->withDiagnosticCodes(
+            CommandName::Detect,
+            Status::Failed,
+            false,
+            diagnostics: [DiagnosticCode::ParseFailed, DiagnosticCode::InputLimit],
+        );
+
+        self::assertCount(2, $result->diagnostics);
+        self::assertSame(DiagnosticCode::ParseFailed, $result->diagnostics[0]->code);
+        self::assertSame(DiagnosticCode::InputLimit, $result->diagnostics[1]->code);
     }
 
     public function testBuild(): void

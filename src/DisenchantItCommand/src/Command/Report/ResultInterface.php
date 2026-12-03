@@ -18,6 +18,8 @@ interface ResultInterface extends JsonSerializable
 {
     public const int MAX_FINDINGS = 10000;
 
+    public const int MAX_DIAGNOSTICS = 1000;
+
     public CommandName $command { get; }
 
     public Status $status { get; }

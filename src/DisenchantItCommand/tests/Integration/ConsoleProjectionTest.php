@@ -245,23 +245,23 @@ final class ConsoleProjectionTest extends TestCase
         self::assertSame('', $stderr);
     }
 
-    public function testRealExecutableDoesNotClaimUnimplementedWorkSucceeded(): void
+    public function testRealExecutableCheckIsReadOnlyAndReportsCleanSource(): void
     {
-        $process = proc_open(
-            [PHP_BINARY, self::BIN, 'check'],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            null,
-            ['SHELL_VERBOSITY' => '0'],
-        );
-        self::assertIsResource($process);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        self::assertSame(3, proc_close($process));
-        self::assertSame("check: failed\n", $stdout);
-        self::assertStringContainsString('An unexpected error occurred.', $stderr);
+        $root = sys_get_temp_dir() . '/disenchant-check-' . bin2hex(random_bytes(8));
+        self::assertTrue(mkdir($root));
+        $source = $root . '/clean.php';
+        $contents = '<?php class Clean { public function value(): int { return 1; } }';
+        self::assertNotFalse(file_put_contents($source, $contents));
+        try {
+            [$code, $stdout, $stderr] = ConsoleProcess::run($root, 'check', 'clean.php');
+            self::assertSame(0, $code, $stderr);
+            self::assertStringContainsString('check: success', $stdout);
+            self::assertStringContainsString('changes: 0', $stdout);
+            self::assertSame($contents, file_get_contents($source));
+        } finally {
+            @unlink($source);
+            @rmdir($root);
+        }
     }
 
     #[DataProvider('configurationCommands')]
@@ -409,7 +409,7 @@ final class ConsoleProjectionTest extends TestCase
         fclose($pipes[2]);
         self::assertSame(3, proc_close($process));
         self::assertSame("fix: failed\n", $stdout);
-        self::assertStringContainsString('An unexpected error occurred.', $stderr);
+        self::assertStringContainsString('A specified path is invalid or inaccessible.', $stderr);
     }
 
     public function testRealExecutableRejectsUnsupportedOptions(): void

@@ -61,7 +61,7 @@ final class DetectionRecorder implements ExecutionRecorderInterface
         }
 
         if (!$this->enterDelivery()) {
-            if ($this->deliveryGuard !== null && ($this->deliveryGuard)('notice')) {
+            if ($this->deliveryGuard instanceof Closure && ($this->deliveryGuard)('notice')) {
                 $this->report('recording_reentrant');
             }
             return;
@@ -78,7 +78,7 @@ final class DetectionRecorder implements ExecutionRecorderInterface
                 $this->report('recording_delivery_failed');
             }
         } finally {
-            if ($this->deliveryGuard !== null) {
+            if ($this->deliveryGuard instanceof Closure) {
                 ($this->deliveryGuard)('leave');
             }
         }
@@ -86,7 +86,7 @@ final class DetectionRecorder implements ExecutionRecorderInterface
 
     private function enterDelivery(): bool
     {
-        return $this->deliveryGuard === null || ($this->deliveryGuard)('enter');
+        return !$this->deliveryGuard instanceof Closure || ($this->deliveryGuard)('enter');
     }
 
     private function report(string $code): void
@@ -97,7 +97,7 @@ final class DetectionRecorder implements ExecutionRecorderInterface
         }
         $this->reportingHealth = true;
         try {
-            if ($this->health === null) {
+            if (!$this->health instanceof Closure) {
                 self::fallback($code);
             } else {
                 ($this->health)($code);

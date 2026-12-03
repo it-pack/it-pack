@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Unit;
+namespace Tests\Integration;
 
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use PHPUnit\Framework\Attributes\CoversNothing;
@@ -46,7 +46,7 @@ final class ComplexityGateTest extends TestCase
     {
         $root = sys_get_temp_dir() . '/complexity-' . bin2hex(random_bytes(8));
         mkdir($root . '/nested', 0o777, true);
-        $source = dirname(__DIR__) . '/fixtures/complexity/' . $fixture . '.txt';
+        $source = __DIR__ . '/../fixtures/complexity/' . $fixture . '.txt';
         copy($source, $root . '/nested/example.php');
 
         try {
@@ -54,13 +54,13 @@ final class ComplexityGateTest extends TestCase
             $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($root);
             exec($command . ' 2>&1', $lines, $status);
             $output = implode("\n", $lines);
-            self::assertSame($exitCode, $status, $output);
             foreach ($expected as $message) {
                 self::assertStringContainsString($message, $output);
             }
             foreach ($absent as $message) {
                 self::assertStringNotContainsString($message, $output);
             }
+            self::assertSame($exitCode, $status, $output);
         } finally {
             unlink($root . '/nested/example.php');
             rmdir($root . '/nested');

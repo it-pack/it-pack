@@ -11,6 +11,7 @@ use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
+use ItPack\DisenchantItCommand\Command\Report\FindingInterface;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
 use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
@@ -57,13 +58,19 @@ final class DetectionParityTest extends TestCase
             [$exit, $stdout, $stderr] = ConsoleProcess::run($root, 'detect', '--format=json', 'example.php');
 
             self::assertSame(Status::Success, $result->status);
-            self::assertSame([3, 4, 5], array_map(static fn ($finding): ?int => $finding->line, $result->findings));
+            self::assertSame(
+                [3, 4, 5],
+                array_map(
+                    static fn (FindingInterface $finding): ?int => $finding->line,
+                    $result->findings,
+                ),
+            );
             self::assertSame(0, $exit);
             self::assertSame('', $stderr);
             $report = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
             self::assertIsArray($report);
             self::assertSame(
-                array_map(static fn ($finding) => $finding->jsonSerialize(), $result->findings),
+                array_map(static fn (FindingInterface $finding): mixed => $finding->jsonSerialize(), $result->findings),
                 $report['findings'],
             );
             self::assertStringNotContainsString('private_first', $stdout . $stderr);
@@ -163,9 +170,9 @@ final class DetectionParityTest extends TestCase
             self::assertSame($status, $result->status);
             self::assertSame($status === Status::Success, $result->complete);
             self::assertSame($code, $result->diagnostics[0]->code ?? null);
-            self::assertCount($code === null ? 0 : 1, $result->diagnostics);
+            self::assertCount($code instanceof DiagnosticCode ? 1 : 0, $result->diagnostics);
             self::assertSame($status === Status::Success ? 0 : 3, $exit);
-            self::assertSame($code === null ? '' : $code->message() . "\n", $stderr);
+            self::assertSame($code instanceof DiagnosticCode ? $code->message() . "\n" : '', $stderr);
 
             $expected = $result->jsonSerialize();
             unset($expected['diagnostics']);

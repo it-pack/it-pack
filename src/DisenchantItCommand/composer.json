@@ -120,8 +120,8 @@
         "cs:check": "vendor/bin/php-cs-fixer fix --dry-run --diff",
         "cs:fix": "vendor/bin/php-cs-fixer fix",
         "format": "@cs:fix",
-        "lint:length": "php tools/lint/line-length.php",
         "lint:complexity": "php tools/lint/complexity.php",
+        "lint:length": "php tools/lint/line-length.php",
         "mutation": "vendor/bin/infection --min-msi=70 --min-covered-msi=70",
         "mutation:ci": "vendor/bin/infection --min-msi=0 --no-interaction",
         "polish": [

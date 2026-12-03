@@ -25,12 +25,18 @@ $application = new ApplicationFactory(
 
 The recorder defaults to no-op. The limit is a per-built-detector maximum of delivery
 attempts, from 1 to 100000, default 10000. The application builds a detector per
-command request; repeated SDK `detect()` calls on that detector share its budget.
-Only detection occurrences with a non-negative integer count are forwarded, rebuilt
-with that count alone. Unknown artifacts and extra fields are not forwarded. Overflow
-and delivery failures emit respectively `recording_truncated` and
-`recording_delivery_failed` at most once per built detector through the separate health
-callback. Recursive delivery through the same composition is suppressed and reports
+command request; repeated SDK `detect()` calls on that detector share its budget. The
+per-request limit can be overridden by `output.maxRecorderEvents` (1–100000) in the
+configuration file; the constructor `recorderLimit` is the fallback default. Only
+detection occurrences with a non-negative integer count are forwarded, rebuilt with that
+count alone. Unknown artifacts and extra fields are not forwarded. Recorder overflow is
+distinct from a scan failure and from a publication failure: artifact truncation
+(`recording_truncated`, the delivery budget overflowed), publication failure
+(`recording_delivery_failed`, the delegate recorder threw), and reentrant delivery
+(`recording_reentrant`) are reported at most once per built detector through the separate
+health callback. None of them changes the scan result, the report, or the exit code; a
+source scan that fails is reported separately through the command result. Recursive
+delivery through the same composition is suppressed and reports
 `recording_reentrant` at most once per active delivery. A missing or throwing callback
 falls back to PHP's error log using only the
 fixed code; reporting and re-entry failures do not change scan results. A limit bounds
@@ -97,6 +103,8 @@ field it actually supplies; omitted values retain the lower-priority value.
 | `output.includeSourceDetails` | `false`    | boolean          | none                         | none                         |
 | `output.maxFindings`          | `10000`    | integer          | none                         | none                         |
 | `output.maxReportBytes`       | `10485760` | integer          | none                         | none                         |
+| `output.maxDiagnostics`       | `1000`     | integer          | none                         | none                         |
+| `output.maxRecorderEvents`    | `10000`    | integer          | none                         | none                         |
 | `verification.syntax`         | `false`    | boolean          | `DISENCHANT_VERIFY_SYNTAX`   | none                         |
 | `semconv.enabled`             | `false`    | boolean          | none                         | none                         |
 | `semconv.path`                | `null`     | path or `null`   | none                         | none                         |
@@ -154,9 +162,13 @@ cannot be resolved, the default limit applies.
 With the SDK parser-failure contract in this checkout, syntax errors produce a
 `DIC_PARSE_FAILED` diagnostic; unrelated detection failures produce a generic internal
 diagnostic. Both yield an incomplete result and discard earlier findings. Detection is
-fail-fast and emits at most one diagnostic; there is no configurable diagnostic count.
-Diagnostics are written before the console report. Output writes can fail after partial
-bytes have reached a stream, so consumers must check the process exit code.
+fail-fast and emits at most one diagnostic; `output.maxDiagnostics` (1–1000, default
+1000) bounds the diagnostics retained on any result. If a producer would exceed the
+configured limit, the result is marked incomplete with a single `DIC_REPORT_LIMIT`
+diagnostic rather than silently truncated; the built-in detection producer's single
+diagnostic always fits. Diagnostics are written before the console report. Output writes
+can fail after partial bytes have reached a stream, so consumers must check the process
+exit code.
 
 When the programmatic fix use case fails while applying changes, it attempts to restore
 every previously written file. Rollback is best effort, not transactional: a
