@@ -232,7 +232,7 @@ It is intended for trusted development checkouts and CI, not deployment to produ
 it is not a filesystem sandbox. Run untrusted contributions in an isolated environment
 with appropriately restricted credentials.
 
-The package requires PHP 8.5 or later and Symfony Console. Local monorepo development
+The package requires PHP 8.5 or later and Symfony Console and Process. Local monorepo development
 uses Composer path repositories; those are not a publication or release strategy.
 In a standalone development checkout, the root manifest's three sibling path
 repositories prevent Composer from resolving dependencies when those directories are

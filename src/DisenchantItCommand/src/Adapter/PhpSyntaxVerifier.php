@@ -6,6 +6,10 @@ namespace ItPack\DisenchantItCommand\Adapter;
 
 use ItPack\DisenchantItCommand\Contract\SyntaxVerifierInterface;
 use ItPack\DisenchantItCommand\Contract\VerificationException;
+use Symfony\Component\Process\Exception\ProcessSignaledException;
+use Symfony\Component\Process\Exception\ProcessStartFailedException;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\Process;
 use Throwable;
 
 /**
@@ -14,18 +18,23 @@ use Throwable;
  * The candidate content is written to a private temporary area outside the target
  * tree and linted there; `php -l` parses the file but never executes, requires or
  * autoloads it. The subprocess uses an explicit argument vector, a wall-clock
- * timeout and bounded output. The private area is always removed. Verification can
- * therefore still perform filesystem IO outside the target tree, but never inside it.
+ * timeout enforced by Symfony Process, inherited cwd and environment, closed
+ * standard input and output discarded without buffering (both streams are
+ * redirected away from PHP by the process component). The private area is always
+ * removed. Verification can therefore still perform filesystem IO outside the
+ * target tree, but never inside it.
+ *
+ * The configured timeout is applied explicitly; Symfony's own 60-second default is
+ * never relied upon. When the deadline passes Symfony stops the child with SIGTERM
+ * followed immediately by SIGKILL (no grace window), so a SIGTERM-resistant child
+ * is still bounded, although termination of the whole process tree is not
+ * guaranteed.
  */
 final readonly class PhpSyntaxVerifier implements SyntaxVerifierInterface
 {
     private const int DEFAULT_TIMEOUT_SECONDS = 30;
 
     private const int DEFAULT_MAX_OUTPUT_BYTES = 65536;
-
-    private const int TERMINATE_GRACE_MICROSECONDS = 1000000;
-
-    private const int FORCE_SIGNAL = 9;
 
     public function __construct(
         private string $phpBinary = PHP_BINARY,
@@ -79,119 +88,36 @@ final readonly class PhpSyntaxVerifier implements SyntaxVerifierInterface
 
     /**
      * Run the linter and return its exit code (0 when the content is valid).
+     *
+     * Output is discarded without buffering: both streams are redirected away
+     * from PHP by the process component, so the configured `maxOutputBytes`
+     * remains a validated construction argument but no longer enforces a
+     * failure threshold. A non-zero lint result is an ordinary invalid-syntax
+     * verdict, not an infrastructure failure.
      */
     private function lint(string $candidate): int
     {
-        $pipes = [];
-        $process = @proc_open(
-            [$this->phpBinary, '-l', $candidate],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        if (!is_resource($process)) {
+        $process = new Process([$this->phpBinary, '-l', $candidate]);
+        $process->setTimeout((float) $this->timeoutSeconds);
+        $process->disableOutput();
+
+        try {
+            $process->run();
+        } catch (ProcessStartFailedException) {
+            throw new VerificationException('Unable to start the syntax linter.');
+        } catch (ProcessTimedOutException) {
+            throw new VerificationException('The syntax linter timed out.');
+        } catch (ProcessSignaledException) {
+            throw new VerificationException('The syntax linter was terminated by a signal.');
+        } catch (Throwable $throwable) {
+            throw new VerificationException('Unable to run the syntax linter.');
+        }
+
+        $exitCode = $process->getExitCode();
+        if ($exitCode === null || $exitCode === 127) {
             throw new VerificationException('Unable to start the syntax linter.');
         }
-        fclose($pipes[0]);
-        $streams = [$pipes[1], $pipes[2]];
-        foreach ($streams as $stream) {
-            stream_set_blocking($stream, false);
-        }
-        $deadline = microtime(true) + $this->timeoutSeconds;
-        $captured = 0;
-        while ($streams !== []) {
-            $remaining = $deadline - microtime(true);
-            if ($remaining <= 0) {
-                $this->terminate($process, $streams);
-                throw new VerificationException('The syntax linter timed out.');
-            }
 
-            $read = array_values($streams);
-            $write = null;
-            $except = null;
-            $seconds = (int) floor($remaining);
-            $microseconds = (int) (($remaining - $seconds) * 1000000);
-            $selected = @stream_select($read, $write, $except, $seconds, $microseconds);
-            if ($selected === false) {
-                $this->terminate($process, $streams);
-                throw new VerificationException('Unable to read the syntax linter output.');
-            }
-            if ($selected === 0) {
-                continue;
-            }
-
-            foreach ($read as $stream) {
-                $index = array_search($stream, $streams, true);
-                if ($index === false) {
-                    continue;
-                }
-                $chunk = fread($stream, 8192);
-                if ($captured < $this->maxOutputBytes && is_string($chunk)) {
-                    $captured += strlen($chunk);
-                }
-                if (feof($stream)) {
-                    @fclose($stream);
-                    unset($streams[$index]);
-                }
-            }
-        }
-
-        // EOF on stdout/stderr does not mean the process has exited: a wrapper may
-        // close its pipes and keep running. Keep enforcing the deadline until exit.
-        $this->awaitExit($process, $deadline);
-
-        return proc_close($process);
-    }
-
-    /**
-     * Poll the linter until it exits or the deadline passes, so a stalled wrapper
-     * cannot block verification past the configured timeout.
-     *
-     * @param resource $process
-     */
-    private function awaitExit($process, float $deadline): void
-    {
-        while (true) {
-            $status = @proc_get_status($process);
-            if (!$status['running']) {
-                return;
-            }
-            $remaining = $deadline - microtime(true);
-            if ($remaining <= 0) {
-                $this->terminate($process, []);
-                throw new VerificationException('The syntax linter timed out.');
-            }
-            usleep(min(1000, (int) max(1, $remaining * 1000000)));
-        }
-    }
-
-    /**
-     * Close any open pipes and terminate the linter after a timeout or read error.
-     * A bounded grace period follows SIGTERM before escalating to a forced kill, so
-     * a process that ignores SIGTERM cannot block proc_close indefinitely.
-     *
-     * @param resource $process
-     * @param array<int, resource> $streams
-     */
-    private function terminate($process, array $streams): void
-    {
-        foreach ($streams as $stream) {
-            if (is_resource($stream)) {
-                @fclose($stream);
-            }
-        }
-        @proc_terminate($process);
-        $grace = microtime(true) + self::TERMINATE_GRACE_MICROSECONDS / 1000000;
-        while (true) {
-            $status = @proc_get_status($process);
-            if (!$status['running']) {
-                break;
-            }
-            if (microtime(true) >= $grace) {
-                @proc_terminate($process, self::FORCE_SIGNAL);
-                break;
-            }
-            usleep(1000);
-        }
-        @proc_close($process);
+        return $exitCode;
     }
 }

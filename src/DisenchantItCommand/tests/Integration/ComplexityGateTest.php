@@ -8,6 +8,7 @@ use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\Process;
 
 #[CoversNothing]
 final class ComplexityGateTest extends TestCase
@@ -50,10 +51,7 @@ final class ComplexityGateTest extends TestCase
         copy($source, $root . '/nested/example.php');
 
         try {
-            $script = dirname(__DIR__, 2) . '/tools/lint/complexity.php';
-            $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($root);
-            exec($command . ' 2>&1', $lines, $status);
-            $output = implode("\n", $lines);
+            [$status, $output] = $this->runComplexityLint($root);
             foreach ($expected as $message) {
                 self::assertStringContainsString($message, $output);
             }
@@ -71,10 +69,22 @@ final class ComplexityGateTest extends TestCase
     public function testMissingRootFailsClosed(): void
     {
         $root = sys_get_temp_dir() . '/complexity-missing-' . bin2hex(random_bytes(8));
-        $script = dirname(__DIR__, 2) . '/tools/lint/complexity.php';
-        $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($root);
-        exec($command . ' 2>&1', $lines, $status);
+        [$status, $output] = $this->runComplexityLint($root);
         self::assertSame(2, $status);
-        self::assertStringContainsString('Complexity check failed:', implode("\n", $lines));
+        self::assertStringContainsString('Complexity check failed:', $output);
+    }
+
+    /** @return array{int, string} */
+    private function runComplexityLint(string $root): array
+    {
+        $script = dirname(__DIR__, 2) . '/tools/lint/complexity.php';
+        $output = '';
+        $process = new Process([PHP_BINARY, $script, $root]);
+        $process->setTimeout(60.0);
+        $process->run(static function ($type, $data) use (&$output): void {
+            $output .= $data;
+        });
+
+        return [$process->getExitCode() ?? 1, $output];
     }
 }

@@ -30,7 +30,8 @@
         "it-pack/disenchant-it": "^1.3",
         "justinrainbow/json-schema": "^6.16",
         "symfony/console": "^8.0",
-        "symfony/finder": "^8.0"
+        "symfony/finder": "^8.0",
+        "symfony/process": "^8.0"
     },
     "require-dev": {
         "codeception/codeception": "^5.1",
