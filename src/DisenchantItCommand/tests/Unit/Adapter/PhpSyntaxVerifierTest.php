@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Unit\Adapter;
 
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
-use ItPack\DisenchantIt\Exception\DuplicateConstantException;
 use ItPack\DisenchantItCommand\Adapter\PhpSyntaxVerifier;
 use ItPack\DisenchantItCommand\Contract\VerificationException;
 use PhpParser\Parser;
@@ -31,7 +30,10 @@ final class PhpSyntaxVerifierTest extends TestCase
         // However, disenchant-it throws an exception on duplicate constants
         /** @see \ItPack\DisenchantIt\Exception\DuplicateConstantException */
         /** @see \ItPack\DisenchantIt\Adapter\Rewriting\LineBasedRewriter */
-        yield 'parser accepts compiler error' => ["<?php class Example { const FOO = 'foo'; const FOO = 'foo'; }", true];
+        yield 'parser accepts compiler error' => [
+            "<?php class Example { const FOO = 'foo'; const FOO = 'foo'; }",
+            true,
+        ];
     }
 
     #[DataProvider('candidates')]
@@ -69,9 +71,9 @@ final class PhpSyntaxVerifierTest extends TestCase
         try {
             $verifier->isSyntaxValid('<?php $source = "secret-payload";');
             self::fail('Expected infrastructure failure.');
-        } catch (VerificationException $exception) {
-            self::assertSame('Unable to run the syntax parser.', $exception->getMessage());
-            self::assertNull($exception->getPrevious());
+        } catch (VerificationException $verificationException) {
+            self::assertSame('Unable to run the syntax parser.', $verificationException->getMessage());
+            self::assertNull($verificationException->getPrevious());
         }
     }
 }

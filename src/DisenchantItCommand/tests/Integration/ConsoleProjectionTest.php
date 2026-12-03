@@ -571,6 +571,7 @@ final class ConsoleProjectionTest extends TestCase
         );
         $process->setTimeout(60.0);
         $process->run();
+
         $stderr = $process->getErrorOutput();
         self::assertSame(3, $process->getExitCode());
         self::assertStringContainsString('An unexpected error occurred.', $stderr);

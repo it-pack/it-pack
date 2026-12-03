@@ -14,6 +14,7 @@ use JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 use Tests\Support\ConsoleProcess;
 use ValueError;
@@ -912,7 +913,7 @@ final class ConfigurationResolverTest extends TestCase
         $process->setTimeout(5.0);
         try {
             $process->run();
-        } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException) {
+        } catch (ProcessTimedOutException) {
             self::fail('Configuration loader did not return promptly after FIFO substitution.');
         }
         self::assertSame('Unable to read configuration.', $process->getOutput());

@@ -119,6 +119,7 @@ final class PhaseTwoGateTest extends TestCase
         );
         $process->setTimeout(60.0);
         $process->run();
+
         $output = $process->getOutput();
         $error = $process->getErrorOutput();
         self::assertSame(0, $process->getExitCode());
