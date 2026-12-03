@@ -48,26 +48,49 @@ final class DetectionRecorder implements ExecutionRecorderInterface
 
     public function record(ExecutionArtifactInterface $artifact): void
     {
-        if (!$artifact instanceof DisenchantOccurrence
-            || $artifact->name !== 'disenchant.it.magic_value.detected.v1'
-            || !isset($artifact->payload['count']) || !is_int($artifact->payload['count'])
-            || $artifact->payload['count'] < 0) {
+        if (!$artifact instanceof DisenchantOccurrence || !$this->isRecordableOccurrence($artifact)) {
             return;
         }
         if ($this->attempts >= $this->limit) {
-            if (!$this->truncationReported) {
-                $this->truncationReported = true;
-                $this->report('recording_truncated');
-            }
+            $this->reportTruncation();
+
             return;
         }
 
         if (!$this->enterDelivery()) {
-            if ($this->deliveryGuard instanceof Closure && ($this->deliveryGuard)('notice')) {
-                $this->report('recording_reentrant');
-            }
+            $this->reportReentrant();
+
             return;
         }
+        $this->deliver($artifact);
+    }
+
+    private function isRecordableOccurrence(DisenchantOccurrence $artifact): bool
+    {
+        return $artifact->name === 'disenchant.it.magic_value.detected.v1'
+            && isset($artifact->payload['count'])
+            && is_int($artifact->payload['count'])
+            && $artifact->payload['count'] >= 0;
+    }
+
+    private function reportTruncation(): void
+    {
+        if ($this->truncationReported) {
+            return;
+        }
+        $this->truncationReported = true;
+        $this->report('recording_truncated');
+    }
+
+    private function reportReentrant(): void
+    {
+        if ($this->deliveryGuard instanceof Closure && ($this->deliveryGuard)('notice')) {
+            $this->report('recording_reentrant');
+        }
+    }
+
+    private function deliver(DisenchantOccurrence $artifact): void
+    {
         ++$this->attempts;
         $this->delivering = true;
         try {
@@ -76,15 +99,26 @@ final class DetectionRecorder implements ExecutionRecorderInterface
                 ['count' => $artifact->payload['count']],
             ));
         } catch (Throwable) {
-            if (!$this->failureReported) {
-                $this->failureReported = true;
-                $this->report('recording_delivery_failed');
-            }
+            $this->reportDeliveryFailure();
         } finally {
-            $this->delivering = false;
-            if ($this->deliveryGuard instanceof Closure) {
-                ($this->deliveryGuard)('leave');
-            }
+            $this->leaveDelivery();
+        }
+    }
+
+    private function reportDeliveryFailure(): void
+    {
+        if ($this->failureReported) {
+            return;
+        }
+        $this->failureReported = true;
+        $this->report('recording_delivery_failed');
+    }
+
+    private function leaveDelivery(): void
+    {
+        $this->delivering = false;
+        if ($this->deliveryGuard instanceof Closure) {
+            ($this->deliveryGuard)('leave');
         }
     }
 

@@ -23,6 +23,7 @@ use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
 use ItPack\DisenchantIt\Contract\Reporting\ExecutionRecorderInterface;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
+use ItPack\DisenchantItCommand\Adapter\ConfigurationNetteSchema;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Adapter\DefaultStreamAccess;
 use ItPack\DisenchantItCommand\Adapter\InitialConfigurationWriter;
@@ -139,6 +140,7 @@ final readonly class ApplicationFactory implements ApplicationFactoryInterface
             ),
             new ConfigurationDocumentFactory(),
             new ConfigurationPipeline(),
+            ConfigurationNetteSchema::create(),
         );
     }
 

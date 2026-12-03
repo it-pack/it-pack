@@ -13,8 +13,8 @@ use ItPack\ConfigureIt\Exception\TypeException;
  *
  * Wraps an immutable {@see ConfigurationSnapshotInterface} and performs a single
  * pass over a declared scalar-type map (`path => 'int'|'float'|'bool'|'string'|
- * 'list'|'map'`). Any leaf that is present but incompatible with its declared
- * type raises {@see TypeException} immediately, so a misconfigured deployment
+ * 'list'|'map'`, optionally prefixed with `?` to permit null). Any present leaf
+ * incompatible with its declared type raises {@see TypeException}, so a misconfigured deployment
  * fails before any consumer reads a value. Reads delegate to the inner snapshot,
  * so the surface is identical to a plain snapshot.
  *
@@ -150,6 +150,17 @@ final readonly class TypedSnapshot implements ConfigurationSnapshotInterface
      */
     private function assertType(mixed $value, string $path, string $type): void
     {
+        if (str_starts_with($type, '?')) {
+            $baseType = substr($type, 1);
+            if (in_array($baseType, ['int', 'float', 'bool', 'string', 'list', 'map'], true)) {
+                if (null === $value) {
+                    return;
+                }
+
+                $type = $baseType;
+            }
+        }
+
         match ($type) {
             'int' => ScalarCaster::toInt($value, $path),
             'float' => ScalarCaster::toFloat($value, $path),

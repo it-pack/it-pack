@@ -125,8 +125,7 @@ class NativeConfigurationSchemaTest extends Unit
             'debug' => 'bool',
             'contact' => 'string',
             'tags' => 'list',
-            'labels' => 'map',
-            'nullablePort' => 'int',
+            'nullablePort' => '?int',
             'nested.deep' => 'string',
         ]);
     }

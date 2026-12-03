@@ -53,14 +53,17 @@ vendor/bin/disenchant init path/to/project
 
 `init [dir]` creates `disenchant.json` in the supplied directory, or the current
 working directory if omitted. Relative directories are resolved from the current
-working directory. The directory must exist and must not be a symlink; creation
+working directory. The destination must be the invocation directory or a descendant;
+parent traversal and absolute destinations outside it are rejected. The directory must
+exist and its path components must not be symlinks; creation
 is exclusive and does not overwrite an existing destination. Directory and write
 errors are reported. The initial file contains `version: 1` and explicit defaults
 for paths, exclusions, occurrence threshold, promotion, output, verification, and
 SemConv. Its `src` path is relative to the generated configuration directory;
 when no paths are configured at all, the resolver instead defaults to `src` under
 the invocation directory. Explicit values have file provenance and can replace
-lower-priority values.
+lower-priority values. The resolver's default layer and the generated file draw their
+values from shared defaults, with the path bases described above.
 An unsuccessful write or close can leave a partial newly created file. Filesystem
 checks are not a race-proof sandbox; use a stable, isolated checkout.
 
@@ -69,11 +72,35 @@ results on stdout and human-readable diagnostics on stderr. Without `--config`, 
 invocation directory is considered; no parent-directory search is performed. Files
 must be JSON, contain integer `version: 1`, and pass
 [`schema/configuration.schema.json`](schema/configuration.schema.json). The maximum
-file size is 256 KiB. Unknown fields and unsupported versions are rejected; there is
+file size is 256 KiB. This draft-04 schema remains authoritative for file input, before
+merging. The standard application factory injects ConfigureIt's native Nette schema
+to additionally validate the merged graph; it does not replace file validation or the
+resolver's path checks. Unknown fields and unsupported versions are rejected; there is
 no automatic migration. Duplicate JSON object keys use PHP's last-key-wins behavior.
 PHP configuration, includes, and project bootstraps are not executed. On Linux,
-configuration files are opened nonblocking to avoid waiting on a FIFO substituted
-between validation and open; filesystem races are not otherwise eliminated.
+configuration files are checked as regular files, opened nonblocking and checked again
+for type, device and inode before a bounded read. This avoids waiting on a FIFO
+substituted between checks and open on Linux; filesystem races are not eliminated.
+
+The ConfigureIt builder registers explicit default, file, environment and CLI layers.
+The non-file layers use in-memory data; `SelectedConfigurationFile` is the file
+layer's guarded source, reader and loader, performing the read, decoding and file
+validation during builder resolution. A pipeline wrapper captures the merged graph
+to retain per-field source provenance.
+
+Programmatic construction of `ConfigurationResolver` without its optional schema
+skips merged-graph schema validation; the standard application factory supplies it.
+`SafeConfigurationSchema` deliberately does not expose typed declarations, so graph
+validation does not depend on ConfigureIt's separate nullable typed-snapshot change,
+including for the default `semconv.path: null`. This design targets compatibility with
+released ConfigureIt 1.1.1, but requires an isolated released-dependency test to verify
+it. The local path repository labels the checkout 1.1.1 and is not such evidence;
+the declared constraint is `^1.1.1` with `nette/schema: ^1.3`. No release is promised.
+
+ConfigureIt SchemaDocs emits draft 2020-12 rather than this draft-04 contract and
+does not establish that custom assertion callbacks are represented. ConfigureIt Testing
+provides graph fakes and Nette assertions, not file-loading, path-safety or CLI
+integration coverage. Neither replaces the existing schema and boundary tests.
 
 Resolution precedence is defaults, selected file, allowlisted environment, then
 explicitly supplied paths and exclusions passed to the resolver. Configuration
@@ -267,8 +294,10 @@ architecture configuration falls back to `tools/phparkitect.php` when the monore
 helpers are absent; keep that fallback in sync with the shared helpers. This workaround
 is for developing this package as the Composer root, not for consumers, whose Composer
 installation ignores dependency repository declarations.
-The command package has not yet been published; the installation command applies once
-it is available from a configured Composer repository.
+The command package is published on Packagist, including version `0.4.0`. Released
+versions differ from this checkout; verify their dependency constraints and supported
+behavior before installing. Publication of 0.4.0 does not mean the full CLI plan is
+complete or that this checkout's changes have been released.
 After installing development dependencies, the executable can display help and version:
 
 ```sh

@@ -31,12 +31,7 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
     {
         $this->validateSelection($paths, $exclusions, $registry);
         $excludedPaths = array_fill_keys($exclusions, true);
-        $patterns = [];
-        foreach ($exclusions as $exclusion) {
-            if (strpbrk($exclusion, '*?') !== false) {
-                $patterns[] = $this->globRegex($exclusion);
-            }
-        }
+        $patterns = $this->exclusionPatterns($exclusions);
         $files = [];
         $seen = [];
         $total = $this->registryBytes($registry);
@@ -70,6 +65,22 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
         sort($files, SORT_STRING);
 
         return $files;
+    }
+
+    /**
+     * @param list<string> $exclusions
+     * @return list<string>
+     */
+    private function exclusionPatterns(array $exclusions): array
+    {
+        $patterns = [];
+        foreach ($exclusions as $exclusion) {
+            if (strpbrk($exclusion, '*?') !== false) {
+                $patterns[] = $this->globRegex($exclusion);
+            }
+        }
+
+        return $patterns;
     }
 
     /**
@@ -121,11 +132,16 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
             return 0;
         }
         $size = $this->filesystem->registrySize($registry);
+        $this->assertRegistrySize($size);
+
+        return $size ?? 0;
+    }
+
+    private function assertRegistrySize(?int $size): void
+    {
         if ($size !== null && ($size < 0 || $size > $this->maxTotalBytes)) {
             throw new InputLimitException('Source input limit exceeded.');
         }
-
-        return $size ?? 0;
     }
 
     /**
@@ -189,45 +205,82 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
         $prefix = '';
         foreach (explode('/', $path) as $component) {
             $prefix = $prefix === '' ? $component : $prefix . '/' . $component;
-            if (isset($excludedPaths[$prefix])) {
+            if ($this->matchesExclusion($prefix, $excludedPaths, $patterns)) {
                 return true;
             }
-            foreach ($patterns as $pattern) {
-                $match = preg_match($pattern, $prefix);
-                if ($match === false) {
-                    throw new RuntimeException('Exclusion pattern matching failed.');
-                }
-                if ($match === 1) {
-                    return true;
-                }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<string, bool> $excludedPaths
+     * @param list<string> $patterns
+     */
+    private function matchesExclusion(string $prefix, array $excludedPaths, array $patterns): bool
+    {
+        if (isset($excludedPaths[$prefix])) {
+            return true;
+        }
+
+        return $this->matchesPattern($prefix, $patterns);
+    }
+
+    /** @param list<string> $patterns */
+    private function matchesPattern(string $prefix, array $patterns): bool
+    {
+        foreach ($patterns as $pattern) {
+            $match = preg_match($pattern, $prefix);
+            if ($match === false) {
+                throw new RuntimeException('Exclusion pattern matching failed.');
+            }
+            if ($match === 1) {
+                return true;
             }
         }
+
         return false;
     }
 
     private function globRegex(string $glob): string
     {
         $regex = '';
-        for ($i = 0, $length = strlen($glob); $i < $length; ++$i) {
+        $length = strlen($glob);
+        for ($i = 0; $i < $length; ++$i) {
             if ($glob[$i] === '*') {
-                if (($glob[$i + 1] ?? '') === '*') {
-                    ++$i;
-                    if (($glob[$i + 1] ?? '') === '/') {
-                        ++$i;
-                        $regex .= '(?:.*/)?';
-                    } else {
-                        $regex .= '.*';
-                    }
-                } else {
-                    $regex .= '[^/]*';
-                }
+                $i = $this->appendStar($glob, $i, $regex);
             } elseif ($glob[$i] === '?') {
                 $regex .= '[^/]';
             } else {
                 $regex .= preg_quote($glob[$i], '~');
             }
         }
+
         return '~^' . $regex . '$~Du';
+    }
+
+    private function appendStar(string $glob, int $i, string &$regex): int
+    {
+        if (($glob[$i + 1] ?? '') !== '*') {
+            $regex .= '[^/]*';
+
+            return $i;
+        }
+
+        return $this->appendDoubleStar($glob, $i + 1, $regex);
+    }
+
+    private function appendDoubleStar(string $glob, int $i, string &$regex): int
+    {
+        if (($glob[$i + 1] ?? '') === '/') {
+            $regex .= '(?:.*/)?';
+
+            return $i + 1;
+        }
+
+        $regex .= '.*';
+
+        return $i;
     }
 
     /**

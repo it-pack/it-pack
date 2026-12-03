@@ -96,6 +96,14 @@ Planned (Phase 2+):
 
 Configuration can be validated using reusable schemas.
 
+Schemas implementing `DeclaresScalarTypesInterface` may prefix a declared type
+with `?` (for example, `?string`) to allow null during snapshot freezing. The
+Nette adapter derives these declarations from nullable scalar and list types;
+Nette array types are omitted because they accept lists as well as maps.
+Use `get()` or
+`all()` to read nullable values; typed accessors still return non-null values
+and throw for a present null.
+
 Planned integrations include:
 
 - Nette Schema

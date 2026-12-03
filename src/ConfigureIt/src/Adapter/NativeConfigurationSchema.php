@@ -67,8 +67,8 @@ final readonly class NativeConfigurationSchema implements ConfigurationSchemaInt
      * Enumerate expected scalar types by introspecting the Nette definition.
      *
      * Walks {@see Structure} shapes recursively and maps {@see Type} elements to
-     * the ConfigureIt scalar vocabulary. Unions ({@see AnyOf}) and open-ended
-     * types (mixed, object) are intentionally omitted so the freeze-time
+     * the ConfigureIt scalar vocabulary. Nullable scalar types are supported;
+     * {@see AnyOf}, other unions and open-ended types are intentionally omitted so the freeze-time
      * {@see \ItPack\ConfigureIt\Core\TypedSnapshot} only validates what is known.
      *
      * @return array<string, string>
@@ -113,15 +113,35 @@ final readonly class NativeConfigurationSchema implements ConfigurationSchemaInt
 
     private function mapNetteType(string $type): ?string
     {
-        $type = preg_replace('/^null\|/', '', $type) ?? $type;
+        $nullable = false;
+        $types = [];
+        foreach (explode('|', $type) as $part) {
+            if (str_starts_with($part, '?')) {
+                $nullable = true;
+                $part = substr($part, 1);
+            }
+            if ('null' === $part) {
+                $nullable = true;
+            } else {
+                $types[] = $part;
+            }
+        }
 
-        return match ($type) {
-            'int', 'float', 'bool', 'string' => $type,
+        if (1 !== count($types)) {
+            return null;
+        }
+
+        $mapped = match ($types[0]) {
+            'int', 'integer' => 'int',
+            'bool', 'boolean' => 'bool',
+            'float' => 'float',
+            'string' => 'string',
             'list' => 'list',
-            'array' => 'map',
             'email', 'unicode' => 'string',
             default => null,
         };
+
+        return null !== $mapped && $nullable ? '?' . $mapped : $mapped;
     }
 
     /**

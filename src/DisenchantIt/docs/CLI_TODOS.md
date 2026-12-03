@@ -114,7 +114,8 @@ version exited 0; the placeholder detect exited 3. This is not a published packa
 release test. On PHP 8.6.0, the installed production graph passed
 `composer check-platform-reqs --no-dev`, the executable's `--version` ran, and the
 package suite passed 78 tests / 186 assertions; this is not a clean 8.6 solve or full
-release compatibility run. Public publication remains unverified. The full PHP 8.5
+release compatibility run. This historical probe did not verify publication; the
+command package has since been published, including version `0.4.0`. The full PHP 8.5
 quality gate passed: style, static analysis, architecture, 78 tests / 186 assertions,
 mutation (100% covered MSI, 0 escaped; 3 environmental execution errors) and security
 audit.
@@ -324,6 +325,36 @@ unsuitable as a final gate; mutation and audit were not completed in this increm
 
 ### 2.1 Configuration
 
+**Current increment:** File input is still validated against the published draft-04
+schema before merging; the standard application factory injects ConfigureIt's native
+Nette schema to additionally validate the merged graph. Programmatic construction of
+`ConfigurationResolver` without its optional schema skips merged-graph schema validation.
+Resolver tests exercise validation and sanitized failures, and schema
+tests compare selected cases; they do not establish complete parity. The resolver and
+`init` draw values from shared defaults while retaining their different path bases.
+The configuration loader checks regular-file type and device/inode across open and
+performs a bounded read; this is not race-proof containment. ConfigureIt's builder
+registers explicit default, file, environment and CLI layers. Non-file layers use
+in-memory data; `SelectedConfigurationFile` is the file layer's guarded source,
+reader and loader, performing read, decoding and file validation during resolution.
+A pipeline wrapper captures the merged graph for per-field source provenance. This
+integration does not complete the full plan or its gates.
+
+`SafeConfigurationSchema` deliberately does not expose typed declarations, so merged
+graph validation, including the default null `semconv.path`, does not depend on the
+separate unreleased ConfigureIt nullable typed-snapshot change. The design targets
+compatibility with released ConfigureIt 1.1.1, subject to an isolated released-dependency
+test. The command's `^1.1.1` constraint permits that release, but the local path repository
+labels the checkout 1.1.1 and is not release compatibility evidence. Verify the actual
+release graph and any necessary dependency floor. Publication of command version
+`0.4.0` does not release these current changes or promise another release.
+
+ConfigureIt SchemaDocs targets draft 2020-12 and does not establish that custom
+assertion callbacks are exported; it cannot replace the authoritative draft-04 file
+schema on that evidence. ConfigureIt Testing supplies graph fakes and Nette assertions,
+not filesystem or CLI boundary coverage. Keep the existing boundary tests and complete
+parity verification separately.
+
 **Completion evidence, 2026-11-30:** Resolver tests cover applicable source pairs
 for paths and exclusions (default, file, CLI) and occurrence limits and syntax
 verification (default, file, environment), including explicit empty lists, false,
@@ -401,7 +432,8 @@ implemented through the command bus and console.
 
 Initialization writes the explicit configuration defaults. Its `src` path is based
 on the configuration directory; the resolver's omitted-path default is based on the
-invocation directory. It refuses existing destinations and symlink components, but filesystem
+invocation directory. The command rejects parent components and destinations outside
+the invocation directory. It refuses existing destinations and symlink components, but filesystem
 checks are not race-proof; a failed write or close can leave a partial new file.
 The package README documents usage and the failure boundary.
 
