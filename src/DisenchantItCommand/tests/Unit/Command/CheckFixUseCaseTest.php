@@ -16,6 +16,7 @@ use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
 use ItPack\DisenchantItCommand\Command\Report\AppliedPathsInterface;
 use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanationInterface;
+use ItPack\DisenchantItCommand\Command\Report\Diagnostic;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticInterface;
 use ItPack\DisenchantItCommand\Command\Report\Result;
@@ -805,7 +806,18 @@ final class CheckFixUseCaseTest extends TestCase
                 ?ConfigurationExplanationInterface $configuration = null,
                 array $appliedPaths = [],
             ): ResultInterface {
-                return new Result($command, $status, $complete, [], [], $verification, $application);
+                return new Result(
+                    $command,
+                    $status,
+                    $complete,
+                    [],
+                    array_map(
+                        static fn (DiagnosticCode $c): Diagnostic => new Diagnostic($c),
+                        $diagnostics,
+                    ),
+                    $verification,
+                    $application,
+                );
             }
         };
 
@@ -815,7 +827,7 @@ final class CheckFixUseCaseTest extends TestCase
 
         self::assertSame(Status::Failed, $result->status);
         self::assertFalse($result->complete);
-        self::assertSame([], $result->diagnostics);
+        self::assertSame(DiagnosticCode::PlanLimit, $result->diagnostics[0]->code);
     }
 
     private static function sourceWithToken(): string

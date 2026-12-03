@@ -214,11 +214,11 @@ trait SourceUseCaseSupport
      */
     private function verifyProposed(array $proposed, bool $verifySyntax): VerificationStatus|ResultInterface
     {
-        if (!$verifySyntax) {
-            return VerificationStatus::NotAttempted;
-        }
         if (!$this->verifier instanceof SyntaxVerifierInterface) {
-            return $this->failure(Status::Failed, DiagnosticCode::Internal);
+            if ($verifySyntax) {
+                return $this->failure(Status::Failed, DiagnosticCode::Internal);
+            }
+            return VerificationStatus::NotAttempted;
         }
         try {
             return $this->lintProposed($proposed, $this->verifier);

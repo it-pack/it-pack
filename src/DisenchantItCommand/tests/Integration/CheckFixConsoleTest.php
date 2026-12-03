@@ -98,6 +98,20 @@ final class CheckFixConsoleTest extends TestCase
         self::assertStringContainsString('could not be verified', $error);
     }
 
+    public function testFixDefaultModeRejectsUnlintableOutput(): void
+    {
+        file_put_contents($this->root . '/sample.php', self::LINT_FAILING_SOURCE);
+        [$exit, $output, $error] = ConsoleProcess::run(
+            $this->root,
+            'fix',
+            'sample.php',
+        );
+        self::assertSame(3, $exit, $error);
+        self::assertStringContainsString('fix: failed', $output);
+        self::assertSame(self::LINT_FAILING_SOURCE, file_get_contents($this->root . '/sample.php'));
+        self::assertSame([], $this->extraFiles());
+    }
+
     public function testSyntaxVerificationPassesForValidProposedContent(): void
     {
         file_put_contents($this->root . '/disenchant.json', '{"version":1,"verification":{"syntax":true}}');
@@ -124,7 +138,7 @@ final class CheckFixConsoleTest extends TestCase
     {
         $entries = array_map(
             basename(...),
-            $this->globOrEmpty($this->root . '/*'),
+            $this->globOrEmpty($this->root),
         );
         sort($entries);
 
@@ -133,17 +147,30 @@ final class CheckFixConsoleTest extends TestCase
 
     private function removeTree(string $path): void
     {
-        foreach ($this->globOrEmpty($path . '/*') as $entry) {
+        foreach ($this->globOrEmpty($path) as $entry) {
             is_dir($entry) ? $this->removeTree($entry) : @unlink($entry);
         }
         @rmdir($path);
     }
 
     /** @return list<string> */
-    private function globOrEmpty(string $pattern): array
+    private function globOrEmpty(string $dir): array
     {
-        $paths = glob($pattern);
+        $entries = @scandir($dir);
 
-        return is_array($paths) ? $paths : [];
+        if ($entries === false) {
+            return [];
+        }
+
+        $paths = [];
+        foreach ($entries as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $paths[] = $dir . '/' . $entry;
+        }
+        sort($paths);
+
+        return $paths;
     }
 }

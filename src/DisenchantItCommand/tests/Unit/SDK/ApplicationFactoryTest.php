@@ -129,7 +129,14 @@ class ApplicationFactoryTest extends TestCase
         self::assertIsString($original);
         $directory = sys_get_temp_dir() . '/disenchant-factory-' . bin2hex(random_bytes(8));
         self::assertTrue(mkdir($directory));
-        $contents = '<?php class Example { public function value(): string { return "magic_value"; } }';
+            $contents = "<?php\n"
+                . "class Example\n"
+                . "{\n"
+                . "    public function value(): string\n"
+                . "    {\n"
+                . "        return \"magic_value\";\n"
+                . "    }\n"
+                . "}\n";
         try {
             self::assertNotFalse(file_put_contents($directory . '/sample.php', $contents));
             self::assertTrue(chdir($directory));
