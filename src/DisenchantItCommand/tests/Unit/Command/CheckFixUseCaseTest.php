@@ -590,6 +590,82 @@ final class CheckFixUseCaseTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{CommandName, ?bool, bool}> */
+    public static function verificationModes(): iterable
+    {
+        yield 'check default configuration' => [CommandName::Check, null, false];
+        yield 'check enabled' => [CommandName::Check, null, true];
+        yield 'fix default configuration' => [CommandName::Fix, false, false];
+        yield 'fix enabled' => [CommandName::Fix, false, true];
+        yield 'dry run default configuration' => [CommandName::Fix, true, false];
+        yield 'dry run enabled' => [CommandName::Fix, true, true];
+    }
+
+    #[DataProvider('verificationModes')]
+    #[CodeceptionDataProvider('verificationModes')]
+    public function testLaterInvalidProposalPreventsAllWrites(
+        CommandName $command,
+        ?bool $dryRun,
+        bool $verifySyntax,
+    ): void {
+        $root = sys_get_temp_dir() . '/disenchant-test-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $content = self::sourceWithToken();
+        file_put_contents($root . '/a.php', $content);
+        file_put_contents($root . '/b.php', $content);
+        $sources = [
+            'a.php' => ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644],
+            'b.php' => ['content' => $content, 'fingerprint' => 'def', 'mode' => 0o100644],
+        ];
+        $verifier = $this->createMock(SyntaxVerifierInterface::class);
+        $verifier->expects($this->exactly(2))->method('isSyntaxValid')->willReturnOnConsecutiveCalls(true, false);
+
+        try {
+            $result = $this->buildUseCase($command, $sources, $root, $verifySyntax, $verifier)(
+                new Request($command, dryRun: $dryRun),
+            );
+            self::assertSame(Status::Failed, $result->status);
+            self::assertFalse($result->complete);
+            self::assertSame(VerificationStatus::Failed, $result->verification);
+            self::assertSame(ApplicationStatus::NotAttempted, $result->application);
+            self::assertSame(DiagnosticCode::VerifyFailed, $result->diagnostics[0]->code);
+            self::assertSame($content, file_get_contents($root . '/a.php'));
+            self::assertSame($content, file_get_contents($root . '/b.php'));
+        } finally {
+            @unlink($root . '/a.php');
+            @unlink($root . '/b.php');
+            @rmdir($root);
+        }
+    }
+
+    /** @return iterable<string, array{CommandName, ?bool, bool}> */
+    public static function readOnlyVerificationModes(): iterable
+    {
+        yield 'check default configuration' => [CommandName::Check, null, false];
+        yield 'check enabled' => [CommandName::Check, null, true];
+        yield 'dry run default configuration' => [CommandName::Fix, true, false];
+        yield 'dry run enabled' => [CommandName::Fix, true, true];
+    }
+
+    #[DataProvider('readOnlyVerificationModes')]
+    #[CodeceptionDataProvider('readOnlyVerificationModes')]
+    public function testValidProposalIsVerified(
+        CommandName $command,
+        ?bool $dryRun,
+        bool $verifySyntax,
+    ): void {
+        $sources = ['example.php' => ['content' => self::sourceWithToken(), 'fingerprint' => 'abc']];
+        $verifier =  $this->createMock(SyntaxVerifierInterface::class);
+        $verifier->expects($this->once())->method('isSyntaxValid')->willReturn(true);
+        $result = $this->buildUseCase($command, $sources, verifySyntax: $verifySyntax, verifier: $verifier)(
+            new Request($command, dryRun: $dryRun),
+        );
+
+        self::assertSame(Status::Success, $result->status);
+        self::assertSame(VerificationStatus::Passed, $result->verification);
+        self::assertSame(ApplicationStatus::NotAttempted, $result->application);
+    }
+
     public function testCheckVerificationPassedReportsStatus(): void
     {
         $sources = ['example.php' => ['content' => self::sourceWithToken(), 'fingerprint' => 'abc']];

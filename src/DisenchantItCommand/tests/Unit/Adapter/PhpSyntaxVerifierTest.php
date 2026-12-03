@@ -7,9 +7,12 @@ namespace Tests\Unit\Adapter;
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use ItPack\DisenchantItCommand\Adapter\PhpSyntaxVerifier;
 use ItPack\DisenchantItCommand\Contract\VerificationException;
+use PhpParser\Parser;
+use PhpParser\ParserFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 #[CoversClass(PhpSyntaxVerifier::class)]
 final class PhpSyntaxVerifierTest extends TestCase
@@ -18,117 +21,59 @@ final class PhpSyntaxVerifierTest extends TestCase
     public static function candidates(): iterable
     {
         yield 'valid class' => ['<?php class Example { public function value(): string { return "x"; } }', true];
-        yield 'valid with strict types' => ["<?php\n\ndeclare(strict_types=1);\n\nfinal class Example {}\n", true];
+        yield 'strict types' => ["<?php\n\ndeclare(strict_types=1);\n\nfinal class Example {}\n", true];
+        yield 'modern syntax' => ['<?php enum Status: string { case Ready = "ready"; }', true];
+        yield 'empty input' => ['', true];
         yield 'parse error' => ['<?php class Example { public function value( {', false];
         yield 'missing semicolon' => ['<?php $value = 1', false];
+        // The parser accepts this, while PHP rejects duplicate method declarations at compile time.
+        // However, disenchant-it throws an exception on duplicate constants
+        /** @see \ItPack\DisenchantIt\Exception\DuplicateConstantException */
+        /** @see \ItPack\DisenchantIt\Adapter\Rewriting\LineBasedRewriter */
+        yield 'parser accepts compiler error' => [
+            "<?php class Example { const FOO = 'foo'; const FOO = 'foo'; }",
+            true,
+        ];
     }
 
     #[DataProvider('candidates')]
     #[CodeceptionDataProvider('candidates')]
-    public function testItLintsContentWithoutExecutingIt(string $content, bool $expected): void
+    public function testItParsesContent(string $content, bool $expected): void
     {
-        $verifier = new PhpSyntaxVerifier();
-
-        self::assertSame($expected, $verifier->isSyntaxValid($content));
+        self::assertSame($expected, new PhpSyntaxVerifier()->isSyntaxValid($content));
     }
 
-    public function testItCleansUpItsPrivateArea(): void
-    {
-        $before = $this->privateAreas();
-        new PhpSyntaxVerifier()->isSyntaxValid('<?php class Example {}');
-
-        self::assertSame($before, $this->privateAreas());
-    }
-
-    public function testItBoundsCapturedOutput(): void
-    {
-        $verifier = new PhpSyntaxVerifier(maxOutputBytes: 1);
-
-        self::assertFalse($verifier->isSyntaxValid('<?php class Example { public function value( {'));
-    }
-
-    public function testItRejectsAnInvalidConfiguration(): void
-    {
-        $this->expectException(VerificationException::class);
-
-        new PhpSyntaxVerifier(phpBinary: '');
-    }
-
-    public function testItReportsAnUnavailableLinterAsInfrastructureFailure(): void
-    {
-        $verifier = new PhpSyntaxVerifier(phpBinary: '/nonexistent/php-binary');
-
-        $this->expectException(VerificationException::class);
-        $verifier->isSyntaxValid('<?php class Example {}');
-    }
-
-    public function testItCleansUpPrivateAreaAfterInvalidSyntax(): void
-    {
-        $before = $this->privateAreas();
-        new PhpSyntaxVerifier()->isSyntaxValid('<?php class Example { public function value( {');
-
-        self::assertSame($before, $this->privateAreas());
-    }
-
-    public function testItDoesNotExecuteStagedSource(): void
+    public function testItDoesNotExecuteSource(): void
     {
         $marker = sys_get_temp_dir() . '/disenchant-marker-' . bin2hex(random_bytes(8));
         $content = '<?php file_put_contents(' . var_export($marker, true) . ', "executed");';
         try {
             self::assertFileDoesNotExist($marker);
-            new PhpSyntaxVerifier()->isSyntaxValid($content);
+            self::assertTrue(new PhpSyntaxVerifier()->isSyntaxValid($content));
             self::assertFileDoesNotExist($marker);
         } finally {
             @unlink($marker);
         }
     }
 
-    public function testItTimesOutOnLongRunningLinter(): void
+    public function testItSanitizesParserInfrastructureFailures(): void
     {
-        $script = sys_get_temp_dir() . '/disenchant-sleep-' . bin2hex(random_bytes(8));
-        file_put_contents($script, "#!/bin/sh\nexec sleep 30\n");
-        chmod($script, 0o700);
-        try {
-            $verifier = new PhpSyntaxVerifier(phpBinary: $script, timeoutSeconds: 1);
-            $this->expectException(VerificationException::class);
-            $this->expectExceptionMessage('The syntax linter timed out.');
-            $verifier->isSyntaxValid('<?php class Example {}');
-        } finally {
-            @unlink($script);
-        }
-    }
+        $parser = $this->createMock(Parser::class);
+        $parser->method('parse')
+            ->willThrowException(new RuntimeException('/private/path secret-payload'));
 
-    public function testItDoesNotLeakPathsOrSourceInExceptions(): void
-    {
-        $verifier = new PhpSyntaxVerifier(phpBinary: '/nonexistent/php-binary');
+        $parserFactory = $this->createMock(ParserFactory::class);
+        $parserFactory->method('createForNewestSupportedVersion')
+            ->willReturn($parser);
+
+        $verifier = new PhpSyntaxVerifier($parserFactory);
+
         try {
             $verifier->isSyntaxValid('<?php $source = "secret-payload";');
             self::fail('Expected infrastructure failure.');
-        } catch (VerificationException $exception) {
-            $message = $exception->getMessage();
-            self::assertStringNotContainsString('/nonexistent/php-binary', $message);
-            self::assertStringNotContainsString('secret-payload', $message);
-            self::assertStringNotContainsString(sys_get_temp_dir(), $message);
+        } catch (VerificationException $verificationException) {
+            self::assertSame('Unable to run the syntax parser.', $verificationException->getMessage());
+            self::assertNull($verificationException->getPrevious());
         }
-    }
-
-    public function testItDiscardsOutputWithoutBuffering(): void
-    {
-        $verifier = new PhpSyntaxVerifier(maxOutputBytes: 1);
-        $methods = '';
-        for ($i = 0; $i < 1000; ++$i) {
-            $methods .= ' public function v' . $i . '() { return 1; }';
-        }
-        $largeContent = '<?php class Example {' . $methods . '}';
-        self::assertTrue($verifier->isSyntaxValid($largeContent));
-    }
-
-    /** @return list<string> */
-    private function privateAreas(): array
-    {
-        $paths = glob(sys_get_temp_dir() . '/disenchant-lint-*');
-        $list = is_array($paths) ? $paths : [];
-
-        return array_values(array_map(basename(...), $list));
     }
 }
