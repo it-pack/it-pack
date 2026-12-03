@@ -48,6 +48,7 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Tester\ApplicationTester;
+use Symfony\Component\Process\Process;
 use Tests\Support\ConsoleProcess;
 
 final class ConsoleProjectionTest extends TestCase
@@ -234,19 +235,8 @@ final class ConsoleProjectionTest extends TestCase
 
     public function testRealExecutableProvidesVersionWithoutConfiguration(): void
     {
-        $process = proc_open(
-            [PHP_BINARY, self::BIN, '--version'],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            null,
-            ['SHELL_VERBOSITY' => '0'],
-        );
-        self::assertIsResource($process);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        self::assertSame(0, proc_close($process));
+        [$exitCode, $stdout, $stderr] = $this->runExecutable('--version');
+        self::assertSame(0, $exitCode);
         self::assertStringContainsString('DisenchantIt', $stdout);
         self::assertSame('', $stderr);
     }
@@ -378,19 +368,19 @@ final class ConsoleProjectionTest extends TestCase
         self::assertTrue(rename($temporary, $path));
         try {
             file_put_contents($path, '{"version":1,"secret":"sensitive-value"}');
-            $process = proc_open(
+            $process = new Process(
                 [PHP_BINARY, self::BIN, 'config:explain', '--config=' . $path],
-                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-                $pipes,
                 sys_get_temp_dir(),
-                [],
+                [
+                    'DISENCHANT_MIN_OCCURRENCES' => false,
+                    'DISENCHANT_VERIFY_SYNTAX' => false,
+                ],
             );
-            self::assertIsResource($process);
-            $stdout = stream_get_contents($pipes[1]);
-            $stderr = stream_get_contents($pipes[2]);
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            self::assertSame(2, proc_close($process));
+            $process->setTimeout(60.0);
+            $process->run();
+            $stdout = $process->getOutput();
+            $stderr = $process->getErrorOutput();
+            self::assertSame(2, $process->getExitCode());
             self::assertSame("The configuration is invalid.\n", $stderr);
             self::assertStringNotContainsString('sensitive-value', $stdout . $stderr);
             self::assertStringNotContainsString($path, $stdout . $stderr);
@@ -401,38 +391,16 @@ final class ConsoleProjectionTest extends TestCase
 
     public function testRealExecutableAcceptsNegationAndLeadingDashPath(): void
     {
-        $process = proc_open(
-            [PHP_BINARY, self::BIN, 'fix', '--no-dry-run', '--', '-source.php'],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            null,
-            ['SHELL_VERBOSITY' => '0'],
-        );
-        self::assertIsResource($process);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        self::assertSame(3, proc_close($process));
+        [$exitCode, $stdout, $stderr] = $this->runExecutable('fix', '--no-dry-run', '--', '-source.php');
+        self::assertSame(3, $exitCode);
         self::assertSame("fix: failed\n", $stdout);
         self::assertStringContainsString('A specified path is invalid or inaccessible.', $stderr);
     }
 
     public function testRealExecutableRejectsUnsupportedOptions(): void
     {
-        $process = proc_open(
-            [PHP_BINARY, self::BIN, 'detect', '--unsupported=a'],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            null,
-            ['SHELL_VERBOSITY' => '0'],
-        );
-        self::assertIsResource($process);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        self::assertSame(2, proc_close($process));
+        [$exitCode, $stdout, $stderr] = $this->runExecutable('detect', '--unsupported=a');
+        self::assertSame(2, $exitCode);
         self::assertSame('', $stdout);
         self::assertStringContainsString('Invalid command or options.', $stderr);
     }
@@ -477,19 +445,8 @@ final class ConsoleProjectionTest extends TestCase
 
     public function testConflictingBooleanOptionsAreRejectedBeforeDispatch(): void
     {
-        $process = proc_open(
-            [PHP_BINARY, self::BIN, 'fix', '--dry-run', '--no-dry-run'],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            null,
-            ['SHELL_VERBOSITY' => '0'],
-        );
-        self::assertIsResource($process);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        self::assertSame(2, proc_close($process));
+        [$exitCode, $stdout, $stderr] = $this->runExecutable('fix', '--dry-run', '--no-dry-run');
+        self::assertSame(2, $exitCode);
         self::assertSame('', $stdout);
         self::assertSame("Invalid command or options. Use --help for usage.\n", $stderr);
     }
@@ -607,17 +564,15 @@ final class ConsoleProjectionTest extends TestCase
 
     public function testOutputFailureIsNotSuccess(): void
     {
-        $process = proc_open(
-            [PHP_BINARY, self::BIN, 'detect'],
-            [1 => ['file', '/dev/full', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
+        $process = Process::fromShellCommandline(
+            escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(self::BIN) . ' detect >/dev/full',
             null,
             ['SHELL_VERBOSITY' => '0'],
         );
-        self::assertIsResource($process);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[2]);
-        self::assertSame(3, proc_close($process));
+        $process->setTimeout(60.0);
+        $process->run();
+        $stderr = $process->getErrorOutput();
+        self::assertSame(3, $process->getExitCode());
         self::assertStringContainsString('An unexpected error occurred.', $stderr);
     }
 
@@ -794,23 +749,31 @@ final class ConsoleProjectionTest extends TestCase
     }
 
     /** @return array{int, string, string} */
+    private function runExecutable(string ...$arguments): array
+    {
+        return ConsoleProcess::runProcess(
+            [PHP_BINARY, self::BIN, ...$arguments],
+            null,
+            ['SHELL_VERBOSITY' => '0'],
+            60.0,
+        );
+    }
+
+    /** @return array{int, string, string} */
     private function fixture(string ...$arguments): array
     {
-        $process = proc_open(
+        $process = new Process(
             [PHP_BINARY, self::CONSOLE, ...array_values($arguments)],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
             null,
             ['SHELL_VERBOSITY' => '0'],
         );
-        self::assertIsResource($process);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        self::assertIsString($stdout);
-        self::assertIsString($stderr);
+        $process->setTimeout(60.0);
+        $process->run();
 
-        return [proc_close($process), $stdout, $stderr];
+        return [
+            $process->getExitCode() ?? 1,
+            $process->getOutput(),
+            $process->getErrorOutput(),
+        ];
     }
 }

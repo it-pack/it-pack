@@ -15,6 +15,7 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
 use SplFileInfo;
+use Symfony\Component\Process\Process;
 use Tests\Support\TestWiring;
 
 final class PhaseTwoGateTest extends TestCase
@@ -105,7 +106,7 @@ final class PhaseTwoGateTest extends TestCase
         $config = $this->root . '/config/settings.json';
         file_put_contents($config, '{"version":1,"paths":["file-secret"],"exclude":["exclude-secret"],'
             . '"semconv":{"path":"registry-secret.php"}}');
-        $process = proc_open(
+        $process = new Process(
             [
                 PHP_BINARY,
                 __DIR__ . '/../../bin/disenchant',
@@ -113,18 +114,14 @@ final class PhaseTwoGateTest extends TestCase
                 '--config=' . $config,
                 '--format=' . $format,
             ],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
             $this->root,
             ['DISENCHANT_MIN_OCCURRENCES' => '7'],
         );
-        self::assertIsResource($process);
-        $output = stream_get_contents($pipes[1]);
-        $error = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        self::assertSame(0, proc_close($process));
-        self::assertIsString($output);
+        $process->setTimeout(60.0);
+        $process->run();
+        $output = $process->getOutput();
+        $error = $process->getErrorOutput();
+        self::assertSame(0, $process->getExitCode());
         self::assertSame('', $error);
         foreach ([$this->root, 'file-secret', 'exclude-secret', 'registry-secret'] as $secret) {
             self::assertStringNotContainsString($secret, $output);

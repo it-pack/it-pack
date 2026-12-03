@@ -14,6 +14,8 @@ use JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Component\Process\Process;
+use Tests\Support\ConsoleProcess;
 use ValueError;
 
 final class ConfigurationResolverTest extends TestCase
@@ -879,53 +881,42 @@ final class ConfigurationResolverTest extends TestCase
 
     public function testFifoSubstitutionAtOpenDoesNotBlock(): void
     {
-        if (PHP_OS_FAMILY !== 'Linux' || !function_exists('posix_mkfifo') || !function_exists('proc_open')) {
-            self::markTestSkipped('Linux, the POSIX extension and proc_open are required.');
+        if (PHP_OS_FAMILY !== 'Linux' || !function_exists('posix_mkfifo')) {
+            self::markTestSkipped('Linux and the POSIX extension are required.');
         }
         file_put_contents($this->directory . '/disenchant.json', '{"version":1}');
         self::assertTrue(posix_mkfifo($this->directory . '/fifo', 0o600));
         $script = <<<'PHP'
-            namespace ItPack\DisenchantItCommand\Adapter;
-            function fopen(string $path, string $mode) {
-                if (!rename($GLOBALS['argv'][1] . '/fifo', $path)) {
-                    throw new \RuntimeException('FIFO substitution failed.');
+                namespace ItPack\DisenchantItCommand\Adapter;
+                function fopen(string $path, string $mode) {
+                    if (!rename($GLOBALS['argv'][1] . '/fifo', $path)) {
+                        throw new \RuntimeException('FIFO substitution failed.');
+                    }
+                    return \fopen($path, $mode);
                 }
-                return \fopen($path, $mode);
-            }
-            require $argv[2];
-            try {
-                new ConfigurationResolver(
-                    new ConfigurationJsonDecoder(new \JsonSchema\Validator()),
-                    new \ItPack\ConfigureIt\Core\ConfigurationDocumentFactory(),
-                    new \ItPack\ConfigureIt\Core\ConfigurationPipeline(),
-                )->resolve($argv[1], null);
-                echo 'accepted';
-            } catch (\RuntimeException $exception) {
-                echo $exception->getMessage();
-            }
+                require $argv[2];
+                try {
+                    new ConfigurationResolver(
+                        new ConfigurationJsonDecoder(new \JsonSchema\Validator()),
+                        new \ItPack\ConfigureIt\Core\ConfigurationDocumentFactory(),
+                        new \ItPack\ConfigureIt\Core\ConfigurationPipeline(),
+                    )->resolve($argv[1], null);
+                    echo 'accepted';
+                } catch (\RuntimeException $exception) {
+                    echo $exception->getMessage();
+                }
             PHP;
-        $process = proc_open(
+        $process = new Process(
             [PHP_BINARY, '-r', $script, $this->directory, dirname(__DIR__, 2) . '/vendor/autoload.php'],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
         );
-        self::assertIsResource($process);
-        fclose($pipes[0]);
+        $process->setTimeout(5.0);
         try {
-            $read = [$pipes[1]];
-            $write = null;
-            $except = null;
-            if (stream_select($read, $write, $except, 5) !== 1) {
-                proc_terminate($process, 9);
-                self::fail('Configuration loader did not return promptly after FIFO substitution.');
-            }
-            self::assertSame('Unable to read configuration.', stream_get_contents($pipes[1]));
-            self::assertSame('', stream_get_contents($pipes[2]));
-        } finally {
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            proc_close($process);
+            $process->run();
+        } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException) {
+            self::fail('Configuration loader did not return promptly after FIFO substitution.');
         }
+        self::assertSame('Unable to read configuration.', $process->getOutput());
+        self::assertSame('', $process->getErrorOutput());
     }
 
     public function testPhpConfigurationIsNeverExecuted(): void
@@ -1033,22 +1024,11 @@ final class ConfigurationResolverTest extends TestCase
      */
     private function execute(string $command, array $arguments = [], array $environment = []): array
     {
-        $process = proc_open(
+        return ConsoleProcess::runProcess(
             [PHP_BINARY, __DIR__ . '/../../bin/disenchant', $command, ...$arguments],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
             $this->directory,
             $environment,
+            60.0,
         );
-        self::assertIsResource($process);
-        $output = stream_get_contents($pipes[1]);
-        $error = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exit = proc_close($process);
-        self::assertIsString($output);
-        self::assertIsString($error);
-
-        return [$exit, $output, $error];
     }
 }
