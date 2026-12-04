@@ -23,7 +23,7 @@ $dotenv->load();
 
 
 $resolver = \ItPack\ConfigureIt\Wiring\Configurations::builder()
-    ->addReader(new EnvReader())
+    ->addReader(new EnvReader(['APP_KEY']))
     ->addSource(new EnvSource())
     ->addLoader(new EnvLoader())
     ->build();

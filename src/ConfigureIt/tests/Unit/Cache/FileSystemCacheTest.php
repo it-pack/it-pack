@@ -50,6 +50,19 @@ final class FileSystemCacheTest extends Unit
         verify($typed?->int('a'))->equals(1);
     }
 
+    public function testNullableTypedSnapshotSurvivesCacheRoundTrip(): void
+    {
+        $cache = new FileSystemCache($this->dir, new ConfigurationSnapshotFactory());
+        $snapshot = new ConfigurationSnapshotFactory()->build(['value' => null]);
+        $cache->set('nullable', new TypedSnapshot($snapshot, ['value' => '?string']));
+
+        $restored = $cache->get('nullable');
+        self::assertInstanceOf(TypedSnapshot::class, $restored);
+        self::assertSame(['value' => '?string'], $restored->scalarTypes());
+        self::assertTrue($restored->has('value'));
+        self::assertNull($restored->get('value'));
+    }
+
     /**
      * @dataProvider invalidKeys
      */

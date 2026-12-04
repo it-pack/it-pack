@@ -7,6 +7,7 @@ namespace ItPack\DisenchantItCommand\Core;
 use ItPack\DisenchantItCommand\Contract\PathException as RuntimeException;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryInterface;
 use ItPack\DisenchantItCommand\Contract\SourceDiscoveryInterface;
+use ItPack\DisenchantItCommand\ValueObject\ConfigurationLimits;
 
 final readonly class ResolvedSourceDiscovery implements ResolvedSourceDiscoveryInterface
 {
@@ -24,47 +25,125 @@ final readonly class ResolvedSourceDiscovery implements ResolvedSourceDiscoveryI
         $invocationDirectory = $this->absolute($invocationDirectory);
         $configurationDirectory = $this->absolute($configurationDirectory);
         $values = $configuration['values'];
-        $paths = $values['paths'] ?? null;
-        $exclusions = $values['exclude'] ?? null;
-        if (!is_array($paths) || !array_is_list($paths) || !is_array($exclusions) || !array_is_list($exclusions)) {
+        $paths = $this->stringList($this->value($values, 'paths'));
+        $exclusions = $this->stringList($this->value($values, 'exclude'));
+        $base = $this->exclusionBase($configuration, $invocationDirectory, $configurationDirectory);
+        $semconv = $this->semconv($values);
+
+        return $this->discovery->discover(
+            $this->relativeAll($root, $paths),
+            $this->relativeExclusions($root, $exclusions, $base),
+            $this->registryPath($root, $semconv),
+        );
+    }
+
+    /** @param array<string, mixed> $values */
+    private function value(array $values, string $key): mixed
+    {
+        return $values[$key] ?? null;
+    }
+
+    /** @return array<mixed> */
+    private function stringList(mixed $value): array
+    {
+        if (!is_array($value) || !array_is_list($value)) {
             throw new RuntimeException('Invalid discovery configuration.');
         }
-        $origin = $configuration['origins']['exclude'] ?? 'default';
+
+        return $value;
+    }
+
+    /**
+     * @param array<string, mixed> $configuration
+     */
+    private function exclusionBase(
+        array $configuration,
+        string $invocationDirectory,
+        string $configurationDirectory,
+    ): string {
+        $origin = $this->origin($configuration);
         if (!in_array($origin, ['default', 'file', 'cli'], true)) {
             throw new RuntimeException('Invalid exclusion origin.');
         }
-        $base = $origin === 'file' ? $configurationDirectory : $invocationDirectory;
-        $relativePaths = [];
+
+        return $origin === 'file' ? $configurationDirectory : $invocationDirectory;
+    }
+
+    /**
+     * @param array<string, mixed> $configuration
+     */
+    private function origin(array $configuration): mixed
+    {
+        /** @var array<string, mixed> $origins */
+        $origins = $configuration['origins'];
+
+        return $origins['exclude'] ?? 'default';
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     */
+    private function semconv(array $values): array
+    {
+        $semconv = $this->value($values, 'semconv');
+        if (!is_array($semconv)) {
+            throw new RuntimeException('Invalid discovery configuration.');
+        }
+        /** @var array<string, mixed> $semconv */
+
+        return $semconv;
+    }
+
+    /**
+     * @param array<mixed> $paths
+     * @return list<string>
+     */
+    private function relativeAll(string $root, array $paths): array
+    {
+        $result = [];
         foreach ($paths as $path) {
             if (!is_string($path)) {
                 throw new RuntimeException('Invalid discovery configuration.');
             }
-            $relativePaths[] = $this->relative($root, $path);
+            $result[] = $this->relative($root, $path);
         }
-        $relativeExclusions = [];
+
+        return $result;
+    }
+
+    /**
+     * @param array<mixed> $exclusions
+     * @return list<string>
+     */
+    private function relativeExclusions(string $root, array $exclusions, string $base): array
+    {
+        $result = [];
         foreach ($exclusions as $exclusion) {
-            if (!is_string($exclusion) || $exclusion === '') {
-                throw new RuntimeException('Invalid discovery configuration.');
-            }
-            $relativeExclusions[] = $this->relative(
-                $root,
-                str_starts_with($exclusion, '/') ? $exclusion : rtrim($base, '/') . '/' . $exclusion,
-            );
+            $result[] = $this->relative($root, $this->exclusionPath($exclusion, $base));
         }
-        $semconv = $values['semconv'] ?? null;
-        if (!is_array($semconv)) {
+
+        return $result;
+    }
+
+    private function exclusionPath(mixed $exclusion, string $base): string
+    {
+        if (!is_string($exclusion) || $exclusion === '') {
             throw new RuntimeException('Invalid discovery configuration.');
         }
-        $registry = $semconv['path'] ?? null;
+
+        return str_starts_with($exclusion, '/') ? $exclusion : rtrim($base, '/') . '/' . $exclusion;
+    }
+
+    /** @param array<string, mixed> $semconv */
+    private function registryPath(string $root, array $semconv): ?string
+    {
+        $registry = $this->value($semconv, 'path');
         if ($registry !== null && !is_string($registry)) {
             throw new RuntimeException('Invalid discovery configuration.');
         }
 
-        return $this->discovery->discover(
-            $relativePaths,
-            $relativeExclusions,
-            $registry === null ? null : $this->relative($root, $registry),
-        );
+        return $registry === null ? null : $this->relative($root, $registry);
     }
 
     private function relative(string $root, string $path): string
@@ -83,29 +162,68 @@ final readonly class ResolvedSourceDiscovery implements ResolvedSourceDiscoveryI
 
     private function absolute(string $path): string
     {
-        if (
-            $path === '' || !str_starts_with($path, '/') || strlen($path) > 4096
-            || str_contains($path, '\\') || str_contains($path, ':')
-            || preg_match('//u', $path) !== 1 || preg_match('/[\x00-\x1f\x7f]/', $path) === 1
-        ) {
+        $this->assertValidAbsolutePath($path);
+        $path = $this->normalizeRoot($path);
+
+        return '/' . implode('/', $this->components($path));
+    }
+
+    private function assertValidAbsolutePath(string $path): void
+    {
+        $this->assertAbsolutePathPrefix($path);
+        $this->assertAbsolutePathChars($path);
+        $this->assertAbsolutePathEncoding($path);
+    }
+
+    private function assertAbsolutePathPrefix(string $path): void
+    {
+        if ($path === '' || !str_starts_with($path, '/') || strlen($path) > ConfigurationLimits::PATH_MAX_BYTES) {
             throw new RuntimeException('Invalid discovery path.');
         }
-        $path = rtrim($path, '/');
-        $path = $path === '' ? '/' : $path;
+    }
 
+    private function assertAbsolutePathChars(string $path): void
+    {
+        if (str_contains($path, '\\') || str_contains($path, ':')) {
+            throw new RuntimeException('Invalid discovery path.');
+        }
+    }
+
+    private function assertAbsolutePathEncoding(string $path): void
+    {
+        if (preg_match('//u', $path) !== 1 || preg_match('/[\x00-\x1f\x7f]/', $path) === 1) {
+            throw new RuntimeException('Invalid discovery path.');
+        }
+    }
+
+    private function normalizeRoot(string $path): string
+    {
+        $path = rtrim($path, '/');
+
+        return $path === '' ? '/' : $path;
+    }
+
+    /** @return list<string> */
+    private function components(string $path): array
+    {
         $components = [];
         foreach (explode('/', substr($path, 1)) as $component) {
             if ($component === '.') {
                 continue;
             }
-            if ($component === '..' || ($component === '' && $path !== '/')) {
-                throw new RuntimeException('Invalid discovery path.');
-            }
+            $this->assertNotParent($component, $path);
             if ($component !== '') {
                 $components[] = $component;
             }
         }
 
-        return '/' . implode('/', $components);
+        return $components;
+    }
+
+    private function assertNotParent(string $component, string $path): void
+    {
+        if ($component === '..' || ($component === '' && $path !== '/')) {
+            throw new RuntimeException('Invalid discovery path.');
+        }
     }
 }

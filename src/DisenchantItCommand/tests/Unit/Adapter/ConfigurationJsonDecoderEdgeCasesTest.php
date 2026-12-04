@@ -14,9 +14,7 @@ use JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use ReflectionMethod;
 use RuntimeException;
-use stdClass;
 use ValueError;
 
 #[CoversClass(ConfigurationJsonDecoder::class)]
@@ -48,12 +46,11 @@ final class ConfigurationJsonDecoderEdgeCasesTest extends TestCase
         $decoder->decode('{"version":1}');
     }
 
-    public function testDecodeReturnsStdClass(): void
+    public function testDecodeReturnsArray(): void
     {
         $decoder = new ConfigurationJsonDecoder(new Validator());
         $result = $decoder->decode('{"version":1,"paths":["src"]}');
-        self::assertInstanceOf(stdClass::class, $result);
-        self::assertSame(1, $result->version);
+        self::assertSame(['version' => 1, 'paths' => ['src']], $result);
     }
 }
 
@@ -78,27 +75,32 @@ final class ConfigurationResolverEdgeCasesTest extends TestCase
         return $this->createMock(ConfigurationPipelineInterface::class);
     }
 
-    public function testLoadFileFopenFailsThrowsRuntimeException(): void
+    public function testMissingExplicitFileThrowsRuntimeException(): void
     {
-        $resolver = new ConfigurationResolver($this->decoder(), $this->factory(), $this->pipeline());
-        $reflection = new ReflectionMethod($resolver, 'loadFile');
+        $decoder = $this->decoder();
+        $decoder->expects($this->never())->method('decode');
+        $pipeline = $this->pipeline();
+        $pipeline->expects($this->never())->method('run');
+        $resolver = new ConfigurationResolver($decoder, $this->factory(), $pipeline);
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Unable to read configuration.');
-        $reflection->invoke($resolver, '/tmp', '/proc/1/fd/nonexistent-xyz');
+        $resolver->resolve(sys_get_temp_dir(), 'missing-' . bin2hex(random_bytes(8)) . '.json');
     }
 
     public function testLoadFileNonStringKeyThrowsInvalidArgumentException(): void
     {
-        $temporary = tempnam(sys_get_temp_dir(), 'config-') . '.json';
+        $temporary = sys_get_temp_dir() . '/config-' . bin2hex(random_bytes(8)) . '.json';
         try {
             file_put_contents($temporary, '{"version":1,"1":2}');
             $decoder = $this->decoder();
-            $decoder->method('decode')->willReturn((object) ['version' => 1, '1' => 2]);
-            $resolver = new ConfigurationResolver($decoder, $this->factory(), $this->pipeline());
-            $reflection = new ReflectionMethod($resolver, 'loadFile');
+            $decoder->expects($this->once())->method('decode')->with('{"version":1,"1":2}')
+                ->willReturn(['version' => 1, '1' => 2]);
+            $pipeline = $this->pipeline();
+            $pipeline->expects($this->never())->method('run');
+            $resolver = new ConfigurationResolver($decoder, $this->factory(), $pipeline);
             $this->expectException(InvalidArgumentException::class);
             $this->expectExceptionMessage('Invalid configuration.');
-            $reflection->invoke($resolver, sys_get_temp_dir(), basename($temporary));
+            $resolver->resolve(sys_get_temp_dir(), basename($temporary));
         } finally {
             @unlink($temporary);
         }

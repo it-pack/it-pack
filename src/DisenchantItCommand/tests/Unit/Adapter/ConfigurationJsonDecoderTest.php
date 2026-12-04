@@ -10,7 +10,6 @@ use JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use stdClass;
 use ValueError;
 
 #[CoversClass(ConfigurationJsonDecoder::class)]
@@ -24,14 +23,14 @@ final class ConfigurationJsonDecoderTest extends TestCase
             . '"verification":{"syntax":true},"semconv":{"enabled":false,"path":null}}',
         );
 
-        self::assertSame(1, $decoded->version);
-        self::assertSame(['src', 'tests'], $decoded->paths);
-        self::assertSame([], $decoded->exclude);
-        self::assertSame(2, $decoded->minOccurrences);
-        self::assertSame(['fqcn' => true], (array) $decoded->promotion);
-        self::assertSame(['format' => 'text', 'includeSourceDetails' => false], (array) $decoded->output);
-        self::assertSame(['syntax' => true], (array) $decoded->verification);
-        self::assertSame(['enabled' => false, 'path' => null], (array) $decoded->semconv);
+        self::assertSame(1, $decoded['version']);
+        self::assertSame(['src', 'tests'], $decoded['paths']);
+        self::assertSame([], $decoded['exclude']);
+        self::assertSame(2, $decoded['minOccurrences']);
+        self::assertSame(['fqcn' => true], $decoded['promotion']);
+        self::assertSame(['format' => 'text', 'includeSourceDetails' => false], $decoded['output']);
+        self::assertSame(['syntax' => true], $decoded['verification']);
+        self::assertSame(['enabled' => false, 'path' => null], $decoded['semconv']);
     }
 
     /**
@@ -71,20 +70,13 @@ final class ConfigurationJsonDecoderTest extends TestCase
     {
         $padding = str_repeat(' ', 262144 - strlen('{"version":1}'));
         $decoded = new ConfigurationJsonDecoder(new Validator())->decode('{"version":1}' . $padding);
-        self::assertInstanceOf(stdClass::class, $decoded);
+        self::assertSame(['version' => 1], $decoded);
     }
 
     public function testRejectsExcessiveDepth(): void
     {
         $this->expectException(ValueError::class);
         new ConfigurationJsonDecoder(new Validator())->decode(str_repeat('[', 1000) . str_repeat(']', 1000));
-    }
-
-    public function testAcceptsExactlyThirtyTwoContainers(): void
-    {
-        $padding = str_repeat(' ', 262144 - strlen('{"version":1}'));
-        $decoded = new ConfigurationJsonDecoder(new Validator())->decode('{"version":1}' . $padding);
-        self::assertInstanceOf(stdClass::class, $decoded);
     }
 
     public function testRejectsSchemaValidationFailure(): void
@@ -103,6 +95,24 @@ final class ConfigurationJsonDecoderTest extends TestCase
     {
         $this->expectException(ValueError::class);
         new ConfigurationJsonDecoder(new Validator())->decode('[1,2,3]');
+    }
+
+    /** @return array<string, array{string}> */
+    public static function objectArrayCases(): array
+    {
+        return [
+            'root array' => ['[]'],
+            'nested array' => ['{"version":1,"output":[]}'],
+            'list object' => ['{"version":1,"paths":{}}'],
+        ];
+    }
+
+    #[DataProvider('objectArrayCases')]
+    #[CodeceptionDataProvider('objectArrayCases')]
+    public function testRejectsWrongContainerType(string $json): void
+    {
+        $this->expectException(ValueError::class);
+        new ConfigurationJsonDecoder(new Validator())->decode($json);
     }
 
     public function testRejectsInvalidJsonSyntax(): void

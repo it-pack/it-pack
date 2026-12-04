@@ -40,65 +40,100 @@ final class Application extends SymfonyApplication implements ApplicationInterfa
     {
         $input->setInteractive(false);
         try {
-            if ($input instanceof ArgvInput) {
-                $this->validateOccurrences($input->getRawTokens());
-            }
+            $this->validateInput($input);
+
             return parent::doRun($input, $output);
         } catch (Throwable $throwable) {
-            try {
-                if ($output instanceof ConsoleOutputInterface) {
-                    $output->getErrorOutput()->writeln(
-                        ($throwable instanceof ConsoleException
-                            ? DiagnosticCode::UsageInvalid : DiagnosticCode::Internal)->message(),
-                        OutputInterface::OUTPUT_RAW,
-                    );
-                }
-            } catch (Throwable) {
-                return 3;
-            }
-
-            return $throwable instanceof ConsoleException ? 2 : 3;
+            return $this->reportFailure($output, $throwable);
         }
+    }
+
+    private function validateInput(InputInterface $input): void
+    {
+        if ($input instanceof ArgvInput) {
+            $this->validateOccurrences($input->getRawTokens());
+        }
+    }
+
+    private function reportFailure(OutputInterface $output, Throwable $throwable): int
+    {
+        try {
+            $this->writeError($output, $throwable);
+        } catch (Throwable) {
+            return 3;
+        }
+
+        return $throwable instanceof ConsoleException ? 2 : 3;
+    }
+
+    private function writeError(OutputInterface $output, Throwable $throwable): void
+    {
+        if ($output instanceof ConsoleOutputInterface) {
+            $output->getErrorOutput()->writeln(
+                $this->diagnosticCode($throwable)->message(),
+                OutputInterface::OUTPUT_RAW,
+            );
+        }
+    }
+
+    private function diagnosticCode(Throwable $throwable): DiagnosticCode
+    {
+        return $throwable instanceof ConsoleException
+            ? DiagnosticCode::UsageInvalid
+            : DiagnosticCode::Internal;
     }
 
     /** @param list<string> $tokens */
     private function validateOccurrences(array $tokens): void
     {
         $seen = [];
-        foreach ($tokens as $i => $iValue) {
-            $token = $iValue;
+        foreach ($tokens as $token) {
             if ($token === '--') {
                 break;
             }
             if (!str_starts_with($token, '--')) {
                 continue;
             }
-            $parts = explode('=', substr($token, 2), 2);
-            $name = $parts[0];
-            $negated = str_starts_with($name, 'no-') && $this->isBoolOption(substr($name, 3));
-            if ($negated) {
-                $name = substr($name, 3);
-            }
-            $type = $this->getOptionType($name);
-            if ($type === null) {
-                continue;
-            }
-            if ($type === 'bool') {
-                if (isset($seen[$name]) && $seen[$name] !== $negated) {
-                    throw new ConsoleRuntimeException('Conflicting options.');
-                }
-                $seen[$name] = $negated;
-            } else {
-                if ($type !== 'string[]' && isset($seen[$name])) {
-                    throw new ConsoleRuntimeException('Repeated option.');
-                }
-                $seen[$name] = true;
-                if (!isset($parts[1]) && isset($tokens[$i + 1])
-                    && ($tokens[$i + 1] === '' || !str_starts_with($tokens[$i + 1], '-'))) {
-                    ++$i;
-                }
-            }
+            $this->validateToken($token, $seen);
         }
+    }
+
+    /** @param array<string, bool> $seen */
+    private function validateToken(string $token, array &$seen): void
+    {
+        $parts = explode('=', substr($token, 2), 2);
+        $name = $parts[0];
+        $negated = str_starts_with($name, 'no-') && $this->isBoolOption(substr($name, 3));
+        if ($negated) {
+            $name = substr($name, 3);
+        }
+        $type = $this->getOptionType($name);
+        if ($type === null) {
+            return;
+        }
+        if ($type === 'bool') {
+            $this->validateBoolOption($name, $negated, $seen);
+        } else {
+            $this->validateValueOption($name, $type, $seen);
+        }
+    }
+
+    /** @param array<string, bool> $seen */
+    private function validateBoolOption(string $name, bool $negated, array &$seen): void
+    {
+        if (isset($seen[$name]) && $seen[$name] !== $negated) {
+            throw new ConsoleRuntimeException('Conflicting options.');
+        }
+        $seen[$name] = $negated;
+    }
+
+    /** @param array<string, bool> $seen */
+    private function validateValueOption(string $name, string $type, array &$seen): void
+    {
+        if ($type !== 'string[]' && isset($seen[$name])) {
+            throw new ConsoleRuntimeException('Repeated option.');
+        }
+        $seen[$name] = true;
     }
 
     private function getOptionType(string $name): ?string

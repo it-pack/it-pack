@@ -174,6 +174,13 @@ class TypedSnapshotTest extends Unit
             'list'                => ['list', ['a', 'b']],
             'empty list'          => ['list', []],
             'map'                 => ['map', ['host' => 'localhost']],
+            'nullable int'        => ['?int', null],
+            'nullable float'      => ['?float', null],
+            'nullable bool'       => ['?bool', null],
+            'nullable string'     => ['?string', null],
+            'nullable list'       => ['?list', null],
+            'nullable map'        => ['?map', null],
+            'nullable value'      => ['?string', 'api'],
         ];
     }
 
@@ -209,6 +216,9 @@ class TypedSnapshotTest extends Unit
             // An unsupported declaration is a configuration mistake in its own right.
             'unsupported type' => ['datetime', 'now', 'Unsupported declared type "datetime" for key "k".'],
             'empty type'       => ['', 'x', 'Unsupported declared type "" for key "k".'],
+            'non-nullable null' => ['string', null, 'Configuration key "k" expected string, got null.'],
+            'nullable mismatch' => ['?int', 'abc', 'Configuration key "k" expected int, got string.'],
+            'unknown nullable' => ['?datetime', null, 'Unsupported declared type "?datetime" for key "k".'],
         ];
     }
 

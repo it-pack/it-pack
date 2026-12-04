@@ -19,10 +19,14 @@ use ItPack\CommandIt\Application\HandlerResolver;
 use ItPack\CommandIt\Contract\Command\CommandBusInterface;
 use ItPack\CommandIt\Contract\Command\CommandDefinitionInterface;
 use ItPack\CommandIt\SDK\CommandDefinitionBuilder;
+use ItPack\ConfigureIt\Adapter\EnvReader;
+use ItPack\ConfigureIt\Adapter\EnvSource;
 use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
+use ItPack\ConfigureIt\Exception\ReadException;
 use ItPack\DisenchantIt\Contract\Reporting\ExecutionRecorderInterface;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
+use ItPack\DisenchantItCommand\Adapter\ConfigurationNetteSchema;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Adapter\DefaultStreamAccess;
 use ItPack\DisenchantItCommand\Adapter\InitialConfigurationWriter;
@@ -80,8 +84,13 @@ final readonly class ApplicationFactory implements ApplicationFactoryInterface
             static fn (CommandName $name, Closure|UseCaseInterface $useCase): Handler => new Handler($name, $useCase),
         );
         $directory = $this->normalizedDirectory();
-        $environment = $this->loadEnvironment();
-        $resolver = $this->buildResolver();
+        try {
+            $snapshot = $this->loadEnvironment();
+        } catch (ReadException $readException) {
+            $snapshot = $readException;
+        }
+        $environment = [];
+        $resolver = $this->buildResolver($snapshot);
 
         foreach (CommandName::cases() as $name) {
             $registration->register(
@@ -117,21 +126,17 @@ final readonly class ApplicationFactory implements ApplicationFactoryInterface
         return $directory === false ? '' : $directory;
     }
 
-    /** @return array<string, string> */
-    private function loadEnvironment(): array
+    private function loadEnvironment(): string
     {
-        $environment = [];
-        foreach (['DISENCHANT_MIN_OCCURRENCES', 'DISENCHANT_VERIFY_SYNTAX'] as $key) {
-            $value = getenv($key);
-            if ($value !== false) {
-                $environment[$key] = $value;
-            }
+        $reader = new EnvReader(['DISENCHANT_MIN_OCCURRENCES', 'DISENCHANT_VERIFY_SYNTAX']);
+        foreach (new EnvSource()->discover() as $resource) {
+            return $reader->read($resource);
         }
 
-        return $environment;
+        throw new ReadException('Unable to read environment configuration.');
     }
 
-    private function buildResolver(): ConfigurationResolver
+    private function buildResolver(string|ReadException $snapshot): ConfigurationResolver
     {
         return new ConfigurationResolver(
             new ConfigurationJsonDecoder(
@@ -139,6 +144,8 @@ final readonly class ApplicationFactory implements ApplicationFactoryInterface
             ),
             new ConfigurationDocumentFactory(),
             new ConfigurationPipeline(),
+            ConfigurationNetteSchema::create(),
+            $snapshot,
         );
     }
 

@@ -4,11 +4,25 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Adapter;
 
+use Exception;
 use InvalidArgumentException;
+use ItPack\ConfigureIt\Contract\ConfigurationDocumentFactoryInterface;
+use ItPack\ConfigureIt\Contract\ConfigurationDocumentInterface;
+use ItPack\ConfigureIt\Contract\ConfigurationGraphInterface;
+use ItPack\ConfigureIt\Contract\ConfigurationPipelineInterface;
+use ItPack\ConfigureIt\Contract\ConfigurationSchemaInterface;
 use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
+use ItPack\ConfigureIt\Core\ConfigurationGraph;
+use ItPack\ConfigureIt\Core\ConfigurationNode;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
+use ItPack\ConfigureIt\Exception\ReadException;
+use ItPack\ConfigureIt\ValueObject\Format;
+use ItPack\ConfigureIt\ValueObject\Provenance;
+use ItPack\ConfigureIt\ValueObject\SourceKind;
+use ItPack\ConfigureIt\ValueObject\ValidationResult;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
+use ItPack\DisenchantItCommand\Contract\ConfigurationJsonDecoderInterface;
 use JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -18,13 +32,163 @@ use RuntimeException;
 #[CoversClass(ConfigurationResolver::class)]
 final class ConfigurationResolverTest extends TestCase
 {
-    private function resolver(): ConfigurationResolver
+    private function resolver(?ConfigurationSchemaInterface $schema = null): ConfigurationResolver
     {
         return new ConfigurationResolver(
             new ConfigurationJsonDecoder(new Validator()),
             new ConfigurationDocumentFactory(),
             new ConfigurationPipeline(),
+            $schema,
         );
+    }
+
+    public function testInjectedPipelineNodeSourceIsPreservedIndependentlyOfProvenance(): void
+    {
+        $factory = $this->createMock(ConfigurationDocumentFactoryInterface::class);
+        $origins = [];
+        $formats = [];
+        $factory->expects($this->exactly(3))->method('build')
+            ->willReturnCallback(static function (array $data, Format $format, ?string $origin) use (
+                &$origins,
+                &$formats,
+            ): ConfigurationDocumentInterface {
+                $realFactory = new ConfigurationDocumentFactory();
+                $origins[] = $origin;
+                $formats[] = $format;
+
+                return $realFactory->build($data, $format, $origin);
+            });
+        $provenance = new Provenance('different-resource', Format::JSON, 'custom', 0, SourceKind::Other);
+        $graph = new ConfigurationGraph([new ConfigurationNode('custom', 42, 'custom-source', 0, [], $provenance)]);
+        $pipeline = $this->createMock(ConfigurationPipelineInterface::class);
+        $pipeline->expects($this->once())->method('run')->willReturn($graph);
+        $resolver = new ConfigurationResolver(
+            new ConfigurationJsonDecoder(new Validator()),
+            $factory,
+            $pipeline,
+        );
+        $result = $resolver->resolve('/tmp', null);
+
+        self::assertSame(['custom' => 42], $result['values']);
+        self::assertSame(['custom' => 'custom-source'], $result['origins']);
+        self::assertSame(['default', 'environment', 'cli'], $origins);
+        self::assertSame([Format::UNKNOWN, Format::ENV, Format::UNKNOWN], $formats);
+    }
+
+    public function testFileFailurePrecedesCapturedEnvironmentReadFailure(): void
+    {
+        $failure = new ReadException('Environment variable has a non-string value.');
+        $resolver = new ConfigurationResolver(
+            new ConfigurationJsonDecoder(new Validator()),
+            new ConfigurationDocumentFactory(),
+            new ConfigurationPipeline(),
+            environmentSnapshot: $failure,
+        );
+
+        try {
+            $resolver->resolve('/tmp', 'missing-dis-enchant-config.json');
+            self::fail('Expected file failure.');
+        } catch (RuntimeException $runtimeException) {
+            self::assertSame('Unable to read configuration.', $runtimeException->getMessage());
+            self::assertNotSame($failure, $runtimeException);
+        }
+
+        try {
+            $resolver->resolve('/tmp', null);
+            self::fail('Expected environment read failure.');
+        } catch (ReadException $readException) {
+            self::assertSame($failure, $readException);
+        }
+    }
+
+    public function testFileReadFailurePrecedesEnvironmentAndDoesNotInvokeInjectedDependencies(): void
+    {
+        $factory = $this->createMock(ConfigurationDocumentFactoryInterface::class);
+        $factory->expects($this->never())->method('build');
+        $pipeline = $this->createMock(ConfigurationPipelineInterface::class);
+        $pipeline->expects($this->never())->method('run');
+        $resolver = new ConfigurationResolver(new ConfigurationJsonDecoder(new Validator()), $factory, $pipeline);
+
+        try {
+            $resolver->resolve('/tmp', 'missing-dis-enchant-config.json', ['UNKNOWN' => 'invalid']);
+            self::fail('Expected file read failure.');
+        } catch (RuntimeException $runtimeException) {
+            self::assertSame('Unable to read configuration.', $runtimeException->getMessage());
+            self::assertNull($runtimeException->getPrevious());
+        }
+    }
+
+    public function testDecoderFailurePrecedesOverridesAndPreservesOriginalException(): void
+    {
+        $root = sys_get_temp_dir() . '/disenchant-decoder-' . bin2hex(random_bytes(8));
+        mkdir($root, 0o700);
+        file_put_contents($root . '/disenchant.json', '{invalid');
+        $failure = new InvalidArgumentException('Decoder failure.');
+        $decoder = $this->createMock(ConfigurationJsonDecoderInterface::class);
+        $decoder->expects($this->once())->method('decode')->with('{invalid')->willThrowException($failure);
+        $factory = $this->createMock(ConfigurationDocumentFactoryInterface::class);
+        $factory->expects($this->never())->method('build');
+        $pipeline = $this->createMock(ConfigurationPipelineInterface::class);
+        $pipeline->expects($this->never())->method('run');
+        $resolver = new ConfigurationResolver($decoder, $factory, $pipeline);
+        try {
+            $resolver->resolve($root, null, ['UNKNOWN' => 'invalid'], ['../invalid']);
+            self::fail('Expected decoder failure.');
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            self::assertSame($failure, $invalidArgumentException);
+        } finally {
+            unlink($root . '/disenchant.json');
+            rmdir($root);
+        }
+    }
+
+    public function testInjectedSchemaWarningsDoNotBlockMergedConfiguration(): void
+    {
+        $schema = $this->createMock(ConfigurationSchemaInterface::class);
+        $schema->expects($this->once())->method('validate')
+            ->with(self::callback(static fn (ConfigurationGraphInterface $graph): bool =>
+                $graph->toArray()['minOccurrences'] === 7
+                && $graph->nodes()['minOccurrences']->source() === 'environment'))
+            ->willReturn(new ValidationResult(true, [
+                ['path' => 'minOccurrences', 'message' => 'warning detail', 'severity' => 'warning'],
+            ]));
+
+        $result = $this->resolver($schema)->resolve('/tmp', null, ['DISENCHANT_MIN_OCCURRENCES' => '7']);
+
+        self::assertSame(7, $result['values']['minOccurrences']);
+        self::assertSame('environment', $result['origins']['minOccurrences']);
+    }
+
+    public function testInjectedSchemaInvalidResultIsSanitized(): void
+    {
+        $schema = $this->createMock(ConfigurationSchemaInterface::class);
+        $schema->expects($this->once())->method('validate')->willReturn(new ValidationResult(false, [
+            ['path' => '/sensitive/path', 'message' => 'secret validation detail', 'severity' => 'error'],
+        ]));
+
+        try {
+            $this->resolver($schema)->resolve('/tmp', null);
+            self::fail('Expected invalid configuration to be rejected.');
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            self::assertSame('Invalid configuration.', $invalidArgumentException->getMessage());
+            self::assertNull($invalidArgumentException->getPrevious());
+        }
+    }
+
+    public function testInjectedSchemaExceptionIsSanitized(): void
+    {
+        $schema = $this->createMock(ConfigurationSchemaInterface::class);
+        $schema->expects($this->once())->method('validate')
+            ->willThrowException(new RuntimeException('secret schema detail /sensitive/path'));
+
+        try {
+            $this->resolver($schema)->resolve('/tmp', null);
+            self::fail('Expected schema failure to be reported.');
+        } catch (Exception $exception) {
+            self::assertNotInstanceOf(RuntimeException::class, $exception);
+            self::assertSame('Configuration validation failed.', $exception->getMessage());
+            self::assertNull($exception->getPrevious());
+        }
     }
 
     public function testResolvesWithDefaultsWhenNoFile(): void

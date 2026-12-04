@@ -34,7 +34,7 @@ require __DIR__ . '/../../vendor/autoload.php';
 // Each executable function-like, including property hooks, starts at 1. Decisions add 1: if/elseif,
 // loops, catch, non-default case and match arms, ternary, coalesce, and
 // boolean/logical and/or. Nested function-likes are scored separately.
-$root = $argv[1] ?? __DIR__ . '/../../src/Command';
+$root = $argv[1] ?? __DIR__ . '/../../src';
 $parser = new ParserFactory()->createForNewestSupportedVersion();
 $violations = [];
 

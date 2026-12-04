@@ -138,7 +138,9 @@ the existing configuration loader, without scanning or modifying source. Generat
 `paths: ["src"]` is relative to the configuration directory; the omitted-path
 default is relative to the invocation directory. The approved destination policy
 requires an existing non-symlink directory, exclusive creation without overwriting
-an existing destination, and errors for directory or write failures. These checks
+an existing destination, and errors for directory or write failures. The command
+rejects parent components and destinations outside the invocation directory; the writer
+also rejects symlink path components. These checks
 do not make concurrent filesystem changes race-proof.
 
 `fix --dry-run` must be equivalent to `check` for proposed content and zero writes;
@@ -216,6 +218,39 @@ equivalent escaped keys; schema validation cannot detect keys already discarded 
 decoder. Keep bounded input and depth limits, reject invalid structures and unsupported
 fields, and avoid maintaining a second custom JSON parser. This replaces the earlier
 Phase 0 duplicate-key rejection decision.
+
+The draft-04 file schema remains authoritative for JSON input and is checked before
+merging, including for values later overridden. The standard application factory
+injects ConfigureIt's native Nette schema to validate the merged graph; resolver path
+validation remains separate. Programmatic `ConfigurationResolver` construction without
+its optional schema skips merged-graph schema validation. The default
+layer and `init` use shared values, with their different path bases preserved. The
+loader checks the file's type and identity across open and performs a bounded read;
+these guards are not race-proof containment.
+
+In the current checkout ConfigureIt's builder registers explicit default, file,
+environment and CLI layers. Non-file layers use in-memory data;
+`SelectedConfigurationFile` is the file layer's guarded source, reader and loader,
+performing read, decoding and file validation during resolution. A pipeline wrapper
+captures the merged graph for per-field source provenance.
+
+`SafeConfigurationSchema` deliberately does not expose typed declarations, so merged
+graph validation does not depend on ConfigureIt's separate unreleased nullable
+typed-snapshot change. This design targets released ConfigureIt 1.2.0 compatibility,
+subject to an isolated released-dependency test. The command manifest allows `^1.2.0`
+with `nette/schema: ^1.3`, and the local path repository's 1.2.0 label does not prove
+compatibility. Verify the actual release graph and any necessary dependency floor; this
+is not a promise to release.
+
+ConfigureIt SchemaDocs generates draft 2020-12 and does not establish representation
+of custom assertion callbacks, so its output is not a replacement for the published
+draft-04 schema. ConfigureIt Testing provides graph fakes and Nette assertions, not
+coverage of guarded file reads, filesystem policy or CLI integration. Schema parity
+and the broader plan and its gates remain in progress.
+
+The command package has already been published on Packagist, including version
+`0.4.0`; that release does not establish that the current checkout or full plan has
+been released or completed.
 
 The provisional schema is shipped as
 `src/DisenchantItCommand/schema/configuration.schema.json`. It requires `version: 1`

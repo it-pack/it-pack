@@ -25,6 +25,62 @@ class ApplicationFactoryTest extends TestCase
         self::assertSame('DisenchantIt', $application->getName());
     }
 
+    public function testEachRequestReloadsFileButUsesBuildTimeEnvironment(): void
+    {
+        $original = getcwd();
+        self::assertIsString($original);
+        $previous = getenv('DISENCHANT_MIN_OCCURRENCES');
+        $previousEnv = $_ENV;
+        $previousServer = $_SERVER;
+        $directory = sys_get_temp_dir() . '/disenchant-factory-' . bin2hex(random_bytes(8));
+        self::assertTrue(mkdir($directory));
+        try {
+            self::assertTrue(chdir($directory));
+            unset($_ENV['DISENCHANT_MIN_OCCURRENCES'], $_SERVER['DISENCHANT_MIN_OCCURRENCES']);
+            self::assertTrue(putenv('DISENCHANT_MIN_OCCURRENCES=3'));
+            self::assertNotFalse(file_put_contents('disenchant.json', '{"version":1,"promotion":{"fqcn":false}}'));
+            $application = new ApplicationFactory()->build();
+            self::assertTrue(putenv('DISENCHANT_MIN_OCCURRENCES=5'));
+
+            $reports = [];
+            $output = $this->createMock(ConsoleOutputInterface::class);
+            $output->method('getErrorOutput')->willReturn(new BufferedOutput());
+            $output->method('writeln')->willReturnCallback(static function (mixed $message) use (&$reports): void {
+                $reports[] = $message;
+            });
+            self::assertSame(0, $application->doRun(
+                new ArgvInput(['disenchant', 'config:explain', '--format=json']),
+                $output,
+            ));
+            self::assertNotFalse(file_put_contents('disenchant.json', '{"version":1,"promotion":{"fqcn":true}}'));
+            self::assertSame(0, $application->doRun(
+                new ArgvInput(['disenchant', 'config:explain', '--format=json']),
+                $output,
+            ));
+
+            self::assertCount(2, $reports);
+            self::assertIsString($reports[0]);
+            self::assertIsString($reports[1]);
+            $first = json_decode($reports[0], true, flags: JSON_THROW_ON_ERROR);
+            $second = json_decode($reports[1], true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($first);
+            self::assertIsArray($second);
+            self::assertIsArray($first['configuration']);
+            self::assertIsArray($second['configuration']);
+            self::assertSame(['value' => false, 'origin' => 'file'], $first['configuration']['promotion.fqcn']);
+            self::assertSame(['value' => true, 'origin' => 'file'], $second['configuration']['promotion.fqcn']);
+            self::assertSame(['value' => 3, 'origin' => 'environment'], $first['configuration']['minOccurrences']);
+            self::assertSame(['value' => 3, 'origin' => 'environment'], $second['configuration']['minOccurrences']);
+        } finally {
+            $_ENV = $previousEnv;
+            $_SERVER = $previousServer;
+            putenv($previous === false ? 'DISENCHANT_MIN_OCCURRENCES' : 'DISENCHANT_MIN_OCCURRENCES=' . $previous);
+            chdir($original);
+            @unlink($directory . '/disenchant.json');
+            @rmdir($directory);
+        }
+    }
+
     public function testDetectUsesFactoryWiringForSourceInWorkingDirectory(): void
     {
         $original = getcwd();

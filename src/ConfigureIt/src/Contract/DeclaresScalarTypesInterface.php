@@ -16,7 +16,10 @@ namespace ItPack\ConfigureIt\Contract;
 interface DeclaresScalarTypesInterface
 {
     /**
-     * @return array<string, string> dotted path => 'int' | 'float' | 'bool' | 'string' | 'list' | 'map'
+     * Type names are int, float, bool, string, list, or map. Prefix a name
+     * with ? to additionally allow null. Absent keys are not checked.
+     *
+     * @return array<string, string> dotted path => declared type
      */
     public function scalarTypes(): array;
 }
