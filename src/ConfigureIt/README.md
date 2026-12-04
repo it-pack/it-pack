@@ -68,6 +68,17 @@ Examples include:
 - Databases
 - Cloud Providers
 
+`EnvReader` resolves each name from `$_ENV`, then `$_SERVER`, then the process
+environment. Empty strings are present values. Pass a list of names to limit
+reads; without one, names are enumerated across all three sources. A present
+non-string superglobal value causes a generic read error, so an allowlist is
+recommended when server variables include arrays such as `argv`.
+
+`EnvReader` now emits a versioned, lossless transport for `EnvLoader` rather
+than plain `KEY=VALUE` lines. Direct consumers of reader output must update;
+`EnvLoader` continues to accept legacy line-based input. Reader and loader must
+be upgraded together to preserve whitespace and embedded newlines safely.
+
 ---
 
 ### Multiple File Formats

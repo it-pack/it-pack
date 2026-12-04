@@ -40,6 +40,7 @@ class EnvLoaderTest extends Unit
     public function testThrowsOnMissingSeparator(): void
     {
         $this->expectException(ParseException::class);
+        $this->expectExceptionMessage('Invalid ENV line, expected "KEY=VALUE".');
 
         new EnvLoader()->load('FOObar');
     }
@@ -49,5 +50,26 @@ class EnvLoaderTest extends Unit
         $this->expectException(ParseException::class);
 
         new EnvLoader()->load('=value');
+    }
+
+    public function testInvalidTransportDoesNotExposeInput(): void
+    {
+        $this->expectException(ParseException::class);
+        $this->expectExceptionMessage('Invalid ENV transport.');
+        new EnvLoader()->load(EnvLoader::TRANSPORT_PREFIX . 'secret-value');
+    }
+
+    public function testInvalidTransportValueIsRejected(): void
+    {
+        $this->expectException(ParseException::class);
+        $this->expectExceptionMessage('Invalid ENV transport.');
+        new EnvLoader()->load(EnvLoader::TRANSPORT_PREFIX . base64_encode('KEY') . ':%%%');
+    }
+
+    public function testTransportAcceptsEmptyValue(): void
+    {
+        $document = new EnvLoader()->load(EnvLoader::TRANSPORT_PREFIX . base64_encode('KEY') . ':');
+
+        verify($document->toArray())->equals(['KEY' => '']);
     }
 }

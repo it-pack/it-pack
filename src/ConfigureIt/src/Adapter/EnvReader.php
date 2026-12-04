@@ -10,8 +10,7 @@ use ItPack\ConfigureIt\Exception\ReadException;
 use ItPack\ConfigureIt\ValueObject\Format;
 
 /**
- * Reads environment variables into a raw, newline-delimited "KEY=VALUE" body
- * so that a loader can parse it uniformly.
+ * Reads environment variables into the lossless EnvLoader transport.
  *
  * Knows how to read ENV; never parses format. Implements the
  * `ConfigurationReader` port.
@@ -34,18 +33,31 @@ final readonly class EnvReader implements ConfigurationReaderInterface
             throw new ReadException(sprintf('EnvReader cannot read format "%s".', $resource->format()->value));
         }
 
+        $process = null === $this->only ? getenv() : [];
+        $names = $this->only ?? array_unique(array_merge(array_keys($_ENV), array_keys($_SERVER), array_keys($process)));
         $lines = [];
 
-        /** @var array<string, string> $_ENV */
-        foreach ($_ENV as $key => $value) {
-            if (null !== $this->only && !in_array($key, $this->only, true)) {
-                continue;
+        foreach ($names as $key) {
+            $key = (string) $key;
+            if (array_key_exists($key, $_ENV)) {
+                $value = $_ENV[$key];
+            } elseif (array_key_exists($key, $_SERVER)) {
+                $value = $_SERVER[$key];
+            } else {
+                $value = null === $this->only ? ($process[$key] ?? false) : getenv($key);
+                if (false === $value) {
+                    continue;
+                }
             }
 
-            $lines[] = $key . '=' . $value;
+            if (!is_string($value)) {
+                throw new ReadException('Environment variable has a non-string value.');
+            }
+
+            $lines[] = base64_encode($key) . ':' . base64_encode($value);
         }
 
-        return implode("\n", $lines);
+        return EnvLoader::TRANSPORT_PREFIX . implode("\n", $lines);
     }
 
     public function supports(ConfigurationResourceInterface $resource): bool

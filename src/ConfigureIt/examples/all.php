@@ -28,7 +28,7 @@ $dotenv->load();
 
 $resolver = \ItPack\ConfigureIt\Wiring\Configurations::builder()
     ->addReader(new CompositeReader([
-        new EnvReader(),
+        new EnvReader(['APP_KEY']),
         new FileReader(),
     ]))
     ->addSource(new FileSource(__DIR__ . '/Support/Data'))

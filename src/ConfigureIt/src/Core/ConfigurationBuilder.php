@@ -193,7 +193,7 @@ final class ConfigurationBuilder implements ConfigurationBuilderInterface
 
     public function hasWiring(): bool
     {
-        return $this->wiring !== null;
+        return null !== $this->wiring;
     }
 
     /**

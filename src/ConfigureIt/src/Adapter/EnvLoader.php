@@ -12,8 +12,7 @@ use ItPack\ConfigureIt\Exception\ParseException;
 use ItPack\ConfigureIt\ValueObject\Format;
 
 /**
- * Parses the raw "KEY=VALUE" body produced by {@see EnvReader} into a flat
- * document.
+ * Parses EnvReader's lossless transport or a legacy "KEY=VALUE" body.
  *
  * Deliberately dumb, symmetric with {@see JsonLoader} and {@see PhpLoader}:
  * decodes syntax only. Keys are kept flat (no dot/underscore nesting) and
@@ -27,6 +26,8 @@ use ItPack\ConfigureIt\ValueObject\Format;
  */
 final readonly class EnvLoader implements ConfigurationLoaderInterface
 {
+    public const string TRANSPORT_PREFIX = "\0configure-it-env-v1\n";
+
     public function __construct(
         private ConfigurationDocumentFactoryInterface $documentFactory = new ConfigurationDocumentFactory(),
     ) {
@@ -45,6 +46,24 @@ final readonly class EnvLoader implements ConfigurationLoaderInterface
     {
         $data = [];
 
+        if (str_starts_with($raw, self::TRANSPORT_PREFIX)) {
+            $body = substr($raw, strlen(self::TRANSPORT_PREFIX));
+            foreach ('' === $body ? [] : explode("\n", $body) as $line) {
+                $parts = explode(':', $line);
+                if (2 !== count($parts)) {
+                    throw new ParseException('Invalid ENV transport.');
+                }
+                $key = base64_decode($parts[0], true);
+                $value = base64_decode($parts[1], true);
+                if (false === $key || '' === $key || false === $value) {
+                    throw new ParseException('Invalid ENV transport.');
+                }
+                $data[$key] = $value;
+            }
+
+            return $this->documentFactory->build($data, Format::ENV);
+        }
+
         $lines = preg_split('/\R/', $raw);
         $lines = false === $lines ? [] : $lines;
 
@@ -58,13 +77,13 @@ final readonly class EnvLoader implements ConfigurationLoaderInterface
             $separatorPosition = strpos($line, '=');
 
             if (false === $separatorPosition) {
-                throw new ParseException(sprintf('Invalid ENV line, expected "KEY=VALUE": "%s".', $line));
+                throw new ParseException('Invalid ENV line, expected "KEY=VALUE".');
             }
 
             $key = trim(substr($line, 0, $separatorPosition));
 
             if ('' === $key) {
-                throw new ParseException(sprintf('Invalid ENV line, empty key: "%s".', $line));
+                throw new ParseException('Invalid ENV line, empty key.');
             }
 
             $data[$key] = substr($line, $separatorPosition + 1);
