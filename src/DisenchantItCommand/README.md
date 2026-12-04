@@ -129,6 +129,11 @@ field it actually supplies; omitted values retain the lower-priority value.
 | `paths`                       | `src`      | replacement list | none                         | positional replacement list  |
 | `exclude`                     | empty list | replacement list | none                         | `--exclude` replacement list |
 | `minOccurrences`              | `1`        | integer          | `DISENCHANT_MIN_OCCURRENCES` | none                         |
+| `scope.includePaths`           | empty list | glob list        | none                         | none                         |
+| `scope.excludePaths`           | empty list | glob list        | none                         | none                         |
+| `scope.excludeLiteralValues`  | empty list | string list      | none                         | none                         |
+| `scope.ignoreTests`            | `false`    | boolean          | none                         | none                         |
+| `scope.maxHeredocBodyChars`    | `4096`     | integer          | none                         | none                         |
 | `promotion.fqcn`              | `false`    | boolean          | none                         | none                         |
 | `output.format`               | `text`     | `text` or `json` | none                         | `--format`                   |
 | `output.includeSourceDetails` | `false`    | boolean          | none                         | none                         |
@@ -142,6 +147,22 @@ field it actually supplies; omitted values retain the lower-priority value.
 
 `--format` selects console rendering; it is not part of the resolver's CLI layer.
 The schema requires file `version: 1`; this is not a separately overridable setting.
+
+Scope path globs are matched by the SDK against root-relative source paths after
+discovery. They do not change discovery itself. A heredoc limit of zero is
+unlimited; positive limits are capped at 1,000,000 bytes. Scope lists and their
+values are redacted in configuration explanations. Namespace filters are not
+available. These semantics were verified against the local SDK checkout; compatibility
+with the released versions permitted by the dependency constraint has not been verified.
+
+### SemConv Configuration
+
+The configuration accepts `semconv.enabled` and `semconv.path`; they default to
+`false` and `null`. A non-null path in a configuration file is resolved relative to
+that file's directory and must satisfy the path and discovery-root restrictions below.
+Configuration validation alone does not establish that a command supports the setting:
+the current detection and source-operation validators reject `semconv.enabled: true`.
+In particular, configuring a path does not itself generate or write a registry.
 
 For `check` and `fix`, including dry runs, the standard application factory injects a
 syntax verifier even when `verification.syntax` is `false`, so proposed changes are
@@ -230,6 +251,31 @@ the failure remain changed; there is no automatic rollback. The result reports p
 application status and lists the paths that were applied, so callers can tell what
 changed on disk. Apply failures also include a stage-specific diagnostic without file
 paths or source contents.
+
+### Checkpoint And Recovery
+
+Multi-file fixes are not atomic and have no journal or automatic rollback. Before a
+fix, identify all potentially affected source files and any registry destination. If
+exact recovery matters, create and verify a separate checkpoint of their complete
+pre-fix state, including file contents, existence and relevant permissions. Include
+tracked files with staged or unstaged changes, untracked files, and ignored files;
+also record destinations that do not yet exist. A full file backup outside the scan
+tree is one option. A Git commit or stash can preserve tracked and untracked work as
+appropriate, but ordinary stashes do not include ignored files; back those up
+separately. Preserve the index separately if its staged state must be recovered.
+A clean tracked working tree is not a substitute for checking untracked and ignored
+files. Inspect `git status --short --untracked-files=all` and
+`git status --short --ignored` as applicable before making the checkpoint.
+
+After a failure or interruption, stop further edits and inspect the working tree,
+the checkpoint and any reported applied paths before restoring anything. Reports may
+not describe every effect after an interruption; compare the actual files with the
+checkpoint. Restore only the intended affected paths from the checkpoint, including
+their prior contents and permissions, and carefully remove a newly created file only
+after confirming it did not exist before the fix and contains no later work. Restore
+staged state separately if needed, then inspect the diff and status again. Avoid a
+blanket reset, clean, or stash application that could overwrite unrelated or prior
+work. Run the project's checks after recovery or a subsequent fix.
 
 [`schema/detection-report.schema.json`](schema/detection-report.schema.json) describes
 the provisional version 1 `detect --format=json` stdout report only. It covers current

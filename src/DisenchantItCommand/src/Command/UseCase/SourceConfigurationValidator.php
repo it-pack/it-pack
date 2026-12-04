@@ -15,12 +15,12 @@ use InvalidArgumentException;
  * SemConv rules come from ConfigurationValidationRules so they cannot drift from
  * detection.
  */
-final class SourceConfigurationValidator implements SourceConfigurationValidatorInterface
+final class SourceConfigurationValidator implements ConfigurationValidatorInterface
 {
     use ConfigurationValidationRules;
 
     /** @param array<string, mixed> $values
-     *  @return array{?string, bool, int, bool}
+     *  @return array{format: string, fqcn: bool, minimum: int, extra: bool, scope: array<string, mixed>}
      */
     public function validate(array $values): array
     {
@@ -35,7 +35,18 @@ final class SourceConfigurationValidator implements SourceConfigurationValidator
             throw new InvalidArgumentException($this->unsupportedConfigurationMessage());
         }
 
-        return [$format, $promotion['fqcn'], $minimum, $verifySyntax];
+        /** @var string $format */
+        $format = $this->format($output);
+        /** @var array<string, mixed> $scope */
+        $scope = $values['scope'] ?? [];
+
+        return [
+            'format' => $format,
+            'fqcn' => $promotion['fqcn'],
+            'minimum' => $minimum,
+            'extra' => $verifySyntax,
+            'scope' => $scope,
+        ];
     }
 
     /**

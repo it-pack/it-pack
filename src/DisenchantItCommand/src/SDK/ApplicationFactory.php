@@ -60,6 +60,7 @@ use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use ItPack\DisenchantItCommand\Contract\SourceLimits;
 use ItPack\DisenchantItCommand\Factory\DetectionDisenchanterFactory;
 use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
+use ItPack\DisenchantItCommand\Factory\ScopeConfigurationFactory;
 use JsonSchema\Validator;
 use Throwable;
 
@@ -231,6 +232,7 @@ final readonly class ApplicationFactory implements ApplicationFactoryInterface
                         $directory,
                         $directory,
                         $resultFactory,
+                        new ScopeConfigurationFactory(),
                         $environment,
                         new SourceLimits(),
                     )($request);
@@ -264,6 +266,7 @@ final readonly class ApplicationFactory implements ApplicationFactoryInterface
                         $directory,
                         $directory,
                         $resultFactory,
+                        new ScopeConfigurationFactory(),
                         $environment,
                         new SourceLimits(),
                         new PhpSyntaxVerifier(),
@@ -371,8 +374,8 @@ final readonly class ApplicationFactory implements ApplicationFactoryInterface
             if ($request->command === CommandName::Detect) {
                 $format = $this->resolveDetectFormat($cached, $directory, $environment, $request);
             } else {
-                [$configuredFormat] = new SourceConfigurationValidator()->validate($resolved['values']);
-                $format = $this->chooseDetectFormat($request, $configuredFormat);
+                $validated = new SourceConfigurationValidator()->validate($resolved['values']);
+                $format = $this->chooseDetectFormat($request, $validated['format']);
             }
         } catch (Throwable) {
             // The use case reports resolution failures.
@@ -446,11 +449,11 @@ final readonly class ApplicationFactory implements ApplicationFactoryInterface
                 $request->paths,
                 $request->excludes,
             );
-            [$configuredFormat] = new DetectionConfigurationValidator()->validate(
+            $validated = new DetectionConfigurationValidator()->validate(
                 $configuration['values'],
             );
 
-            return $configuredFormat;
+            return $validated['format'];
         } catch (Throwable) {
             return null;
         }

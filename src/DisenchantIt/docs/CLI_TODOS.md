@@ -896,6 +896,21 @@ in `FixUseCase` were corrected to match the implemented behavior.
 **Prerequisite:** Shared planning and guarded application pass Phase 4. Multi-file
 SemConv fixes are required for the initial release.
 
+**Work in progress (2026-12-04):** The SDK now preserves escaped generated registry
+values during merges, scopes aliases to matching declarations and uses fully qualified
+registry references. Its scoped factory also applies naming policy and dictionary to
+detection as well as rewriting. The command still rejects enabled SemConv: its `^1.3`
+SDK constraint can resolve versions without these fixes. A compatible released SDK
+boundary, registry validation and guarded multi-file planning/application remain to be
+established before enabling it. The SDK collector still assumes generated-format
+registry input. The command now exposes bounded scope controls for detect, check and
+fix; CLI naming, dictionary and independent promotion controls remain incomplete.
+The command README documents scope and checkpoint/recovery guidance. The local SDK
+test suite passed 810 tests before the final duplicate-placement regression was added;
+the command suite passed 1,218 tests with one skip. Compatibility with a released SDK
+and the complete Phase 5 matrix are not established by those local tests. The command
+unit coverage threshold passed at 95.15% after adding scope validation cases.
+
 ### 5.1 Registry Planning
 
 - [ ] Thread the evolving registry through files in deterministic order, in memory or

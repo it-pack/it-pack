@@ -156,4 +156,28 @@ final class SemConvCollectorTest extends Unit
 
         $this->assertStringContainsString('ONLY', $source);
     }
+
+    /** @dataProvider escapedValues */
+    public function testGeneratedValuesSurviveMergeAndDetectCollisions(string $value): void
+    {
+        $collector = new SemConvCollector(new SemConvConfig(interfaceName: 'SemConv', namespace: 'App'));
+        $placement = new ConstantPlacement('C', 'VALUE', $value, 'string', []);
+        $original = $collector->collect([$placement]);
+
+        $this->assertSame($original, $collector->collect([], $original));
+        $this->assertSame($original, $collector->collect([$placement], $original));
+
+        $this->expectException(SemConvCollisionException::class);
+        $collector->collect([new ConstantPlacement('C', 'VALUE', $value . 'different', 'string', [])], $original);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function escapedValues(): iterable
+    {
+        yield 'backslash n' => ['\\n'];
+        yield 'quotes and backslashes' => ["'\\'\\end'"];
+        yield 'semicolon' => ['before;after'];
+        yield 'newline' => ["before\nafter"];
+        yield 'nul' => ["before\0after"];
+    }
 }

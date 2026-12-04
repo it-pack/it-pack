@@ -78,8 +78,8 @@ The work splits into two independent halves that are composed by the caller.
 - The **SemConv pattern** (OpenTelemetry-SemConv-inspired) layers on a shared,
   dependency-free `interface` that collects the same constants from across the whole
   scanned tree. Each class's local constant is then *aliased through* to the shared
-  value (`private const string PATH = SemConv::PATH;` for strings,
-  `private const int MASK = SemConv::MASK;` for detected numbers) — existing
+  value (`private const string PATH = \Generated\SemConv::PATH;` for strings,
+  `private const int MASK = \Generated\SemConv::MASK;` for detected numbers) — existing
   `self::PATH` call sites keep working unchanged; only the declaration line changes.
 
 ## Intended usage (library)

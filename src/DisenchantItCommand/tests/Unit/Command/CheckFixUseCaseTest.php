@@ -41,6 +41,7 @@ use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
 use ItPack\DisenchantItCommand\Contract\SyntaxVerifierInterface;
 use ItPack\DisenchantItCommand\Contract\VerificationException;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
+use ItPack\DisenchantItCommand\Factory\ScopeConfigurationFactory;
 use JsonSchema\Validator;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -121,6 +122,24 @@ final class CheckFixUseCaseTest extends TestCase
         }
     }
 
+    public function testCheckPlansSourcesInPathOrder(): void
+    {
+        $sources = [
+            'z.php' => ['content' => self::sourceWithToken(), 'fingerprint' => 'z'],
+            'a.php' => ['content' => self::sourceWithToken(), 'fingerprint' => 'a'],
+        ];
+        $result = $this->buildUseCase(CommandName::Check, $sources)(new Request(CommandName::Check));
+
+        self::assertSame(Status::Success, $result->status);
+        $paths = [];
+        foreach ($result->changes as $change) {
+            /** @var array{path: string, kind: string} $serialized */
+            $serialized = $change->jsonSerialize();
+            $paths[] = $serialized['path'];
+        }
+        self::assertSame(['a.php', 'z.php'], $paths);
+    }
+
     public function testCheckUnsupportedCommandThrowsValueError(): void
     {
         $this->expectException(ValueError::class);
@@ -133,6 +152,7 @@ final class CheckFixUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         );
         $useCase(new Request(CommandName::Detect));
     }
@@ -149,6 +169,7 @@ final class CheckFixUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         );
         $useCase(new Request(CommandName::Detect));
     }
@@ -186,6 +207,7 @@ final class CheckFixUseCaseTest extends TestCase
                 sys_get_temp_dir(),
                 sys_get_temp_dir(),
                 resultFactory: new ResultFactory('text'),
+                scopeConfigurationFactory: new ScopeConfigurationFactory(),
             )
             : new FixUseCase(
                 $this->resolver(),
@@ -195,6 +217,7 @@ final class CheckFixUseCaseTest extends TestCase
                 sys_get_temp_dir(),
                 sys_get_temp_dir(),
                 resultFactory: new ResultFactory('text'),
+                scopeConfigurationFactory: new ScopeConfigurationFactory(),
             );
         $result = $useCase(new Request($command));
 
@@ -248,6 +271,7 @@ final class CheckFixUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         );
         $fixUseCase = new FixUseCase(
             $this->resolver(),
@@ -257,6 +281,7 @@ final class CheckFixUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         );
         $checkResult = $checkUseCase(new Request(CommandName::Check));
         $fixResult = $fixUseCase(new Request(CommandName::Fix));
@@ -283,6 +308,7 @@ final class CheckFixUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Check));
 
         self::assertSame(Status::Invalid, $result->status);
@@ -304,6 +330,7 @@ final class CheckFixUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Check));
 
         self::assertSame(Status::Failed, $result->status);
@@ -326,6 +353,7 @@ final class CheckFixUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Check));
 
         self::assertSame(Status::Failed, $result->status);
@@ -348,6 +376,7 @@ final class CheckFixUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Check));
 
         self::assertSame(Status::Failed, $result->status);
@@ -378,6 +407,7 @@ final class CheckFixUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         );
         $result = $useCase(new Request(CommandName::Fix, ['example.php'], dryRun: true));
 
@@ -428,6 +458,7 @@ final class CheckFixUseCaseTest extends TestCase
                 $root,
                 $root,
                 resultFactory: new ResultFactory('text'),
+                scopeConfigurationFactory: new ScopeConfigurationFactory(),
             )(new Request(CommandName::Fix, ['a.php', 'b.php']));
 
             self::assertSame(Status::Failed, $result->status);
@@ -481,6 +512,7 @@ final class CheckFixUseCaseTest extends TestCase
                 $root,
                 $root,
                 resultFactory: new ResultFactory('text'),
+                scopeConfigurationFactory: new ScopeConfigurationFactory(),
             )(new Request(CommandName::Fix));
 
             self::assertSame(Status::Failed, $result->status);
@@ -527,6 +559,7 @@ final class CheckFixUseCaseTest extends TestCase
                 $root,
                 $root,
                 resultFactory: new ResultFactory('text'),
+                scopeConfigurationFactory: new ScopeConfigurationFactory(),
                 interrupt: $interrupt,
             )(new Request(CommandName::Fix));
 
@@ -719,7 +752,8 @@ final class CheckFixUseCaseTest extends TestCase
                 $detectorFactory,
                 $root,
                 $root,
-                new ResultFactory('text'),
+                resultFactory: new ResultFactory('text'),
+                scopeConfigurationFactory: new ScopeConfigurationFactory(),
             )(new Request(CommandName::Fix));
             self::assertSame(Status::Failed, $result->status);
             self::assertSame(DiagnosticCode::ApplyFailed, $result->diagnostics[0]->code);
@@ -773,6 +807,7 @@ final class CheckFixUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Fix));
 
         self::assertSame(Status::Failed, $result->status);
@@ -865,6 +900,7 @@ final class CheckFixUseCaseTest extends TestCase
                 array $changes = [],
                 ?ConfigurationExplanationInterface $configuration = null,
                 array $appliedPaths = [],
+                ?string $format = null,
             ): ResultInterface {
                 throw new InvalidArgumentException('boom');
             }
@@ -881,6 +917,7 @@ final class CheckFixUseCaseTest extends TestCase
                 array $changes = [],
                 ?ConfigurationExplanationInterface $configuration = null,
                 array $appliedPaths = [],
+                ?string $format = null,
             ): ResultInterface {
                 return new Result(
                     $command,
@@ -983,6 +1020,7 @@ final class CheckFixUseCaseTest extends TestCase
             $base,
             $base,
             resultFactory: $resultFactory ?? new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
             verifier: $verifier,
             interrupt: $interrupt,
         );

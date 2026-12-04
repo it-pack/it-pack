@@ -46,6 +46,14 @@ final class ConfigurationNetteSchemaTest extends TestCase
     {
         return [
             'minimal' => [['version' => 1], true],
+            'scope exclusion' => [['version' => 1, 'scope' => ['excludeLiteralValues' => ['private_token']]], true],
+            'scope zero limit' => [['version' => 1, 'scope' => ['maxHeredocBodyChars' => 0]], true],
+            'scope namespace unsupported' => [['version' => 1, 'scope' => ['includeNamespaces' => ['App']]], false],
+            'scope negative limit' => [['version' => 1, 'scope' => ['maxHeredocBodyChars' => -1]], false],
+            'scope excessive limit' => [['version' => 1, 'scope' => ['maxHeredocBodyChars' => 1000001]], false],
+            'scope invalid value' => [['version' => 1, 'scope' => ['excludeLiteralValues' => [true]]], false],
+            'scope null list' => [['version' => 1, 'scope' => ['includePaths' => null]], false],
+            'scope null' => [['version' => 1, 'scope' => null], false],
             'missing version' => [[], false],
             'wrong version' => [['version' => 2], false],
             'empty paths list' => [['version' => 1, 'paths' => []], true],

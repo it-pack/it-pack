@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Command\Report;
 
 use InvalidArgumentException;
+use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
 use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 
 /** A deliberately lossy report: paths and arbitrary strings are never disclosed. */
@@ -12,6 +13,8 @@ final readonly class ConfigurationExplanation implements ConfigurationExplanatio
 {
     private const array FIELDS = [
         'version', 'paths', 'exclude', 'minOccurrences', 'promotion.fqcn',
+        'scope.includePaths', 'scope.excludePaths', 'scope.excludeLiteralValues',
+        'scope.ignoreTests', 'scope.maxHeredocBodyChars',
         'output.format', 'output.includeSourceDetails', 'output.maxFindings', 'output.maxReportBytes',
         'output.maxDiagnostics', 'output.maxRecorderEvents',
         'verification.syntax',
@@ -47,10 +50,37 @@ final readonly class ConfigurationExplanation implements ConfigurationExplanatio
         $parts = explode('.', $field);
         $value = $values[$parts[0]] ?? null;
         if (count($parts) === 2) {
-            return is_array($value) ? ($value[$parts[1]] ?? null) : null;
+            if ($parts[0] === 'scope') {
+                return $this->scopeFieldValue($value, $parts[1]);
+            }
+            return $this->nestedFieldValue($value, $parts[1]);
         }
 
         return $value;
+    }
+
+    private function scopeFieldValue(mixed $scope, string $field): mixed
+    {
+        if (is_array($scope) && array_key_exists($field, $scope)) {
+            return $scope[$field];
+        }
+
+        return $this->scopeDefault($field);
+    }
+
+    /** @return bool|int|array<never> */
+    private function scopeDefault(string $field): bool|int|array
+    {
+        return match ($field) {
+            'ignoreTests' => false,
+            'maxHeredocBodyChars' => DisenchantScopeInterface::DEFAULT_MAX_HEREDOC_BODY_CHARS,
+            default => [],
+        };
+    }
+
+    private function nestedFieldValue(mixed $value, string $field): mixed
+    {
+        return is_array($value) ? ($value[$field] ?? null) : null;
     }
 
     private function visibleValue(string $field, mixed $value): bool|int|string|null

@@ -120,8 +120,7 @@ final class TypedNumericRewriteTest extends Unit
         $this->assertStringNotContainsString('public const string MASK', $result->semconvSource);
 
         // The class constant aliases the registry.
-        $this->assertStringContainsString('use Generated\SemConv;', $result->code);
-        $this->assertStringContainsString('private const int MASK = SemConv::MASK;', $result->code);
+        $this->assertStringContainsString('private const int MASK = \\Generated\\SemConv::MASK;', $result->code);
     }
 
     public function testHexAndDecimalShareOneSemConvEntry(): void

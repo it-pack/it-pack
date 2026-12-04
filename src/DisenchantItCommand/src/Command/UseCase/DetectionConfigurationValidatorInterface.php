@@ -7,7 +7,7 @@ namespace ItPack\DisenchantItCommand\Command\UseCase;
 interface DetectionConfigurationValidatorInterface
 {
     /** @param array<string, mixed> $values
-     *  @return array{?string, bool, int}
+     *  @return array{format: string, fqcn: bool, minimum: int, extra: int, scope: array<string, mixed>}
      */
     public function validate(array $values): array;
 }

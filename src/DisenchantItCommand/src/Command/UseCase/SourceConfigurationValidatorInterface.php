@@ -11,7 +11,7 @@ interface SourceConfigurationValidatorInterface
      * (check, fix).
      *
      * @param array<string, mixed> $values
-     * @return array{?string, bool, int, bool} format, fqcn, minimum, verifySyntax
+     * @return array{format: string, fqcn: bool, minimum: int, extra: bool, scope: array<string, mixed>}
      */
     public function validate(array $values): array;
 }

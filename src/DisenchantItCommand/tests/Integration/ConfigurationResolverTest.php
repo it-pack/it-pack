@@ -23,6 +23,16 @@ final class ConfigurationResolverTest extends TestCase
 {
     private string $directory;
 
+    public function testScopeValuesSurviveResolution(): void
+    {
+        file_put_contents(
+            $this->directory . '/disenchant.json',
+            '{"version":1,"scope":{"excludeLiteralValues":["private_token"]}}',
+        );
+        $result = $this->resolver()->resolve($this->directory, null);
+        self::assertSame(['excludeLiteralValues' => ['private_token']], $result['values']['scope']);
+    }
+
     protected function setUp(): void
     {
         $this->directory = sys_get_temp_dir() . '/disenchant-config-' . bin2hex(random_bytes(8));

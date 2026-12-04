@@ -37,6 +37,7 @@ use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\SourceLimits;
 use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
+use ItPack\DisenchantItCommand\Factory\ScopeConfigurationFactory;
 use JsonSchema\Validator;
 use LogicException;
 use PhpParser\Error as ParserError;
@@ -70,6 +71,7 @@ final class DetectionUseCaseTest extends TestCase
             $root,
             $root,
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
             limits: new SourceLimits(5, 100, 200, 50),
         )(new Request(CommandName::Detect));
 
@@ -123,6 +125,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -147,6 +150,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory($expected),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Detect, format: $format));
 
         self::assertSame(Status::Failed, $result->status);
@@ -174,6 +178,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Check));
     }
 
@@ -194,6 +199,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
             limits: new SourceLimits(1, 100, 200, 1),
         );
         $result = $useCase(new Request(CommandName::Detect));
@@ -218,6 +224,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
             limits: new SourceLimits(1, 100, 200, 1),
         )(new Request(CommandName::Detect));
 
@@ -255,6 +262,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -286,6 +294,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -311,6 +320,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Success, $result->status);
@@ -331,6 +341,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -357,6 +368,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -390,7 +402,8 @@ final class DetectionUseCaseTest extends TestCase
             new DisenchanterFactory(),
             sys_get_temp_dir(),
             sys_get_temp_dir(),
-            resultFactory: new ResultFactory('json'),
+            resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -431,6 +444,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Invalid, $result->status);
@@ -515,6 +529,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
             limits: new SourceLimits(1, 100, 200, 1),
         )(new Request(CommandName::Detect));
 
@@ -579,6 +594,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -603,6 +619,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -637,6 +654,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('json'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
             limits: new SourceLimits(1, 100, 200, 1),
         )(new Request(CommandName::Detect, format: 'json'));
 
@@ -667,6 +685,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -701,7 +720,8 @@ final class DetectionUseCaseTest extends TestCase
             $detectorFactory,
             sys_get_temp_dir(),
             sys_get_temp_dir(),
-            resultFactory: new ResultFactory('json'),
+            resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Detect));
 
         self::assertSame(Status::Failed, $result->status);
@@ -735,6 +755,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         );
         $useCase(new Request(CommandName::Detect, format: 'bogus'));
     }
@@ -760,6 +781,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         );
         $result = $useCase(new Request(CommandName::Detect));
 
@@ -772,7 +794,7 @@ final class DetectionUseCaseTest extends TestCase
         $resolver = self::createStub(ConfigurationResolverInterface::class);
         $resolver->method('resolve')->willReturn([
             'values' => [
-                'output' => ['maxFindings' => 0],
+                'output' => ['maxFindings' => 0, 'includeSourceDetails' => false],
                 'promotion' => ['fqcn' => false],
                 'verification' => ['syntax' => false],
                 'semconv' => ['enabled' => false, 'path' => null],
@@ -788,6 +810,7 @@ final class DetectionUseCaseTest extends TestCase
             sys_get_temp_dir(),
             sys_get_temp_dir(),
             resultFactory: new ResultFactory('text'),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         );
         $result = $useCase(new Request(CommandName::Detect));
 

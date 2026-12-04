@@ -18,6 +18,7 @@ use ItPack\DisenchantItCommand\Command\Request\Request;
 use ItPack\DisenchantItCommand\Command\UseCase\DetectionUseCase;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
+use ItPack\DisenchantItCommand\Factory\ScopeConfigurationFactory;
 use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -113,6 +114,7 @@ final class DetectionEndToEndTest extends TestCase
                 $this->root,
                 $this->root,
                 new ResultFactory('json'),
+                new ScopeConfigurationFactory(),
             )(new Request(CommandName::Detect, ['tests/fixture'], config: 'settings.json', format: 'json'));
             [$exit, $stdout, $stderr] = $this->console('--config=settings.json', '--format=json', 'tests/fixture');
 
@@ -186,6 +188,7 @@ final class DetectionEndToEndTest extends TestCase
                 $this->root,
                 $this->root,
                 new ResultFactory('json'),
+                new ScopeConfigurationFactory(),
             )(new Request(CommandName::Detect, ['tests/fixture'], config: 'settings.json', format: 'json'));
             [$exit, $stdout, $stderr] = $this->console('--config=settings.json', '--format=json', 'tests/fixture');
 
@@ -224,6 +227,7 @@ final class DetectionEndToEndTest extends TestCase
                 $this->root,
                 $this->root,
                 new ResultFactory('json'),
+                new ScopeConfigurationFactory(),
             )(new Request(CommandName::Detect, ['tests/fixture'], config: 'settings.json', format: 'json'));
             [$exit, $stdout, $stderr] = $this->console('--config=settings.json', '--format=json', 'tests/fixture');
 
@@ -664,6 +668,7 @@ final class DetectionEndToEndTest extends TestCase
             $this->root,
             $this->root,
             resultFactory: new ResultFactory(OutputFormat::DEFAULT),
+            scopeConfigurationFactory: new ScopeConfigurationFactory(),
         )(new Request(CommandName::Detect, $paths));
     }
 

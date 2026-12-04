@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Command\UseCase;
 
 use InvalidArgumentException;
+use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
 use ItPack\DisenchantItCommand\Command\Report\Change;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
@@ -14,7 +15,7 @@ use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
 use ValueError;
 
-final readonly class CheckUseCase implements UseCaseInterface
+final class CheckUseCase implements UseCaseInterface
 {
     use SourceUseCaseSupport;
 
@@ -27,13 +28,13 @@ final readonly class CheckUseCase implements UseCaseInterface
         if ($resolved instanceof ResultInterface) {
             return $resolved;
         }
-        [$configuration, $fqcn, $minimum, $verifySyntax] = $resolved;
+        [$configuration, $scope, $minimum, $verifySyntax] = $resolved;
         $sources = $this->readSources($request, $configuration);
         if ($sources instanceof ResultInterface) {
             return $sources;
         }
 
-        return $this->plan($sources, $fqcn, $minimum, $verifySyntax);
+        return $this->plan($sources, $scope, $minimum, $verifySyntax);
     }
 
     private function validateRequest(RequestInterface $request): void
@@ -46,9 +47,13 @@ final readonly class CheckUseCase implements UseCaseInterface
     /**
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
      */
-    private function plan(array $sources, bool $fqcn, int $minimum, bool $verifySyntax): ResultInterface
-    {
-        $planned = $this->planSources($sources, $fqcn, $minimum);
+    private function plan(
+        array $sources,
+        DisenchantScopeInterface $scope,
+        int $minimum,
+        mixed $verifySyntax,
+    ): ResultInterface {
+        $planned = $this->planSources($sources, $scope, $minimum);
         if ($planned instanceof ResultInterface) {
             return $planned;
         }
@@ -61,9 +66,9 @@ final readonly class CheckUseCase implements UseCaseInterface
     /**
      * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
      */
-    private function verifyAndBuildResult(array $planned, bool $verifySyntax): ResultInterface
+    private function verifyAndBuildResult(array $planned, mixed $verifySyntax): ResultInterface
     {
-        $verification = $this->verifyProposed($planned['proposed'], $verifySyntax);
+        $verification = $this->verifyProposed($planned['proposed'], (bool) $verifySyntax);
         if ($verification instanceof ResultInterface) {
             return $verification;
         }

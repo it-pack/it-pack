@@ -28,6 +28,7 @@ use ItPack\DisenchantIt\Adapter\Reporting\NullExecutionRecorder;
 use ItPack\DisenchantIt\Adapter\SemConv\SemConvAliasRewriter;
 use ItPack\DisenchantIt\Adapter\SemConv\SemConvCollector;
 use ItPack\DisenchantIt\ValueObject\SemConv\SemConvConfig;
+use PhpParser\ParserFactory;
 use ItPack\DisenchantIt\ValueObject\SemConv\SemConvConfigInterface;
 
 function hr(string $title): void
@@ -72,19 +73,21 @@ function buildCustom(
     $target = $promotion ?? PromotionTargetFactory::create()->build();
     $config = $semconv ?? new SemConvConfig();
 
-    return new Disenchanter(
-        $detectors->build(),
-        $filter ?? $detectors->buildFilter(),
-        $detectors->buildGrouper(),
-        new ConstantNameResolver(
-            ConstantNameGenerator::create(),
-            NumericNameGenerator::create(),
-        ),
-        $target,
-        new LineBasedRewriter(),
-        new SemConvCollector($config),
-        new SemConvAliasRewriter($config),
-        new NullExecutionRecorder(),
-        new ClosedSetDetector(),
-    );
+        $parser = (new ParserFactory())->createForNewestSupportedVersion();
+
+        return new Disenchanter(
+            $detectors->build(),
+            $detectors->buildFilter(),
+            $detectors->buildGrouper(),
+            new ConstantNameResolver(
+                ConstantNameGenerator::create(),
+                NumericNameGenerator::create(),
+            ),
+            $target,
+            new LineBasedRewriter(),
+            new SemConvCollector($config),
+            new SemConvAliasRewriter($config, $parser),
+            new NullExecutionRecorder(),
+            new ClosedSetDetector(),
+        );
 }

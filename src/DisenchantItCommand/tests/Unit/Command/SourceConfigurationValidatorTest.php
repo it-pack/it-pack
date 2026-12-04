@@ -14,22 +14,31 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(SourceConfigurationValidator::class)]
 final class SourceConfigurationValidatorTest extends TestCase
 {
-    /** @return iterable<string, array{array<string, mixed>, array{?string, bool, int, bool}}> */
+    /** @return iterable<string, array{array<string, mixed>, array{format: string, fqcn: bool, minimum: int, extra: bool, scope: array<string, mixed>}}> */
     public static function validConfigurations(): iterable
     {
-        yield 'defaults' => [self::values(), ['text', false, 1, false]];
+        yield 'defaults' => [
+            self::values(),
+            ['format' => 'text', 'fqcn' => false, 'minimum' => 1, 'extra' => false, 'scope' => []],
+        ];
         yield 'json format' => [self::values(output: ['format' => 'json', 'includeSourceDetails' => false]), [
-            'json', false, 1, false,
+            'format' => 'json', 'fqcn' => false, 'minimum' => 1, 'extra' => false, 'scope' => [],
         ]];
-        yield 'fqcn enabled' => [self::values(promotion: ['fqcn' => true]), ['text', true, 1, false]];
+        yield 'fqcn enabled' => [
+            self::values(promotion: ['fqcn' => true]),
+            ['format' => 'text', 'fqcn' => true, 'minimum' => 1, 'extra' => false, 'scope' => []],
+        ];
         yield 'syntax verification enabled' => [self::values(verification: ['syntax' => true]), [
-            'text', false, 1, true,
+            'format' => 'text', 'fqcn' => false, 'minimum' => 1, 'extra' => true, 'scope' => [],
         ]];
-        yield 'higher threshold' => [self::values(minOccurrences: 5), ['text', false, 5, false]];
+        yield 'higher threshold' => [
+            self::values(minOccurrences: 5),
+            ['format' => 'text', 'fqcn' => false, 'minimum' => 5, 'extra' => false, 'scope' => []],
+        ];
     }
 
     /** @param array<string, mixed> $values
-     *  @param array{?string, bool, int, bool} $expected
+     *  @param array{format: string, fqcn: bool, minimum: int, extra: bool, scope: array<string, mixed>} $expected
      */
     #[DataProvider('validConfigurations')]
     #[CodeceptionDataProvider('validConfigurations')]

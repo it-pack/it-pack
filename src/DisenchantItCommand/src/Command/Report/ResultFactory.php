@@ -42,6 +42,7 @@ final readonly class ResultFactory implements ResultFactoryInterface
         array $changes = [],
         ?ConfigurationExplanationInterface $configuration = null,
         array $appliedPaths = [],
+        ?string $format = null,
     ): ResultInterface {
         if (count($diagnostics) > $this->maxDiagnostics) {
             return $this->withDiagnosticCodes(
@@ -68,7 +69,7 @@ final readonly class ResultFactory implements ResultFactoryInterface
             $findings,
             $changes,
             $configuration,
-            $this->outputFormat,
+            $format ?? $this->outputFormat,
             $this->consoleReportMaxBytes,
             $appliedPaths,
         );
@@ -94,6 +95,7 @@ final readonly class ResultFactory implements ResultFactoryInterface
         array $changes = [],
         ?ConfigurationExplanationInterface $configuration = null,
         array $appliedPaths = [],
+        ?string $format = null,
     ): ResultInterface {
         return $this->build(
             $command,
@@ -110,6 +112,7 @@ final readonly class ResultFactory implements ResultFactoryInterface
             $changes,
             $configuration,
             $appliedPaths,
+            $format ?? $this->outputFormat,
         );
     }
 }
