@@ -7,3 +7,16 @@ parameters:
     reportUnmatchedIgnoredErrors: false
 
     ignoreErrors: []
+
+# Pilot two source-scoped, package-neutral rules; do not enable a shared profile.
+services:
+    -
+        class: ItPack\ToolsPhpstan\Rule\NoVarRule
+        arguments:
+            srcRoot: %currentWorkingDirectory%/src
+        tags: [phpstan.rules.rule]
+    -
+        class: ItPack\ToolsPhpstan\Rule\NoEmptyCatchRule
+        arguments:
+            srcRoot: %currentWorkingDirectory%/src
+        tags: [phpstan.rules.rule]

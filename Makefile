@@ -1,4 +1,4 @@
-.PHONY: quality test cs-check cs-fix analyse architecture mutation
+.PHONY: quality test cs-check cs-fix analyse architecture mutation phpstan-quality phpstan-analyse
 
 # Monorepo root Makefile.
 #
@@ -24,7 +24,7 @@ endef
 update:
 	$(call run_in_each,composer update)
 
-quality:
+quality: phpstan-quality
 	$(call run_in_each,composer quality)
 
 test:
@@ -36,8 +36,14 @@ cs-check:
 cs-fix:
 	$(call run_in_each,composer cs:fix)
 
-analyse:
+analyse: phpstan-analyse
 	$(call run_in_each,composer analyse)
+
+phpstan-quality:
+	cd tools/phpstan && composer quality
+
+phpstan-analyse:
+	cd tools/phpstan && composer analyse
 
 architecture:
 	$(call run_in_each,composer architecture)

@@ -35,6 +35,7 @@
         "codeception/module-phpbrowser": "^4.1",
         "infection/codeception-adapter": "^0.4",
         "it-pack/disenchant-it": "^1.1",
+        "it-pack/tools-phpstan": "*@dev",
         "just-bases/php-obs-dev-base": "^0.1.0",
         "just-bases/php-qa-base": "^1.0",
         "just-bases/php-unit-test-base": "^1.0",
@@ -64,6 +65,15 @@
         "psr/http-server-handler": "PSR-15 execution middleware",
         "psr/log": "PSR-3 observation and logger integration"
     },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../tools/phpstan",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
     "minimum-stability": "stable",
     "prefer-stable": true,
     "autoload": {

@@ -62,6 +62,8 @@ splits:
   target: https://${GH_TOKEN}@github.com/it-pack/extend-it
 - prefix: src/ShowCaseIt
   target: https://${GH_TOKEN}@github.com/it-pack/show-case-it
+- prefix: tools/phpstan
+  target: https://${GH_TOKEN}@github.com/it-pack/tools-phpstan
 origins:
 - ^main$
 - ^split$
