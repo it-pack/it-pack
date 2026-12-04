@@ -236,9 +236,9 @@ captures the merged graph for per-field source provenance.
 
 `SafeConfigurationSchema` deliberately does not expose typed declarations, so merged
 graph validation does not depend on ConfigureIt's separate unreleased nullable
-typed-snapshot change. This design targets released ConfigureIt 1.1.1 compatibility,
-subject to an isolated released-dependency test. The command manifest allows `^1.1.1`
-with `nette/schema: ^1.3`, and the local path repository's 1.1.1 label does not prove
+typed-snapshot change. This design targets released ConfigureIt 1.2.0 compatibility,
+subject to an isolated released-dependency test. The command manifest allows `^1.2.0`
+with `nette/schema: ^1.3`, and the local path repository's 1.2.0 label does not prove
 compatibility. Verify the actual release graph and any necessary dependency floor; this
 is not a promise to release.
 

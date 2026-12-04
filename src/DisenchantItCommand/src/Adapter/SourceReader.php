@@ -144,14 +144,14 @@ final readonly class SourceReader implements SourceReaderInterface
     {
         $content = '';
         while (!feof($stream)) {
-            $content = $this->readChunk($stream, $content, $limit);
+            $this->readChunk($stream, $content, $limit);
         }
 
         return $content;
     }
 
     /** @param resource $stream */
-    private function readChunk(mixed $stream, string $content, int $limit): string
+    private function readChunk(mixed $stream, string &$content, int $limit): void
     {
         $chunk = $this->readBytes($stream, $limit - strlen($content));
         if ($chunk === false || ($chunk === '' && !feof($stream))) {
@@ -159,8 +159,6 @@ final readonly class SourceReader implements SourceReaderInterface
         }
         $content .= $chunk;
         $this->assertWithinLimit($content, $limit);
-
-        return $content;
     }
 
     /** @param resource $stream */

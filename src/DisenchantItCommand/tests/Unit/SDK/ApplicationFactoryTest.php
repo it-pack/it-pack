@@ -30,10 +30,13 @@ class ApplicationFactoryTest extends TestCase
         $original = getcwd();
         self::assertIsString($original);
         $previous = getenv('DISENCHANT_MIN_OCCURRENCES');
+        $previousEnv = $_ENV;
+        $previousServer = $_SERVER;
         $directory = sys_get_temp_dir() . '/disenchant-factory-' . bin2hex(random_bytes(8));
         self::assertTrue(mkdir($directory));
         try {
             self::assertTrue(chdir($directory));
+            unset($_ENV['DISENCHANT_MIN_OCCURRENCES'], $_SERVER['DISENCHANT_MIN_OCCURRENCES']);
             self::assertTrue(putenv('DISENCHANT_MIN_OCCURRENCES=3'));
             self::assertNotFalse(file_put_contents('disenchant.json', '{"version":1,"promotion":{"fqcn":false}}'));
             $application = new ApplicationFactory()->build();
@@ -69,6 +72,8 @@ class ApplicationFactoryTest extends TestCase
             self::assertSame(['value' => 3, 'origin' => 'environment'], $first['configuration']['minOccurrences']);
             self::assertSame(['value' => 3, 'origin' => 'environment'], $second['configuration']['minOccurrences']);
         } finally {
+            $_ENV = $previousEnv;
+            $_SERVER = $previousServer;
             putenv($previous === false ? 'DISENCHANT_MIN_OCCURRENCES' : 'DISENCHANT_MIN_OCCURRENCES=' . $previous);
             chdir($original);
             @unlink($directory . '/disenchant.json');

@@ -74,6 +74,37 @@ class EnvReaderTest extends Unit
         }
     }
 
+    public function testUnrestrictedEnumerationSkipsNonStringServerEntries(): void
+    {
+        $env = $_ENV;
+        $server = $_SERVER;
+        $previous = getenv('CFG_PROCESS_TEST');
+        try {
+            $_ENV = ['CFG_ENV' => 'env'];
+            $_SERVER = [
+                'CFG_SERVER' => 'server',
+                'argv' => ['disenchant', 'detect'],
+                'argc' => 2,
+                'REQUEST_TIME' => 1234567890,
+                'REQUEST_TIME_FLOAT' => 1234567890.123,
+            ];
+            putenv('CFG_PROCESS_TEST=process');
+            $resource = new ConfigurationResource('env://environment', Format::ENV);
+            $all = new EnvLoader()->load(new EnvReader()->read($resource))->toArray();
+            self::assertSame('env', $all['CFG_ENV']);
+            self::assertSame('server', $all['CFG_SERVER']);
+            self::assertSame('process', $all['CFG_PROCESS_TEST']);
+            self::assertArrayNotHasKey('argv', $all);
+            self::assertArrayNotHasKey('argc', $all);
+            self::assertArrayNotHasKey('REQUEST_TIME', $all);
+            self::assertArrayNotHasKey('REQUEST_TIME_FLOAT', $all);
+        } finally {
+            $_ENV = $env;
+            $_SERVER = $server;
+            false === $previous ? putenv('CFG_PROCESS_TEST') : putenv('CFG_PROCESS_TEST=' . $previous);
+        }
+    }
+
     public function testServerValuePrecedesProcessValue(): void
     {
         $env = $_ENV;

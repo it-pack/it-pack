@@ -23,7 +23,13 @@ final readonly class CapturingConfigurationPipeline implements ConfigurationPipe
     {
         $built = [];
         foreach ($documents as $document) {
-            $built[] = $this->factory->build($document->toArray(), $document->format(), $document->origin());
+            $built[] = $this->factory->build(
+                $document->toArray(),
+                $document->format(),
+                $document->origin(),
+                $document->adapter(),
+                $document->layerId(),
+            );
         }
         $graph = $this->inner->run($built);
         ($this->capture)($graph);

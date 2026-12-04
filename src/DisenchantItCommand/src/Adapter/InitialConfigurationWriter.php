@@ -70,7 +70,10 @@ final readonly class InitialConfigurationWriter implements InitialConfigurationW
 
     private function buildContents(): string
     {
-        return json_encode(ConfigurationDefaults::init(), JSON_THROW_ON_ERROR);
+        return json_encode(
+            ConfigurationDefaults::init(),
+            JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES,
+        ) . "\n";
     }
 
     /**

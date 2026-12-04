@@ -343,9 +343,9 @@ integration does not complete the full plan or its gates.
 `SafeConfigurationSchema` deliberately does not expose typed declarations, so merged
 graph validation, including the default null `semconv.path`, does not depend on the
 separate unreleased ConfigureIt nullable typed-snapshot change. The design targets
-compatibility with released ConfigureIt 1.1.1, subject to an isolated released-dependency
-test. The command's `^1.1.1` constraint permits that release, but the local path repository
-labels the checkout 1.1.1 and is not release compatibility evidence. Verify the actual
+compatibility with released ConfigureIt 1.2.0, subject to an isolated released-dependency
+test. The command's `^1.2.0` constraint permits that release, but the local path repository
+labels the checkout 1.2.0 and is not release compatibility evidence. Verify the actual
 release graph and any necessary dependency floor. Publication of command version
 `0.4.0` does not release these current changes or promise another release.
 

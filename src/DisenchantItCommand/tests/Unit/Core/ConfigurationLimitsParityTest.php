@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Core;
 
+use Codeception\Attribute\DataProvider;
 use ItPack\DisenchantItCommand\ValueObject\ConfigurationLimits;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -24,15 +25,6 @@ final class ConfigurationLimitsParityTest extends TestCase
         );
         /** @var array<string, mixed> $properties */
         $properties = $schema['properties'];
-
-        foreach (['paths', 'exclude'] as $key) {
-            /** @var array<string, mixed> $list */
-            $list = $properties[$key];
-            /** @var array<string, mixed> $items */
-            $items = $list['items'];
-            self::assertSame(ConfigurationLimits::LIST_MAX_ITEMS, $list['maxItems'], $key);
-            self::assertSame(ConfigurationLimits::PATH_MAX_BYTES, $items['maxLength'], $key);
-        }
 
         /** @var array<string, mixed> $minOccurrences */
         $minOccurrences = $properties['minOccurrences'];
@@ -85,6 +77,35 @@ final class ConfigurationLimitsParityTest extends TestCase
         /** @var array<int, array<string, mixed>> $semconvPath */
         $semconvPath = $semconvPathDefinition['anyOf'];
         self::assertSame(ConfigurationLimits::PATH_MAX_BYTES, $semconvPath[1]['maxLength']);
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function listLimitCases(): array
+    {
+        return [
+            'paths maxItems and maxLength' => ['paths'],
+            'exclude maxItems and maxLength' => ['exclude'],
+        ];
+    }
+
+    #[DataProvider('listLimitCases')]
+    public function testPublishedSchemaDeclaresListLimits(string $key): void
+    {
+        /** @var array<string, mixed> $schema */
+        $schema = json_decode(
+            (string) file_get_contents(self::SCHEMA_PATH),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+        /** @var array<string, mixed> $properties */
+        $properties = $schema['properties'];
+        /** @var array<string, mixed> $list */
+        $list = $properties[$key];
+        /** @var array<string, mixed> $items */
+        $items = $list['items'];
+        self::assertSame(ConfigurationLimits::LIST_MAX_ITEMS, $list['maxItems'], $key);
+        self::assertSame(ConfigurationLimits::PATH_MAX_BYTES, $items['maxLength'], $key);
     }
 
     /** @param array<string, mixed> $properties */

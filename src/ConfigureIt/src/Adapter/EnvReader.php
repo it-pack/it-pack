@@ -34,15 +34,18 @@ final readonly class EnvReader implements ConfigurationReaderInterface
         }
 
         $process = null === $this->only ? getenv() : [];
-        $names = $this->only ?? array_unique(array_merge(array_keys($_ENV), array_keys($_SERVER), array_keys($process)));
+        $server = null === $this->only
+            ? array_filter($_SERVER, static fn (mixed $v): bool => is_string($v))
+            : $_SERVER;
+        $names = $this->only ?? array_unique(array_merge(array_keys($_ENV), array_keys($server), array_keys($process)));
         $lines = [];
 
         foreach ($names as $key) {
             $key = (string) $key;
             if (array_key_exists($key, $_ENV)) {
                 $value = $_ENV[$key];
-            } elseif (array_key_exists($key, $_SERVER)) {
-                $value = $_SERVER[$key];
+            } elseif (array_key_exists($key, $server)) {
+                $value = $server[$key];
             } else {
                 $value = null === $this->only ? ($process[$key] ?? false) : getenv($key);
                 if (false === $value) {

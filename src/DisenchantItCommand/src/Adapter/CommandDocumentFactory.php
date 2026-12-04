@@ -22,6 +22,8 @@ final readonly class CommandDocumentFactory implements ConfigurationDocumentFact
             $data,
             $format,
             $format === Format::ENV && $origin === 'env://environment' ? 'environment' : $origin,
+            $adapter,
+            $layerId,
         );
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Adapter;
 
+use InvalidArgumentException;
 use ItPack\ConfigureIt\Contract\ConfigurationDocumentFactoryInterface;
 use ItPack\ConfigureIt\Contract\ConfigurationFactoryInterface;
 use ItPack\ConfigureIt\Contract\ConfigurationPipelineInterface;
@@ -33,6 +34,9 @@ final readonly class CommandConfigurationFactory implements ConfigurationFactory
         ?ResolutionReporterInterface $reporter = null,
         bool $failOnWarnings = false,
     ): ConfigurationResolverInterface {
+        if ([] !== $processors) {
+            throw new InvalidArgumentException('Processors are not supported; use the injected pipeline.');
+        }
         return new ConfigurationResolver(
             reader: $reader,
             loaders: new ConfigurationLoaderFactory($loaders),
@@ -41,6 +45,7 @@ final readonly class CommandConfigurationFactory implements ConfigurationFactory
             documentFactory: $this->documents,
             snapshotFactory: new ConfigurationSnapshotFactory(),
             schema: $schema,
+            reporter: $reporter,
             sources: $sources,
             failOnWarnings: $failOnWarnings,
         );

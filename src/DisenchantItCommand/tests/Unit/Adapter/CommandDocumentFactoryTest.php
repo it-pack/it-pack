@@ -24,7 +24,7 @@ final class CommandDocumentFactoryTest extends TestCase
         self::assertSame('origin', $document->origin());
     }
 
-    public function testBuildIgnoresAdapterAndLayerId(): void
+    public function testBuildPreservesAdapterAndLayerId(): void
     {
         $factory = new CommandDocumentFactory();
 
@@ -32,5 +32,7 @@ final class CommandDocumentFactoryTest extends TestCase
 
         self::assertSame(['key' => 'value'], $document->toArray());
         self::assertSame('origin', $document->origin());
+        self::assertSame('adapter', $document->adapter());
+        self::assertSame('layerId', $document->layerId());
     }
 }
