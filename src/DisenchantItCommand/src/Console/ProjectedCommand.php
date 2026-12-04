@@ -65,7 +65,7 @@ final class ProjectedCommand extends SymfonyCommand
     }
 
     /** @return int<0, 7> */
-    private function argumentMode(ArgumentInterface $argument)
+    private function argumentMode(ArgumentInterface $argument): int
     {
         $mode = $argument->required() ? InputArgument::REQUIRED : InputArgument::OPTIONAL;
         if ($argument->name()->toString() === 'paths') {
@@ -76,7 +76,7 @@ final class ProjectedCommand extends SymfonyCommand
     }
 
     /** @return int<0, 127> */
-    private function optionMode(OptionInterface $option)
+    private function optionMode(OptionInterface $option): int
     {
         $mode = $option->type() === 'bool' ? InputOption::VALUE_NEGATABLE : InputOption::VALUE_REQUIRED;
         if ($option->type() === 'string[]') {

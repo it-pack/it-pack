@@ -205,7 +205,7 @@ final readonly class SourceReader implements SourceReaderInterface
         }
 
         return $this->identityChanged($after, $named, $before)
-            || $this->metadataChanged($after, $named, $before);
+            || $this->metadataChanged($after, $before);
     }
 
     /**
@@ -224,10 +224,9 @@ final readonly class SourceReader implements SourceReaderInterface
 
     /**
      * @param array<int|string, int> $after
-     * @param array<int|string, int> $named
      * @param array<int|string, int> $before
      */
-    private function metadataChanged(array $after, array $named, array $before): bool
+    private function metadataChanged(array $after, array $before): bool
     {
         return $after['size'] !== $before['size']
             || $after['mtime'] !== $before['mtime']

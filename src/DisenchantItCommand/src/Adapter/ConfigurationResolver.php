@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Adapter;
 
+use Closure;
 use InvalidArgumentException;
+use ItPack\ConfigureIt\Adapter\EnvSource;
 use ItPack\ConfigureIt\Contract\ConfigurationDocumentFactoryInterface;
 use ItPack\ConfigureIt\Contract\ConfigurationGraphInterface;
 use ItPack\ConfigureIt\Contract\ConfigurationNodeInterface;
@@ -12,6 +14,7 @@ use ItPack\ConfigureIt\Contract\ConfigurationPipelineInterface;
 use ItPack\ConfigureIt\Contract\ConfigurationSchemaInterface;
 use ItPack\ConfigureIt\Core\ConfigurationBuilder;
 use ItPack\ConfigureIt\Core\ConfigurationLayer;
+use ItPack\ConfigureIt\Exception\ReadException;
 use ItPack\ConfigureIt\Wiring\DefaultConfigurationWiring;
 use ItPack\DisenchantItCommand\Contract\ConfigurationJsonDecoderInterface;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
@@ -27,6 +30,7 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
         private ConfigurationDocumentFactoryInterface $factory,
         private ConfigurationPipelineInterface $pipeline,
         private ?ConfigurationSchemaInterface $schema = null,
+        private string|ReadException|null $environmentSnapshot = null,
     ) {
     }
 
@@ -46,15 +50,10 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
 
         $layers = [
             'default' => $defaults,
-            'environment' => function () use ($environment): array {
-                return $this->environmentLayer($environment);
-            },
-            'cli' => function () use ($paths, $excludes, $directory): array {
-                return $this->cliLayer($paths, $excludes, $directory);
-            },
+            'cli' => fn (): array => $this->cliLayer($paths, $excludes, $directory),
         ];
-        $graph = $this->buildGraph($layers, $directory, $file);
-        if ($graph === null) {
+        $graph = $this->buildGraph($layers, $directory, $file, $environment);
+        if (!$graph instanceof ConfigurationGraphInterface) {
             throw new RuntimeException('Unable to resolve configuration.');
         }
 
@@ -126,10 +125,15 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
     }
 
     /**
-     * @param array<string, array<string, mixed>|\Closure(): array<string, mixed>> $layers
+     * @param array<string, array<string, mixed>|Closure(): array<string, mixed>> $layers
+     * @param array<string, string> $environment
      */
-    private function buildGraph(array $layers, string $directory, ?string $file): ?ConfigurationGraphInterface
-    {
+    private function buildGraph(
+        array $layers,
+        string $directory,
+        ?string $file,
+        array $environment,
+    ): ?ConfigurationGraphInterface {
         $graph = null;
         $pipeline = new CapturingConfigurationPipeline(
             $this->pipeline,
@@ -143,21 +147,38 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
             new DefaultConfigurationWiring(),
         );
         $data = new ConfigurationLayerData($layers);
-        $selected = new SelectedConfigurationFile($directory, $file, $this->decoder, $this->pathList(...));
-        $builder->addReader($data)->addReader($selected)->addLoader($data)->addLoader($selected);
-        if ($this->schema !== null) {
+        $selected = new ConfigurationFileSource($directory, $file);
+        $filePath = $file ?? 'disenchant.json';
+        $filePath = str_starts_with($filePath, '/') ? $filePath : $directory . '/' . $filePath;
+
+        $base = dirname($filePath);
+        $env = new ConfigurationEnvironment($this->environmentSnapshot ?? $environment, $this->environmentLayer(...));
+        $builder->addReader($data)->addReader(new ConfigurationFileReader($filePath))
+            ->addReader($env)->addLoader($data)
+            ->addLoader(new ConfigurationFileLoader($this->decoder, $base, $this->pathList(...)))->addLoader($env);
+        if ($this->schema instanceof ConfigurationSchemaInterface) {
             $builder->withSchema(new SafeConfigurationSchema($this->schema));
         }
+        $this->addLayers($builder, $layers, $selected);
+        $builder->build()->resolve();
+
+        return $graph;
+    }
+
+    /** @param array<string, array<string, mixed>|Closure(): array<string, mixed>> $layers */
+    private function addLayers(ConfigurationBuilder $builder, array $layers, ConfigurationFileSource $selected): void
+    {
         foreach (['default' => 0, 'file' => 1, 'environment' => 2, 'cli' => 3] as $name => $precedence) {
             $builder->addLayer(new ConfigurationLayer(
-                [$name === 'file' ? $selected : new ConfigurationLayerData([$name => $layers[$name]])],
+                [match ($name) {
+                    'file' => $selected,
+                    'environment' => new EnvSource(),
+                    default => new ConfigurationLayerData([$name => $layers[$name]]),
+                }],
                 $precedence,
                 id: $name,
             ));
         }
-        $builder->build()->resolve();
-
-        return $graph;
     }
 
     /** @return list<string> */
@@ -178,6 +199,7 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
     {
         $path = $this->assertValidPath($path, $exclusion);
         $path = $this->applyBase($path, $base, $absolute);
+
         $rooted = str_starts_with($path, '/');
         $normalized = ($rooted ? '/' : '') . implode('/', $this->pathComponents($path));
         $this->assertNormalizedLength($normalized);

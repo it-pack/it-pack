@@ -26,12 +26,12 @@ final readonly class RootIdentity implements RootIdentityInterface
         if ($stat === false || realpath($path) !== $path) {
             throw new PathException($message);
         }
-        self::assertDirectory($stat, $message);
-        self::assertDevice($stat, $this->device, $this->inode, $message);
+        $this->assertDirectory($stat, $message);
+        $this->assertDevice($stat, $this->device, $this->inode, $message);
     }
 
     /** @param array<int|string, int> $stat */
-    private static function assertDirectory(array $stat, string $message): void
+    private function assertDirectory(array $stat, string $message): void
     {
         if (($stat['mode'] & 0o170000) !== 0o040000) {
             throw new PathException($message);
@@ -39,7 +39,7 @@ final readonly class RootIdentity implements RootIdentityInterface
     }
 
     /** @param array<int|string, int> $stat */
-    private static function assertDevice(array $stat, int $device, int $inode, string $message): void
+    private function assertDevice(array $stat, int $device, int $inode, string $message): void
     {
         if ($stat['dev'] !== $device || $stat['ino'] !== $inode) {
             throw new PathException($message);

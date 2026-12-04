@@ -18,6 +18,10 @@ final readonly class CommandDocumentFactory implements ConfigurationDocumentFact
         ?string $adapter = null,
         ?string $layerId = null,
     ): ConfigurationDocumentInterface {
-        return new ConfigurationDocumentFactory()->build($data, $format, $origin);
+        return new ConfigurationDocumentFactory()->build(
+            $data,
+            $format,
+            $format === Format::ENV && $origin === 'env://environment' ? 'environment' : $origin,
+        );
     }
 }

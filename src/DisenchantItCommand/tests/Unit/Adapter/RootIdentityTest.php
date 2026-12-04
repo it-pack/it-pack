@@ -17,6 +17,7 @@ final class RootIdentityTest extends TestCase
         $directory = $this->makeDirectory();
         try {
             $stat = lstat($directory);
+            self::assertIsArray($stat);
             $subject = new RootIdentity($stat['dev'], $stat['ino']);
 
             $subject->assertUnchanged($directory, 'Unsafe root.');
@@ -31,7 +32,7 @@ final class RootIdentityTest extends TestCase
 
         $this->expectException(PathException::class);
         $this->expectExceptionMessage('Unsafe root.');
-        $subject->assertUnchanged(self::basePath('missing'), 'Unsafe root.');
+        $subject->assertUnchanged($this->basePath('missing'), 'Unsafe root.');
     }
 
     public function testRejectsNonCanonicalPath(): void
@@ -39,6 +40,7 @@ final class RootIdentityTest extends TestCase
         $directory = $this->makeDirectory();
         try {
             $stat = lstat($directory);
+            self::assertIsArray($stat);
             $subject = new RootIdentity($stat['dev'], $stat['ino']);
 
             $this->expectException(PathException::class);
@@ -50,10 +52,11 @@ final class RootIdentityTest extends TestCase
 
     public function testRejectsNonDirectory(): void
     {
-        $file = self::basePath('file');
+        $file = $this->basePath('file');
         file_put_contents($file, 'x');
         try {
             $stat = lstat($file);
+            self::assertIsArray($stat);
             $subject = new RootIdentity($stat['dev'], $stat['ino']);
 
             $this->expectException(PathException::class);
@@ -68,6 +71,7 @@ final class RootIdentityTest extends TestCase
         $directory = $this->makeDirectory();
         try {
             $stat = lstat($directory);
+            self::assertIsArray($stat);
             $subject = new RootIdentity($stat['dev'] + 1, $stat['ino']);
 
             $this->expectException(PathException::class);
@@ -82,6 +86,7 @@ final class RootIdentityTest extends TestCase
         $directory = $this->makeDirectory();
         try {
             $stat = lstat($directory);
+            self::assertIsArray($stat);
             $subject = new RootIdentity($stat['dev'], $stat['ino'] + 1);
 
             $this->expectException(PathException::class);
@@ -93,13 +98,13 @@ final class RootIdentityTest extends TestCase
 
     private function makeDirectory(): string
     {
-        $path = self::basePath('dir');
+        $path = $this->basePath('dir');
         mkdir($path);
 
         return $path;
     }
 
-    private static function basePath(string $suffix): string
+    private function basePath(string $suffix): string
     {
         return sys_get_temp_dir() . '/rootidentity_' . bin2hex(random_bytes(8)) . '_' . $suffix;
     }

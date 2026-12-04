@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Core;
 
+use InvalidArgumentException;
 use ItPack\ConfigureIt\Contract\ConfigurationPipelineInterface;
 use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
@@ -150,7 +151,7 @@ final class ConfigurationNetteSchemaTest extends TestCase
             ConfigurationNetteSchema::create(),
         );
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Invalid configuration.');
         $resolver->resolve('/tmp', null);
     }

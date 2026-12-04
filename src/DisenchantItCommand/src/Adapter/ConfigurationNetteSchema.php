@@ -21,12 +21,19 @@ use Nette\Schema\Expect;
 final readonly class ConfigurationNetteSchema
 {
     private const string FIELD_VERSION = 'version';
+
     private const string FIELD_PATHS = 'paths';
+
     private const string FIELD_EXCLUDE = 'exclude';
+
     private const string FIELD_MIN_OCCURRENCES = 'minOccurrences';
+
     private const string FIELD_PROMOTION = 'promotion';
+
     private const string FIELD_OUTPUT = 'output';
+
     private const string FIELD_VERIFICATION = 'verification';
+
     private const string FIELD_SEMCONV = 'semconv';
 
     public static function create(): NativeConfigurationSchema

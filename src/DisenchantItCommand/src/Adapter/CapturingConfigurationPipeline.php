@@ -8,7 +8,6 @@ use Closure;
 use ItPack\ConfigureIt\Contract\ConfigurationDocumentFactoryInterface;
 use ItPack\ConfigureIt\Contract\ConfigurationGraphInterface;
 use ItPack\ConfigureIt\Contract\ConfigurationPipelineInterface;
-use ItPack\ConfigureIt\ValueObject\Format;
 
 final readonly class CapturingConfigurationPipeline implements ConfigurationPipelineInterface
 {
@@ -24,7 +23,7 @@ final readonly class CapturingConfigurationPipeline implements ConfigurationPipe
     {
         $built = [];
         foreach ($documents as $document) {
-            $built[] = $this->factory->build($document->toArray(), Format::JSON, $document->origin());
+            $built[] = $this->factory->build($document->toArray(), $document->format(), $document->origin());
         }
         $graph = $this->inner->run($built);
         ($this->capture)($graph);

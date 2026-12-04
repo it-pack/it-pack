@@ -83,19 +83,18 @@ for type, device and inode before a bounded read. This avoids waiting on a FIFO
 substituted between checks and open on Linux; filesystem races are not eliminated.
 
 The ConfigureIt builder registers explicit default, file, environment and CLI layers.
-The non-file layers use in-memory data; `SelectedConfigurationFile` is the file
-layer's guarded source, reader and loader, performing the read, decoding and file
-validation during builder resolution. A pipeline wrapper captures the merged graph
-to retain per-field source provenance.
+The file layer uses guarded discovery and bounded reading with JSON schema validation.
+A pipeline wrapper captures the merged graph to retain per-field source provenance.
 
 Programmatic construction of `ConfigurationResolver` without its optional schema
 skips merged-graph schema validation; the standard application factory supplies it.
 `SafeConfigurationSchema` deliberately does not expose typed declarations, so graph
 validation does not depend on ConfigureIt's separate nullable typed-snapshot change,
-including for the default `semconv.path: null`. This design targets compatibility with
-released ConfigureIt 1.1.1, but requires an isolated released-dependency test to verify
-it. The local path repository labels the checkout 1.1.1 and is not such evidence;
-the declared constraint is `^1.1.1` with `nette/schema: ^1.3`. No release is promised.
+including for the default `semconv.path: null`. The environment integration requires
+the ConfigureIt changes targeted for version 1.2.0, declared as `^1.2.0` with
+`nette/schema: ^1.3`. The local path repository labels the checkout 1.2.0; this is not
+evidence of a published release. Release and isolated released-dependency verification
+are prerequisites for publishing this integration.
 
 ConfigureIt SchemaDocs emits draft 2020-12 rather than this draft-04 contract and
 does not establish that custom assertion callbacks are represented. ConfigureIt Testing
@@ -111,6 +110,10 @@ lists. File-relative source and registry paths are based on the file's directory
 CLI paths are based on the invocation directory. The default source path is `src`
 under the invocation directory. `DISENCHANT_MIN_OCCURRENCES` accepts integers from
 1 through 999999; `DISENCHANT_VERIFY_SYNTAX` accepts exactly `true` or `false`.
+At application construction each variable is read from the first present value in
+`$_ENV`, `$_SERVER`, then the process environment; an empty value is present and is
+validated rather than falling back. This includes dotenv libraries that do not call
+`putenv()`. The resulting environment is a snapshot for that application.
 Explanation redacts paths and arbitrary strings. Configuration commands do not scan
 source. The format defaults to text and can be selected by `output.format` in the
 configuration file or overridden with `--format`; resolution errors default to text
@@ -254,6 +257,10 @@ ancestor replaced by a symlink. These checks do not make it a race-proof sandbox
 The provisional programmatic contracts in `src/Command/` register individual
 handlers with CommandIt's registry and accept injected use cases without constructing
 Symfony. The console projects registered definitions onto the same command bus.
+The provisional `ConfigurationJsonDecoderInterface::decode()` now returns an
+associative array rather than `stdClass`; `SelectedConfigurationFile` has been
+replaced by separate file source, reader and loader adapters. Direct consumers of
+those types must update their integrations.
 Requests, results, diagnostic codes and limits are not yet stable public contracts.
 The command API is organized under `Command\Request`, `Command\Report`,
 `Command\UseCase`, and `Command\Dispatch`; earlier flat `Command` class names

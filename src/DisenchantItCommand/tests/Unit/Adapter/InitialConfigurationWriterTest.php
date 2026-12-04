@@ -100,6 +100,7 @@ final class InitialConfigurationWriterTest extends TestCase
             new InitialConfigurationWriter(new DefaultStreamAccess())->write('target');
             self::assertFileExists($root . '/target/disenchant.json');
             $contents = file_get_contents($root . '/target/disenchant.json');
+            self::assertIsString($contents);
             self::assertSame(ConfigurationDefaults::init(), json_decode($contents, true, 512, JSON_THROW_ON_ERROR));
         } finally {
             chdir($cwd);

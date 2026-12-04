@@ -32,7 +32,7 @@ final readonly class InitialConfigurationWriter implements InitialConfigurationW
             throw new RuntimeException('Cannot create configuration.');
         }
         $failure = $this->writeStream($stream, $contents);
-        if ($failure !== null) {
+        if ($failure instanceof Throwable) {
             $this->discard($path);
 
             throw $failure;
@@ -70,32 +70,30 @@ final readonly class InitialConfigurationWriter implements InitialConfigurationW
 
     private function buildContents(): string
     {
-        return json_encode(ConfigurationDefaults::init());
+        return json_encode(ConfigurationDefaults::init(), JSON_THROW_ON_ERROR);
     }
 
     /**
      * @param resource $stream
-     * @return ?Throwable
      */
     private function writeStream(mixed $stream, string $contents): ?Throwable
     {
         return $this->closeStream(
             $stream,
-            $this->writeAndFlush($stream, $contents)
+            $this->writeAndFlush($stream, $contents),
         );
     }
 
     /**
      * @param resource $stream
-     * @return ?Throwable
      */
     private function writeAndFlush(mixed $stream, string $contents): ?Throwable
     {
         try {
             $this->writeAll($stream, $contents);
             $this->flushStream($stream);
-        } catch (Throwable $exception) {
-            return $exception;
+        } catch (Throwable $throwable) {
+            return $throwable;
         }
 
         return null;
@@ -119,17 +117,16 @@ final readonly class InitialConfigurationWriter implements InitialConfigurationW
 
     /**
      * @param resource $stream
-     * @param ?Throwable $failure
      */
     private function closeStream(mixed $stream, ?Throwable $failure): ?Throwable
     {
         try {
             /** @noinspection NotOptimalIfConditionsInspection */
-            if (!$this->streamAccess->close($stream) && $failure === null) {
+            if (!$this->streamAccess->close($stream) && !$failure instanceof Throwable) {
                 return new RuntimeException('Cannot write configuration.');
             }
-        } catch (Throwable $exception) {
-            return $failure ?? $exception;
+        } catch (Throwable $throwable) {
+            return $failure ?? $throwable;
         }
 
         return $failure;

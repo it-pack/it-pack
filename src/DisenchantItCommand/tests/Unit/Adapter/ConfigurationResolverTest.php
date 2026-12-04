@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Adapter;
 
+use Exception;
 use InvalidArgumentException;
 use ItPack\ConfigureIt\Contract\ConfigurationDocumentFactoryInterface;
+use ItPack\ConfigureIt\Contract\ConfigurationDocumentInterface;
 use ItPack\ConfigureIt\Contract\ConfigurationGraphInterface;
 use ItPack\ConfigureIt\Contract\ConfigurationPipelineInterface;
 use ItPack\ConfigureIt\Contract\ConfigurationSchemaInterface;
@@ -13,6 +15,7 @@ use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
 use ItPack\ConfigureIt\Core\ConfigurationGraph;
 use ItPack\ConfigureIt\Core\ConfigurationNode;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
+use ItPack\ConfigureIt\Exception\ReadException;
 use ItPack\ConfigureIt\ValueObject\Format;
 use ItPack\ConfigureIt\ValueObject\Provenance;
 use ItPack\ConfigureIt\ValueObject\SourceKind;
@@ -43,12 +46,15 @@ final class ConfigurationResolverTest extends TestCase
     {
         $factory = $this->createMock(ConfigurationDocumentFactoryInterface::class);
         $origins = [];
-        $factory->expects($this->exactly(4))->method('build')
+        $formats = [];
+        $factory->expects($this->exactly(3))->method('build')
             ->willReturnCallback(static function (array $data, Format $format, ?string $origin) use (
                 &$origins,
-            ) {
+                &$formats,
+            ): ConfigurationDocumentInterface {
                 $realFactory = new ConfigurationDocumentFactory();
                 $origins[] = $origin;
+                $formats[] = $format;
 
                 return $realFactory->build($data, $format, $origin);
             });
@@ -65,7 +71,34 @@ final class ConfigurationResolverTest extends TestCase
 
         self::assertSame(['custom' => 42], $result['values']);
         self::assertSame(['custom' => 'custom-source'], $result['origins']);
-        self::assertSame(['default', 'file', 'environment', 'cli'], $origins);
+        self::assertSame(['default', 'environment', 'cli'], $origins);
+        self::assertSame([Format::UNKNOWN, Format::ENV, Format::UNKNOWN], $formats);
+    }
+
+    public function testFileFailurePrecedesCapturedEnvironmentReadFailure(): void
+    {
+        $failure = new ReadException('Environment variable has a non-string value.');
+        $resolver = new ConfigurationResolver(
+            new ConfigurationJsonDecoder(new Validator()),
+            new ConfigurationDocumentFactory(),
+            new ConfigurationPipeline(),
+            environmentSnapshot: $failure,
+        );
+
+        try {
+            $resolver->resolve('/tmp', 'missing-dis-enchant-config.json');
+            self::fail('Expected file failure.');
+        } catch (RuntimeException $runtimeException) {
+            self::assertSame('Unable to read configuration.', $runtimeException->getMessage());
+            self::assertNotSame($failure, $runtimeException);
+        }
+
+        try {
+            $resolver->resolve('/tmp', null);
+            self::fail('Expected environment read failure.');
+        } catch (ReadException $readException) {
+            self::assertSame($failure, $readException);
+        }
     }
 
     public function testFileReadFailurePrecedesEnvironmentAndDoesNotInvokeInjectedDependencies(): void
@@ -79,9 +112,9 @@ final class ConfigurationResolverTest extends TestCase
         try {
             $resolver->resolve('/tmp', 'missing-dis-enchant-config.json', ['UNKNOWN' => 'invalid']);
             self::fail('Expected file read failure.');
-        } catch (RuntimeException $exception) {
-            self::assertSame('Unable to read configuration.', $exception->getMessage());
-            self::assertNull($exception->getPrevious());
+        } catch (RuntimeException $runtimeException) {
+            self::assertSame('Unable to read configuration.', $runtimeException->getMessage());
+            self::assertNull($runtimeException->getPrevious());
         }
     }
 
@@ -101,8 +134,8 @@ final class ConfigurationResolverTest extends TestCase
         try {
             $resolver->resolve($root, null, ['UNKNOWN' => 'invalid'], ['../invalid']);
             self::fail('Expected decoder failure.');
-        } catch (InvalidArgumentException $exception) {
-            self::assertSame($failure, $exception);
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            self::assertSame($failure, $invalidArgumentException);
         } finally {
             unlink($root . '/disenchant.json');
             rmdir($root);
@@ -113,10 +146,9 @@ final class ConfigurationResolverTest extends TestCase
     {
         $schema = $this->createMock(ConfigurationSchemaInterface::class);
         $schema->expects($this->once())->method('validate')
-            ->with(self::callback(static function (ConfigurationGraphInterface $graph): bool {
-                return $graph->toArray()['minOccurrences'] === 7
-                    && $graph->nodes()['minOccurrences']->source() === 'environment';
-            }))
+            ->with(self::callback(static fn (ConfigurationGraphInterface $graph): bool =>
+                $graph->toArray()['minOccurrences'] === 7
+                && $graph->nodes()['minOccurrences']->source() === 'environment'))
             ->willReturn(new ValidationResult(true, [
                 ['path' => 'minOccurrences', 'message' => 'warning detail', 'severity' => 'warning'],
             ]));
@@ -137,9 +169,9 @@ final class ConfigurationResolverTest extends TestCase
         try {
             $this->resolver($schema)->resolve('/tmp', null);
             self::fail('Expected invalid configuration to be rejected.');
-        } catch (InvalidArgumentException $exception) {
-            self::assertSame('Invalid configuration.', $exception->getMessage());
-            self::assertNull($exception->getPrevious());
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            self::assertSame('Invalid configuration.', $invalidArgumentException->getMessage());
+            self::assertNull($invalidArgumentException->getPrevious());
         }
     }
 
@@ -152,7 +184,7 @@ final class ConfigurationResolverTest extends TestCase
         try {
             $this->resolver($schema)->resolve('/tmp', null);
             self::fail('Expected schema failure to be reported.');
-        } catch (\Exception $exception) {
+        } catch (Exception $exception) {
             self::assertNotInstanceOf(RuntimeException::class, $exception);
             self::assertSame('Configuration validation failed.', $exception->getMessage());
             self::assertNull($exception->getPrevious());

@@ -7,12 +7,14 @@ namespace Tests\Unit\Adapter;
 use ItPack\ConfigureIt\Contract\ConfigurationDocumentFactoryInterface;
 use ItPack\ConfigureIt\Contract\ConfigurationGraphInterface;
 use ItPack\ConfigureIt\Contract\ConfigurationPipelineInterface;
+use ItPack\ConfigureIt\Core\ConfigurationDocument;
 use ItPack\ConfigureIt\Core\ConfigurationGraph;
 use ItPack\ConfigureIt\Core\ConfigurationNode;
 use ItPack\ConfigureIt\ValueObject\Format;
 use ItPack\DisenchantItCommand\Adapter\CapturingConfigurationPipeline;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 #[CoversClass(CapturingConfigurationPipeline::class)]
 final class CapturingConfigurationPipelineTest extends TestCase
@@ -23,7 +25,7 @@ final class CapturingConfigurationPipelineTest extends TestCase
         $inner->expects($this->once())->method('run')
             ->willReturnCallback(static function () use ($throw): ConfigurationGraphInterface {
                 if ($throw) {
-                    throw new \RuntimeException('pipeline failed');
+                    throw new RuntimeException('pipeline failed');
                 }
 
                 return new ConfigurationGraph([new ConfigurationNode('key', 'value', 'source', 0, [])]);
@@ -41,14 +43,14 @@ final class CapturingConfigurationPipelineTest extends TestCase
     {
         $subject = $this->pipeline();
 
-        $graph = $subject->run([new \ItPack\ConfigureIt\Core\ConfigurationDocument([], Format::JSON, 'default')]);
+        $graph = $subject->run([new ConfigurationDocument([], Format::JSON, 'default')]);
 
         self::assertSame('value', $graph->nodes()['key']->value());
     }
 
     public function testPropagatesInnerPipelineExceptions(): void
     {
-        $this->expectException(\RuntimeException::class);
+        $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('pipeline failed');
         $subject = $this->pipeline(true);
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Adapter;
 
+use ItPack\ConfigureIt\Adapter\JsonLoader;
 use ItPack\DisenchantItCommand\Contract\ConfigurationJsonDecoderInterface;
 use JsonException;
 use JsonSchema\Validator;
@@ -22,7 +23,7 @@ final readonly class ConfigurationJsonDecoder implements ConfigurationJsonDecode
     ) {
     }
 
-    public function decode(string $json): stdClass
+    public function decode(string $json): array
     {
         if (strlen($json) > ConfigurationSize::MAX_BYTES || !json_validate($json)) {
             $this->throw('Invalid configuration.');
@@ -35,7 +36,7 @@ final readonly class ConfigurationJsonDecoder implements ConfigurationJsonDecode
         }
         $this->validate($decoded, $schema);
 
-        return $decoded;
+        return new JsonLoader()->load($json)->toArray();
     }
 
     private function decodeJson(string $json): mixed

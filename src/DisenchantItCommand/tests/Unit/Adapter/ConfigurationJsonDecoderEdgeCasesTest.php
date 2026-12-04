@@ -15,7 +15,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
-use stdClass;
 use ValueError;
 
 #[CoversClass(ConfigurationJsonDecoder::class)]
@@ -47,12 +46,11 @@ final class ConfigurationJsonDecoderEdgeCasesTest extends TestCase
         $decoder->decode('{"version":1}');
     }
 
-    public function testDecodeReturnsStdClass(): void
+    public function testDecodeReturnsArray(): void
     {
         $decoder = new ConfigurationJsonDecoder(new Validator());
         $result = $decoder->decode('{"version":1,"paths":["src"]}');
-        self::assertInstanceOf(stdClass::class, $result);
-        self::assertSame(1, $result->version);
+        self::assertSame(['version' => 1, 'paths' => ['src']], $result);
     }
 }
 
@@ -96,7 +94,7 @@ final class ConfigurationResolverEdgeCasesTest extends TestCase
             file_put_contents($temporary, '{"version":1,"1":2}');
             $decoder = $this->decoder();
             $decoder->expects($this->once())->method('decode')->with('{"version":1,"1":2}')
-                ->willReturn((object) ['version' => 1, '1' => 2]);
+                ->willReturn(['version' => 1, '1' => 2]);
             $pipeline = $this->pipeline();
             $pipeline->expects($this->never())->method('run');
             $resolver = new ConfigurationResolver($decoder, $this->factory(), $pipeline);
