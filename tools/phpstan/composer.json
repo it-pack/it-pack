@@ -14,7 +14,8 @@
         "infection/codeception-adapter": "^0.4",
         "infection/infection": "^0.35.15",
         "nikic/php-parser": "^5.0",
-        "phpstan/extension-installer": "^1.3"
+        "phpstan/extension-installer": "^1.3",
+        "shipmonk/phpstan-dev": "^0.1.6"
     },
     "autoload": {
         "psr-4": {
