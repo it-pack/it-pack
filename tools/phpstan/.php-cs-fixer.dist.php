@@ -14,6 +14,7 @@ $finder = Finder::create()
     ->notName('*.inc');
 
 return (new Config())
+    ->setUnsupportedPhpVersionAllowed(true)
     ->setRules([
         '@PHP83Migration' => true,
         '@PHP84Migration' => true,
