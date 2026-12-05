@@ -120,4 +120,10 @@ final class ConfigurationJsonDecoderTest extends TestCase
         $this->expectException(ValueError::class);
         new ConfigurationJsonDecoder(new Validator())->decode('{invalid');
     }
+
+    public function testRejectsJsonExceedingDecodeDepth(): void
+    {
+        $this->expectException(ValueError::class);
+        new ConfigurationJsonDecoder(new Validator())->decode(str_repeat('[', 40) . str_repeat(']', 40));
+    }
 }

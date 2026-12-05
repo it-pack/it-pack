@@ -113,9 +113,10 @@ final class Application extends SymfonyApplication implements ApplicationInterfa
         }
         if ($type === 'bool') {
             $this->validateBoolOption($name, $negated, $seen);
-        } else {
-            $this->validateValueOption($name, $type, $seen);
+
+            return;
         }
+        $this->validateValueOption($name, $type, $seen);
     }
 
     /** @param array<string, bool> $seen */

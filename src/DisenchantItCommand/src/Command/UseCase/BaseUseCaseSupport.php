@@ -36,6 +36,29 @@ use ValueError;
 trait BaseUseCaseSupport
 {
     /**
+     * Returns the validator instance for this use case's configuration.
+     * Must return an object implementing ConfigurationValidatorInterface.
+     */
+    abstract protected function getConfigurationValidator(): ConfigurationValidatorInterface;
+
+    /**
+     * Build a failure result. Override in concrete use cases if additional parameters needed.
+     */
+    protected function failure(
+        Status $status,
+        DiagnosticCode $code,
+        ?string $format = null,
+    ): ResultInterface {
+        return $this->resultFactory->withDiagnosticCodes(
+            self::COMMAND,
+            $status,
+            false,
+            diagnostics: [$code],
+            format: $format,
+        );
+    }
+
+    /**
      * @return array{array{values: array<string, mixed>, origins: array<string, string>}, DisenchantScopeInterface, int, mixed}|ResultInterface
      */
     private function resolveConfiguration(RequestInterface $request): array|ResultInterface
@@ -131,29 +154,6 @@ trait BaseUseCaseSupport
     {
         return $configFile === null ? $this->directory : dirname(
             str_starts_with($configFile, '/') ? $configFile : $this->directory . '/' . $configFile,
-        );
-    }
-
-    /**
-     * Returns the validator instance for this use case's configuration.
-     * Must return an object implementing ConfigurationValidatorInterface.
-     */
-    abstract protected function getConfigurationValidator(): ConfigurationValidatorInterface;
-
-    /**
-     * Build a failure result. Override in concrete use cases if additional parameters needed.
-     */
-    protected function failure(
-        Status $status,
-        DiagnosticCode $code,
-        ?string $format = null,
-    ): ResultInterface {
-        return $this->resultFactory->withDiagnosticCodes(
-            self::COMMAND,
-            $status,
-            false,
-            diagnostics: [$code],
-            format: $format,
         );
     }
 }

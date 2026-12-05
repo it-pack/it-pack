@@ -8,6 +8,7 @@ use Codeception\Test\Unit;
 use InvalidArgumentException;
 use ItPack\DisenchantIt\Adapter\Naming\ConstantNameResolver;
 use ItPack\DisenchantIt\Adapter\Naming\DictionaryNameResolver;
+use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralKind;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
@@ -85,8 +86,34 @@ final class Phase5NamingPolicyTest extends Unit
 
         $rewritten = $disenchanter->rewrite($code);
 
+        $this->assertSame('APP_ADMIN_ACCOUNT', $disenchanter->detect($code)['admin-user']->constantName);
         $this->assertStringContainsString("private const string APP_ADMIN_ACCOUNT = 'admin-user';", $rewritten);
         $this->assertStringContainsString('self::APP_ADMIN_ACCOUNT', $rewritten);
+    }
+
+    /** @dataProvider rewriteModes */
+    public function testDictionaryCollisionIsRejectedDuringRewrite(bool $dryRun): void
+    {
+        $disenchanter = DisenchanterFactory::create(
+            dictionary: DictionaryNameResolver::create(['alpha' => 'SHARED', 'beta' => 'SHARED']),
+            flagSets: false,
+            backedEnums: false,
+        )->build();
+        $code = <<<'PHP'
+            <?php
+            class C {
+                public function a(): string { return 'alpha'; }
+                public function b(): string { return 'beta'; }
+            }
+            PHP;
+
+        $this->expectException(ConstantNameCollisionException::class);
+        $disenchanter->rewrite($code, dryRun: $dryRun);
+    }
+
+    public static function rewriteModes(): array
+    {
+        return [[false], [true]];
     }
 
     /** @dataProvider invalidNames */

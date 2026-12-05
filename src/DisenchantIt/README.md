@@ -153,8 +153,9 @@ accept named `flagSets` and `backedEnums` boolean arguments. Both default to `tr
 preserving the existing target order; set either to `false` to omit that target and
 allow the remaining targets to handle matching candidates. `PromotionTargetFactory`
 offers the same options. These arguments are not available in the published 1.3.0
-SDK. Backed-enum promotion replaces scalar usages with enum cases, so consumers must
-assess compatibility with their code before using it. Disabling these targets does not
+SDK. The local backed-enum target replaces scalar usages with the case's `->value`
+and only accepts string or integer groups of a single kind. Earlier published versions
+may instead replace scalar usages with enum objects. Disabling these targets does not
 guarantee every candidate can be rewritten: the local class-constant fallback throws
 `MixedConstantGroupException` for groups containing different values or kinds rather
 than replacing them with one value. The local rewriter also rejects conflicting

@@ -24,27 +24,6 @@ final readonly class SourceReader implements SourceReaderInterface
         $this->rootIdentity = new RootIdentity($stat['dev'], $stat['ino']);
     }
 
-    private function resolveRoot(string $root): string
-    {
-        $resolved = realpath($root);
-        if ($resolved === false || !is_dir($resolved) || is_link($root)) {
-            throw new RuntimeException('Invalid source root.');
-        }
-
-        return $resolved;
-    }
-
-    /** @return array{dev: int, ino: int} */
-    private function rootStat(string $resolved): array
-    {
-        $stat = @lstat($resolved);
-        if ($stat === false || ($stat['mode'] & 0o170000) !== 0o040000) {
-            throw new RuntimeException('Invalid source root.');
-        }
-
-        return ['dev' => $stat['dev'], 'ino' => $stat['ino']];
-    }
-
     public function read(array $paths, int $maxFileBytes, int $maxTotalBytes): array
     {
         if ($maxFileBytes < 1 || $maxTotalBytes < 1) {
@@ -72,6 +51,27 @@ final readonly class SourceReader implements SourceReaderInterface
         if ($this->hasChanged($current, $snapshot)) {
             throw new RuntimeException('Source file changed.');
         }
+    }
+
+    private function resolveRoot(string $root): string
+    {
+        $resolved = realpath($root);
+        if ($resolved === false || !is_dir($resolved) || is_link($root)) {
+            throw new RuntimeException('Invalid source root.');
+        }
+
+        return $resolved;
+    }
+
+    /** @return array{dev: int, ino: int} */
+    private function rootStat(string $resolved): array
+    {
+        $stat = @lstat($resolved);
+        if ($stat === false || ($stat['mode'] & 0o170000) !== 0o040000) {
+            throw new RuntimeException('Invalid source root.');
+        }
+
+        return ['dev' => $stat['dev'], 'ino' => $stat['ino']];
     }
 
     /**

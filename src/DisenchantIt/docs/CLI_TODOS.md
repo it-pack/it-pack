@@ -916,7 +916,7 @@ path repository currently labels that checkout 1.3.1. Packagist lists SDK 1.3.1 
 published on 2026-12-05; a reviewed minimum version and clean-consumer testing without
 path repositories remain necessary to establish the required compatibility boundary.
 
-The local SDK factory now accepts independent `flagSets` and `backedEnums` options,
+At that point the local SDK factory accepted independent `flagSets` and `backedEnums` options,
 both enabled by default to preserve existing composition. These options are not yet
 CLI configuration controls and are not present in the published SDK 1.3.0. The local
 resolver rejects invalid final identifiers, and JSON dictionaries reject non-object
@@ -928,7 +928,7 @@ complete solution: the local class-constant target now throws on heterogeneous g
 rather than replacing different values with the first value. This guard can prevent a
 rewrite, and does not resolve other naming or insertion collisions.
 
-SemConv remains rejected for source operations. Integration tests assert that check,
+At that point SemConv remained rejected for source operations. Integration tests asserted that check,
 dry-run and fix fail without modifying existing or missing registry destinations. The
 local collector parses and validates a restricted registry shape and scalar expressions,
 rejects type/value collisions and non-finite floats, and regenerates registry source.
@@ -940,7 +940,7 @@ and registry parity still need verification. Before enabling SemConv, new regist
 creation needs guarded application and the collector's store must not write during
 planning. These tests are not evidence of registry parity.
 
-Current checkout verification: the SDK suite passed 876 tests and the CLI integration
+Earlier checkout verification: the SDK suite passed 876 tests and the CLI integration
 suite passed 360 tests. PHPStan, PHPArkitect and coding-style checks passed for both
 packages; the SDK line-length check passed. These checks use the local path dependency
 and do not establish compatibility with published SDK 1.3.0. Full quality, coverage,
@@ -969,11 +969,11 @@ and verifies the executable's default explanation.
 | --- | --- | --- |
 | Scope path and literal exclusions, test filtering, heredoc limit | Supported | `DisenchantItCommand/tests/Integration/ConfiguredDiscoveryConsoleTest.php`; namespace filtering is not implemented. |
 | Naming policies and dictionaries | Not exposed | Collision safety and CLI configuration remain open. |
-| Independent flag-set and backed-enum controls | Configurable | Both default to enabled; backed-enum promotion may change scalar behavior, and disabling one target can select another. |
+| Independent flag-set and backed-enum controls | Configurable, safety incomplete | Both default to enabled; the local SDK uses enum backing values, but published behavior and insertion collisions remain concerns. Disabling one target can select another. |
 | SemConv registry and source aliases | Implemented against local SDK | In-memory planning and guarded registry-first application pass local integration tests. Detection still rejects SemConv; published 1.3.1 lacks a required raw-token fix. |
-| Partial-write recovery | Documented | Registry write failure coverage and accurate partial-application reporting remain open. |
+| Partial-write recovery | Documented and partially tested | `RegistryApplicationFailureTest` covers destination changes and source failure after registry application; other filesystem failures remain to be tested. |
 
-**Verification (2026-12-05):** CLI and SDK test suites pass against the local SDK
+**Earlier verification (2026-12-05):** CLI and SDK test suites passed against the local SDK
 path repository. The CLI's style, static analysis, architecture, complexity and
 line-length checks pass. CLI unit statement coverage is 91.82% (required 95%); SDK
 unit coverage is 94.43% (required 95%). The SDK quality pipeline also encounters
@@ -984,6 +984,37 @@ local raw-token and collision fixes are not in that release. A new SDK release,
 minimum-version update and clean-consumer end-to-end verification remain release
 blockers. Naming configuration, complete collision safety and behavior-preserving
 backed-enum promotion also remain open; Phase 5 is not complete.
+
+**Further progress (2026-12-05):** The local SDK uses enum case backing values,
+rejects float and mixed-kind enum groups, and names flags from normalized values
+while preserving their raw declaration tokens. SDK dry runs now validate the same
+constant collisions as normal rewrites, including non-ASCII identifiers. Inline
+dictionary values and dictionary read failures are validated. Naming controls remain
+unexposed: same-named classes in different namespaces, inherited or trait constants,
+and existing top-level enum collisions are not yet safely resolved. Generated type
+collisions and full runtime equivalence also remain open.
+
+`SemConvParityConsoleTest` covers escaped and float values, existing registry entries,
+alternate paths, destination conflicts and a clean second run. Console previews do not
+expose planned bytes, so this test compares reported counts and unchanged inputs,
+not byte-for-byte preview output. `RegistryApplicationFailureTest` exercises both
+new and existing registry destinations and reports applied registry paths on subsequent
+source failure; it does not cover every filesystem failure.
+
+The local CLI suite passed 1,272 tests (one skipped), and the SDK suite passed 962.
+CLI quality passed style, analysis, architecture, tests and 95.25% unit coverage but
+mutation testing timed out at Composer's 300-second limit. SDK quality stopped at
+Rector's dry-run findings. CLI Composer validation also reports that the existing
+local lockfile resolves SDK 1.3.1 despite the manifest's `^1.3.2` requirement.
+These local results do not establish release compatibility or complete Phase 5.
+
+Published SDK 1.3.2 passes the escaped-literal SemConv regression. In an isolated
+source copy with path repositories removed and the CommandIt constraint temporarily
+relaxed to `^1.1.1`, the CLI integration suite passed 363 tests. This is exploratory,
+not a supported clean-consumer installation: the unmodified `command-it:^1.2`
+constraint did not resolve from published stable packages. SDK 1.3.2 also lacks the
+local promotion and collision changes described above. Publication and verification
+of compatible dependencies and the remaining SDK fixes are still needed.
 
 - [ ] Implement and test supported naming policies, dictionaries, scope controls and
   promotion strategies independently and in meaningful combinations.

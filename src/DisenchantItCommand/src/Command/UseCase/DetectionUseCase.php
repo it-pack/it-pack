@@ -62,6 +62,11 @@ final class DetectionUseCase implements UseCaseInterface
         return $this->detect($sources, $scope, $minimum, $maxFindings);
     }
 
+    protected function getConfigurationValidator(): DetectionConfigurationValidator
+    {
+        return new DetectionConfigurationValidator();
+    }
+
     private function validateRequest(RequestInterface $request): void
     {
         if ($request->command !== self::COMMAND) {
@@ -72,11 +77,6 @@ final class DetectionUseCase implements UseCaseInterface
         if (!OutputFormat::isValid($outputFormat)) {
             throw new InvalidArgumentException('Invalid output format.');
         }
-    }
-
-    protected function getConfigurationValidator(): DetectionConfigurationValidator
-    {
-        return new DetectionConfigurationValidator();
     }
 
     /**

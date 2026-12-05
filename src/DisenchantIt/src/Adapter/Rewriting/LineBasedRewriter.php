@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantIt\Adapter\Rewriting;
 
+use ItPack\DisenchantIt\Adapter\PhpIdentifierPattern;
 use ItPack\DisenchantIt\Contract\Rewriting\RewriterInterface;
 use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifactInterface;
@@ -36,13 +37,6 @@ final class LineBasedRewriter implements RewriterInterface
     public function rewrite(string $code, array $items, bool $dryRun = false): string
     {
         if ($items === []) {
-            return $code;
-        }
-
-        // Dry-run: never apply an edit. The caller (Disenchanter) records the
-        // planned edits through the recorder port so a diff/report can be built
-        // without mutating the source.
-        if ($dryRun) {
             return $code;
         }
 
@@ -136,6 +130,10 @@ final class LineBasedRewriter implements RewriterInterface
         // --- Step 2: insert declarations, bottom-of-file first ---
 
         $insertionPoints = $this->planInsertions($lines, $items, $originalLines);
+
+        if ($dryRun) {
+            return $code;
+        }
 
         krsort($insertionPoints);
 
@@ -280,8 +278,8 @@ final class LineBasedRewriter implements RewriterInterface
     {
         $tokens = PhpToken::tokenize(implode("\n", $lines));
         $count = count($tokens);
-        for ($i = 0; $i < $count; ++$i) {
-            if (!in_array($tokens[$i]->id, [T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM], true)) {
+        foreach ($tokens as $i => $iValue) {
+            if (!in_array($iValue->id, [T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM], true)) {
                 continue;
             }
             $j = $i + 1;
@@ -407,7 +405,8 @@ final class LineBasedRewriter implements RewriterInterface
     private function constantNameFromLine(string $line): ?string
     {
         /** @phpstan-ignore-next-line */
-        if (preg_match('/\bconst\s+(?:[A-Za-z_][A-Za-z0-9_]*\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/', $line, $m) === 1) {
+        if (preg_match('/\bconst\s+(?:' . PhpIdentifierPattern::IDENTIFIER . '\s+)?('
+            . PhpIdentifierPattern::IDENTIFIER . ')\s*=/', $line, $m) === 1) {
             return $m[1];
         }
 

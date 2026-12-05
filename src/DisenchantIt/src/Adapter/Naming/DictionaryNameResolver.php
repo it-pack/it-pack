@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantIt\Adapter\Naming;
 
+use InvalidArgumentException;
 use ItPack\DisenchantIt\Contract\Naming\DictionaryNameResolverInterface;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralInterface;
 use RuntimeException;
@@ -27,6 +28,11 @@ final readonly class DictionaryNameResolver implements DictionaryNameResolverInt
     public function __construct(
         private array $map,
     ) {
+        foreach ($map as $value) {
+            if (!is_string($value)) {
+                throw new InvalidArgumentException('Naming dictionary values must be strings.');
+            }
+        }
     }
 
     /**
@@ -44,7 +50,11 @@ final readonly class DictionaryNameResolver implements DictionaryNameResolverInt
         }
 
         $contents = file_get_contents($path);
-        $decoded = json_decode((string) /** @phpstan-ignore-next-line */ $contents, false, 512, JSON_THROW_ON_ERROR);
+        if ($contents === false) {
+            throw new RuntimeException("Naming dictionary could not be read: {$path}");
+        }
+
+        $decoded = json_decode($contents, false, 512, JSON_THROW_ON_ERROR);
         if (!$decoded instanceof stdClass) {
             throw new RuntimeException("Naming dictionary must be a JSON object: {$path}");
         }

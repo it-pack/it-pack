@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ItPack\DisenchantIt\Tests\Unit;
 
 use Codeception\Test\Unit;
+use InvalidArgumentException;
 use ItPack\DisenchantIt\Adapter\Naming\DictionaryNameResolver;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralSubkind;
@@ -40,6 +41,12 @@ final class DictionaryNameResolverTest extends Unit
         $resolver = DictionaryNameResolver::create(['admin' => 'ADMIN']);
 
         $this->assertNull($resolver->resolve($this->literal('other')));
+    }
+
+    public function testInlineDictionaryRejectsNonStringValues(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        DictionaryNameResolver::create(['admin' => null]);
     }
 
     public function testFromFileHappyPath(): void

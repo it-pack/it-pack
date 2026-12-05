@@ -38,6 +38,12 @@ final class DetectionConfigurationValidator implements DetectionConfigurationVal
         ];
     }
 
+    /** @return non-empty-string */
+    protected function unsupportedConfigurationMessage(): string
+    {
+        return 'Unsupported detection configuration.';
+    }
+
     /** @param array<mixed> $verification */
     private function assertSyntaxDisabled(array $verification): void
     {
@@ -57,11 +63,5 @@ final class DetectionConfigurationValidator implements DetectionConfigurationVal
         }
 
         return $maxFindings;
-    }
-
-    /** @return non-empty-string */
-    protected function unsupportedConfigurationMessage(): string
-    {
-        return 'Unsupported detection configuration.';
     }
 }

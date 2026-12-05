@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ItPack\DisenchantIt\Adapter\Naming;
 
 use InvalidArgumentException;
+use ItPack\DisenchantIt\Adapter\PhpIdentifierPattern;
 use ItPack\DisenchantIt\Contract\Naming\ConstantNameGeneratorInterface;
 use ItPack\DisenchantIt\Contract\Naming\ConstantNameResolverInterface;
 use ItPack\DisenchantIt\Contract\Naming\DictionaryNameResolverInterface;
@@ -60,7 +61,7 @@ final readonly class ConstantNameResolver implements ConstantNameResolverInterfa
             : ($this->numericGenerator->generate($lit, $lit->namingContext) ?? $lit->value);
 
         $name = $this->policy?->apply($base) ?? $base;
-        if (preg_match('/\A[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*\z/D', $name) !== 1
+        if (preg_match('/\A' . PhpIdentifierPattern::IDENTIFIER . '\z/D', $name) !== 1
             || strcasecmp($name, 'class') === 0) {
             throw new InvalidArgumentException('Resolved constant name is not a valid PHP identifier.');
         }

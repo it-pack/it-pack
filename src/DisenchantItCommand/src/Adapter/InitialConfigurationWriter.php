@@ -140,7 +140,9 @@ final readonly class InitialConfigurationWriter implements InitialConfigurationW
         try {
             @unlink($path);
         } catch (Throwable) {
-            // Cleanup must not mask the original failure.
+            // Cleanup must not mask the original failure, and no independent
+            // reporting path remains at this last-resort sink.
+            // @runit-allow-empty-catch
         }
     }
 }

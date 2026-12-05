@@ -27,27 +27,6 @@ final readonly class FinderDiscoveryFilesystem implements DiscoveryFilesystemInt
         $this->rootIdentity = new RootIdentity($stat['dev'], $stat['ino']);
     }
 
-    private function canonicalRoot(string $root): string
-    {
-        $canonical = realpath($root);
-        if ($canonical === false || $canonical !== $root || !is_dir($canonical) || !is_readable($canonical)) {
-            throw new RuntimeException('Invalid discovery root.');
-        }
-
-        return $canonical;
-    }
-
-    /** @return array{dev: int, ino: int} */
-    private function rootStat(string $canonical): array
-    {
-        $stat = @lstat($canonical);
-        if ($stat === false || ($stat['mode'] & 0o170000) !== 0o040000) {
-            throw new RuntimeException('Invalid discovery root.');
-        }
-
-        return ['dev' => $stat['dev'], 'ino' => $stat['ino']];
-    }
-
     /**
      * @return array{type: 'directory'|'file'|'other'|'symlink', size: int}
      */
@@ -63,29 +42,6 @@ final readonly class FinderDiscoveryFilesystem implements DiscoveryFilesystemInt
         }
 
         return $this->inspectEntry($absolute);
-    }
-
-    /** @return array{type: 'directory'|'file'|'other'|'symlink', size: int} */
-    private function inspectEntry(string $absolute): array
-    {
-        if (is_dir($absolute)) {
-            return ['type' => 'directory', 'size' => 0];
-        }
-        if (!is_file($absolute)) {
-            return ['type' => 'other', 'size' => 0];
-        }
-
-        return ['type' => 'file', 'size' => $this->fileSize($absolute)];
-    }
-
-    private function fileSize(string $absolute): int
-    {
-        $size = filesize($absolute);
-        if ($size === false) {
-            throw new RuntimeException('Cannot inspect source entry.');
-        }
-
-        return $size;
     }
 
     public function registrySize(string $path): ?int
@@ -111,6 +67,50 @@ final readonly class FinderDiscoveryFilesystem implements DiscoveryFilesystemInt
         } catch (DirectoryNotFoundException $directoryNotFoundException) {
             throw new RuntimeException('Cannot enumerate discovery directory.', 0, $directoryNotFoundException);
         }
+    }
+
+    private function canonicalRoot(string $root): string
+    {
+        $canonical = realpath($root);
+        if ($canonical === false || $canonical !== $root || !is_dir($canonical) || !is_readable($canonical)) {
+            throw new RuntimeException('Invalid discovery root.');
+        }
+
+        return $canonical;
+    }
+
+    /** @return array{dev: int, ino: int} */
+    private function rootStat(string $canonical): array
+    {
+        $stat = @lstat($canonical);
+        if ($stat === false || ($stat['mode'] & 0o170000) !== 0o040000) {
+            throw new RuntimeException('Invalid discovery root.');
+        }
+
+        return ['dev' => $stat['dev'], 'ino' => $stat['ino']];
+    }
+
+    /** @return array{type: 'directory'|'file'|'other'|'symlink', size: int} */
+    private function inspectEntry(string $absolute): array
+    {
+        if (is_dir($absolute)) {
+            return ['type' => 'directory', 'size' => 0];
+        }
+        if (!is_file($absolute)) {
+            return ['type' => 'other', 'size' => 0];
+        }
+
+        return ['type' => 'file', 'size' => $this->fileSize($absolute)];
+    }
+
+    private function fileSize(string $absolute): int
+    {
+        $size = filesize($absolute);
+        if ($size === false) {
+            throw new RuntimeException('Cannot inspect source entry.');
+        }
+
+        return $size;
     }
 
     private function assertDirectory(string $path, int $maximum): void

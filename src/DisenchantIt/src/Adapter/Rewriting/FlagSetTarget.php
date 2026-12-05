@@ -100,7 +100,7 @@ final readonly class FlagSetTarget implements PromotionTargetInterface
                     continue;
                 }
 
-                $flagName = $base . $lit->raw;
+                $flagName = $base . $lit->value;
                 $valueToFlag[$lit->value] = $flagName;
 
                 $constLines[] = new ConstantDeclaration(

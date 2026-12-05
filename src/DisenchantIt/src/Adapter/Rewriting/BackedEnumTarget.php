@@ -19,7 +19,7 @@ use ItPack\DisenchantIt\ValueObject\Rewrite\TargetKind;
  * Promotion target for a closed set of same-kind literals (flagged by
  * ClosedSetDetector). Emits a backed enum — `enum <Name>: <string|int> { case
  * <Case> = '<raw>'; ... }` inserted at file top level after the owning class —
- * and rewrites each literal occurrence to `<Name>::<Case>`.
+ * and rewrites each literal occurrence to `<Name>::<Case>->value`.
  *
  * Case names are produced through the shared NameSlugifierInterface port
  * ('Value' fallback), so naming cannot drift from FlagSetTarget's const
@@ -38,7 +38,20 @@ final readonly class BackedEnumTarget implements PromotionTargetInterface
 
     public function supports(GroupedCandidateInterface $group): bool
     {
-        return $group->isClosedSet;
+        if (!$group->isClosedSet || $group->candidate->occurrences === []) {
+            return false;
+        }
+
+        foreach ($group->candidate->occurrences as $literal) {
+            if ($literal->kind !== LiteralKind::String->value && $literal->kind !== LiteralKind::Int->value) {
+                return false;
+            }
+            if ($literal->kind !== $group->candidate->occurrences[0]->kind) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function build(GroupedCandidateInterface $group): PromotionArtifactInterface
@@ -75,7 +88,7 @@ final readonly class BackedEnumTarget implements PromotionTargetInterface
             $replacements[] = new Replacement(
                 $lit->line,
                 $lit->needle(),
-                $enumName . '::' . $valueToCase[$lit->value],
+                $enumName . '::' . $valueToCase[$lit->value] . '->value',
                 column: $lit->column,
             );
         }
@@ -92,6 +105,9 @@ final readonly class BackedEnumTarget implements PromotionTargetInterface
         $map = [];
         $used = [];
         foreach ($occurrences as $lit) {
+            if (isset($map[$lit->value])) {
+                continue;
+            }
             $base = $this->nameSlugifier->pascalCase($lit->value, 'Value');
             $name = $base;
             $suffix = 2;
