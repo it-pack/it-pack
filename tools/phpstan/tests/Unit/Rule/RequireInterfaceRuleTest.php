@@ -7,8 +7,8 @@ namespace ItPack\ToolsPhpstan\Tests\Unit\Rule;
 use ItPack\ToolsPhpstan\Rule\RequireInterfaceRule;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\Rule;
-use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
+use ShipMonk\PHPStanDev\RuleTestCase;
 
 /**
  * @extends RuleTestCase<RequireInterfaceRule>
@@ -21,7 +21,7 @@ final class RequireInterfaceRuleTest extends RuleTestCase
     protected function getRule(): Rule
     {
         return new RequireInterfaceRule(
-            __DIR__.'/../../Support/Fixture/RequireInterface/src',
+            $this->srcDir(),
             ['src/ExemptDirectory'],
             ['src/Exempt.php'],
             self::getContainer()->getByType(ReflectionProvider::class),
@@ -30,17 +30,26 @@ final class RequireInterfaceRuleTest extends RuleTestCase
 
     public function testInheritedInterfacesAndExemptions(): void
     {
-        require_once __DIR__.'/../../Support/Fixture/RequireInterface/src/Classes.php';
-        require_once __DIR__.'/../../Support/Fixture/RequireInterface/src/Exempt.php';
-        require_once __DIR__.'/../../Support/Fixture/RequireInterface/src/ExemptDirectory/Exempt.php';
+        $files = [
+            $this->srcDir().'/Classes.php',
+            $this->srcDir().'/Exempt.php',
+            $this->srcDir().'/ExemptDirectory/Exempt.php',
+        ];
 
-        $this->analyse([
-            __DIR__.'/../../Support/Fixture/RequireInterface/src/Classes.php',
-            __DIR__.'/../../Support/Fixture/RequireInterface/src/Exempt.php',
-            __DIR__.'/../../Support/Fixture/RequireInterface/src/ExemptDirectory/Exempt.php',
-        ], [
-            ['Concrete class ParentWithoutInterface must implement an interface (RunIt M13.2).', 27],
-            ['Concrete class Missing must implement an interface (RunIt M13.2).', 31],
-        ]);
+        require_once $files[0];
+        require_once $files[1];
+        require_once $files[2];
+
+        $this->analyzeFiles($files);
+    }
+
+    private function srcDir(): string
+    {
+        $dir = realpath(__DIR__.'/../../Support/Fixture/RequireInterface/src');
+        if (false === $dir) {
+            throw new \RuntimeException('Fixture directory not found');
+        }
+
+        return $dir;
     }
 }

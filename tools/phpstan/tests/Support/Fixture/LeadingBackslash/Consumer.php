@@ -13,7 +13,7 @@ final class Consumer
         return new DateTimeImmutable();
     }
 
-    public function normalExplicit(): \DateTimeImmutable
+    public function normalExplicit(): \DateTimeImmutable // error: Leading-backslash reference "DateTimeImmutable" must be imported via a `use` statement instead of being inlined (RunIt T2.2).
     {
         return new \DateTimeImmutable();
     }
