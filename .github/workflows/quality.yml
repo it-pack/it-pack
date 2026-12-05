@@ -53,7 +53,7 @@ jobs:
         run: composer validate --strict && composer cs:check && composer analyse && composer test
 
       - name: Run PHPStan tool mutation testing
-        run: composer mutation -- --timeout=120
+        run: composer mutation
 
   quality:
     name: ${{ matrix.pkg }} (PHP ${{ matrix.php-version }})

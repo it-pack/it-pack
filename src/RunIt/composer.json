@@ -65,15 +65,6 @@
         "psr/http-server-handler": "PSR-15 execution middleware",
         "psr/log": "PSR-3 observation and logger integration"
     },
-    "repositories": [
-        {
-            "type": "path",
-            "url": "../../tools/phpstan",
-            "options": {
-                "symlink": true
-            }
-        }
-    ],
     "minimum-stability": "stable",
     "prefer-stable": true,
     "autoload": {
