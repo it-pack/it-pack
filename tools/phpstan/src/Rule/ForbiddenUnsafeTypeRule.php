@@ -8,8 +8,10 @@ use ItPack\ToolsPhpstan\Support\AbstractSrcRule;
 use ItPack\ToolsPhpstan\Support\TypeNode;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\ShouldNotHappenException;
 
 /**
  * Forbids the `resource` type in signatures and property types.
@@ -23,6 +25,9 @@ use PHPStan\Rules\RuleErrorBuilder;
  */
 final class ForbiddenUnsafeTypeRule extends AbstractSrcRule implements Rule
 {
+    /** @var class-string<Node> */
+    private string $nodeType;
+
     /**
      * @param class-string<Node> $nodeType
      */
@@ -32,8 +37,18 @@ final class ForbiddenUnsafeTypeRule extends AbstractSrcRule implements Rule
         $this->nodeType = $nodeType;
     }
 
-    /** @var class-string<Node> */
-    private string $nodeType;
+    private static function parameterName(Node\Param $param): string
+    {
+        $var = $param->var;
+
+        if (!$var instanceof Node\Expr\Variable) {
+            return '?';
+        }
+
+        $name = $var->name;
+
+        return is_string($name) ? $name : '?';
+    }
 
     /**
      * @return class-string<Node>
@@ -44,7 +59,9 @@ final class ForbiddenUnsafeTypeRule extends AbstractSrcRule implements Rule
     }
 
     /**
-     * @return list<\PHPStan\Rules\IdentifierRuleError>
+     * @return list<IdentifierRuleError>
+     *
+     * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
     {
@@ -80,18 +97,5 @@ final class ForbiddenUnsafeTypeRule extends AbstractSrcRule implements Rule
         }
 
         return [];
-    }
-
-    private static function parameterName(Node\Param $param): string
-    {
-        $var = $param->var;
-
-        if (!$var instanceof Node\Expr\Variable) {
-            return '?';
-        }
-
-        $name = $var->name;
-
-        return is_string($name) ? $name : '?';
     }
 }

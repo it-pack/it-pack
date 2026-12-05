@@ -29,15 +29,6 @@
     "suggest": {
         "psr/http-message": "Install to hash PSR-7 streams via ItPack\\HashIt\\Adapter\\PsrStreamHasher"
     },
-    "repositories": [
-        {
-            "type": "path",
-            "url": "../../tools/phpstan",
-            "options": {
-                "symlink": true
-            }
-        }
-    ],
     "autoload": {
         "psr-4": {
             "ItPack\\HashIt\\": "src/"

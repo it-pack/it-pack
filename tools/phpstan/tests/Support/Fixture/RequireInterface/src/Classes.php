@@ -1,4 +1,4 @@
-<?php
+<?php /** @noinspection PhpIllegalPsrClassPathInspection */
 
 declare(strict_types=1);
 
@@ -24,10 +24,10 @@ class Inherited extends Intermediate
 {
 }
 
-class ParentWithoutInterface
+class ParentWithoutInterface // error: Concrete class ParentWithoutInterface must implement an interface (RunIt M13.2).
 {
 }
 
-class Missing extends ParentWithoutInterface
+class Missing extends ParentWithoutInterface // error: Concrete class Missing must implement an interface (RunIt M13.2).
 {
 }

@@ -27,7 +27,7 @@ final class RequireReadonlyForArtifactRule extends AbstractSrcRule implements Ru
      *
      * @var list<string>
      */
-    private const ARTIFACT_INTERFACES = [
+    private const array ARTIFACT_INTERFACES = [
         'ItPack\RunIt\Contract\Domain\ExecutionInterface',
         'ItPack\RunIt\Contract\Domain\ActivityInterface',
         'ItPack\RunIt\Contract\Domain\MeasurementInterface',

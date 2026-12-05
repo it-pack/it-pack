@@ -7,8 +7,10 @@ namespace ItPack\ToolsPhpstan\Rule;
 use ItPack\ToolsPhpstan\Support\AbstractSrcRule;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\ShouldNotHappenException;
 
 /**
  * Assignment to a static property is forbidden mutable static state (RunIt
@@ -19,6 +21,9 @@ use PHPStan\Rules\RuleErrorBuilder;
  */
 final class NoMutableStaticAssignmentRule extends AbstractSrcRule implements Rule
 {
+    /** @var class-string<Node> */
+    private string $nodeType;
+
     /**
      * @param class-string<Node> $nodeType
      */
@@ -27,9 +32,6 @@ final class NoMutableStaticAssignmentRule extends AbstractSrcRule implements Rul
         parent::__construct($srcRoot);
         $this->nodeType = $nodeType;
     }
-
-    /** @var class-string<Node> */
-    private string $nodeType;
 
     /**
      * @return class-string<Node>
@@ -40,7 +42,9 @@ final class NoMutableStaticAssignmentRule extends AbstractSrcRule implements Rul
     }
 
     /**
-     * @return list<\PHPStan\Rules\IdentifierRuleError>
+     * @return list<IdentifierRuleError>
+     *
+     * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
     {

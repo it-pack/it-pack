@@ -12,6 +12,7 @@
         "codeception/codeception": "^5.0",
         "codeception/module-asserts": "^3.0",
         "friendsofphp/php-cs-fixer": "^3.95",
+        "headercat/phpstan-extension-ide-helper": "^2.4",
         "infection/codeception-adapter": "^0.4",
         "infection/infection": "^0.35.15",
         "nikic/php-parser": "^5.0",
