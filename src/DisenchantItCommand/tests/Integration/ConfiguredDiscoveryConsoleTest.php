@@ -12,6 +12,41 @@ use Tests\Support\ConsoleProcess;
 
 final class ConfiguredDiscoveryConsoleTest extends TestCase
 {
+    #[DataProvider('scopeCommands')]
+    #[\Codeception\Attribute\DataProvider('scopeCommands')]
+    public function testConfiguredLiteralExclusionAffectsDetectionCheckAndFix(string $command): void
+    {
+        $root = sys_get_temp_dir() . '/configured-scope-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $source = "<?php\nclass Example {\n public function value(): string { return 'private_token'; }\n}\n";
+        file_put_contents($root . '/a.php', $source);
+        file_put_contents(
+            $root . '/settings.json',
+            '{"version":1,"paths":["a.php"],"scope":{"excludeLiteralValues":["private_token"]},'
+                . '"output":{"format":"json"}}',
+        );
+        try {
+            [$exit, $stdout, $stderr] = ConsoleProcess::run($root, $command, '--config=settings.json');
+            self::assertSame(0, $exit, $command . ': ' . $stderr . $stdout);
+            $result = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($result);
+            self::assertSame([], $result['findings']);
+            self::assertSame([], $result['changes']);
+            self::assertStringNotContainsString('private_token', $stdout . $stderr);
+            self::assertSame($source, file_get_contents($root . '/a.php'));
+        } finally {
+            unlink($root . '/settings.json');
+            unlink($root . '/a.php');
+            rmdir($root);
+        }
+    }
+
+    /** @return array<string, array{string}> */
+    public static function scopeCommands(): array
+    {
+        return ['detect' => ['detect'], 'check' => ['check'], 'fix' => ['fix']];
+    }
+
     /** @throws JsonException */
     #[DataProvider('pathModes')]
     #[\Codeception\Attribute\DataProvider('pathModes')]

@@ -138,10 +138,11 @@ final class DisenchanterTest extends Unit
         $this->assertStringContainsString('interface SemConv', $result->semconvSource);
         $this->assertStringContainsString("public const string ADMIN_USER = 'admin-user';", $result->semconvSource);
 
-        // The class constant now aliases the registry, with a use import added,
-        // while the method bodies keep using self::.
-        $this->assertStringContainsString('use Generated\\SemConv;', $result->code);
-        $this->assertStringContainsString('private const string ADMIN_USER = SemConv::ADMIN_USER;', $result->code);
+        // The fully qualified alias avoids conflicts with existing imports.
+        $this->assertStringContainsString(
+            'private const string ADMIN_USER = \\Generated\\SemConv::ADMIN_USER;',
+            $result->code,
+        );
         $this->assertStringContainsString('self::ADMIN_USER', $result->code);
     }
 }

@@ -7,6 +7,7 @@ namespace ItPack\DisenchantIt\Adapter\Naming;
 use ItPack\DisenchantIt\Contract\Naming\DictionaryNameResolverInterface;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralInterface;
 use RuntimeException;
+use stdClass;
 
 /**
  * Dictionary-backed name resolver. Holds a literal-value → constant-name map and
@@ -16,11 +17,12 @@ use RuntimeException;
  * The map can be supplied inline ({@see create}) or loaded from a JSON file of
  * the form `{"literal value": "CONSTANT_NAME", ...}` ({@see fromFile}). Reading
  * a file is the only side effect and is acceptable for an adapter.
+ * JSON input must be an object with string values; other entries are rejected.
  */
 final readonly class DictionaryNameResolver implements DictionaryNameResolverInterface
 {
     /**
-     * @param array<string, string> $map literal value => explicit constant name
+     * @param array<array-key, string> $map literal value => explicit constant name
      */
     public function __construct(
         private array $map,
@@ -28,7 +30,7 @@ final readonly class DictionaryNameResolver implements DictionaryNameResolverInt
     }
 
     /**
-     * @param array<string, string> $map
+     * @param array<array-key, string> $map
      */
     public static function create(array $map): self
     {
@@ -42,17 +44,17 @@ final readonly class DictionaryNameResolver implements DictionaryNameResolverInt
         }
 
         $contents = file_get_contents($path);
-        $decoded = json_decode((string) /** @phpstan-ignore-next-line */ $contents, true, 512, JSON_THROW_ON_ERROR);
-        if (!is_array($decoded)) {
+        $decoded = json_decode((string) /** @phpstan-ignore-next-line */ $contents, false, 512, JSON_THROW_ON_ERROR);
+        if (!$decoded instanceof stdClass) {
             throw new RuntimeException("Naming dictionary must be a JSON object: {$path}");
         }
 
-        /** @var array<string, string> $map */
         $map = [];
-        foreach ($decoded as $key => $value) {
-            if (is_string($key) && is_string($value)) {
-                $map[$key] = $value;
+        foreach (get_object_vars($decoded) as $key => $value) {
+            if (!is_string($value)) {
+                throw new RuntimeException("Naming dictionary values must be strings: {$path}");
             }
+            $map[$key] = $value;
         }
 
         return new self($map);

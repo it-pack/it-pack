@@ -20,6 +20,7 @@ use ItPack\DisenchantItCommand\Command\UseCase\DetectionUseCase;
 use ItPack\DisenchantItCommand\Contract\SourceLimits;
 use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
+use ItPack\DisenchantItCommand\Factory\ScopeConfigurationFactory;
 use JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -54,6 +55,7 @@ final class DetectionParityTest extends TestCase
                 $root,
                 $root,
                 new ResultFactory('json'),
+                new ScopeConfigurationFactory(),
             )(new Request(CommandName::Detect, ['example.php'], format: 'json'));
             [$exit, $stdout, $stderr] = ConsoleProcess::run($root, 'detect', '--format=json', 'example.php');
 
@@ -164,6 +166,7 @@ final class DetectionParityTest extends TestCase
                 $root,
                 $root,
                 new ResultFactory('json'),
+                new ScopeConfigurationFactory(),
             )($request);
             [$exit, $stdout, $stderr] = ConsoleProcess::run($root, 'detect', '--format=json', 'a.php', 'b.php');
 

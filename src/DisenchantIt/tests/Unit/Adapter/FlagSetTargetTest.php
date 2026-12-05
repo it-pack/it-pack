@@ -162,6 +162,18 @@ final class FlagSetTargetTest extends Unit
         $this->assertSame(TargetKind::FlagSet, $composite->build($group)->kind);
     }
 
+    public function testCompositeCanDisableFlagSets(): void
+    {
+        $composite = PromotionTargetFactory::create(flagSets: false, backedEnums: false)->build();
+        $group = $this->flagGroup(
+            $this->flagOccurrence(1, 5),
+            $this->flagOccurrence(2, 6),
+        );
+
+        $this->expectException(\ItPack\DisenchantIt\Exception\MixedConstantGroupException::class);
+        $composite->build($group);
+    }
+
     public function testSupportsFalseWhenNoSharedNamingContext(): void
     {
         $this->assertFalse($this->target()->supports($this->flagGroup(
@@ -219,5 +231,23 @@ final class FlagSetTargetTest extends Unit
 
         // Second pass must not change the already-rewritten source.
         $this->assertSame($rewritten, $disenchanter->rewrite($rewritten));
+    }
+
+    public function testDisenchanterFactoryCanDisableFlagPromotion(): void
+    {
+        $code = <<<'PHP'
+            <?php
+            final class Widget
+            {
+                public function permissions(): int
+                {
+                    $mode = 2 | 4 | 8;
+                    return $mode;
+                }
+            }
+            PHP;
+
+        $this->expectException(\ItPack\DisenchantIt\Exception\MixedConstantGroupException::class);
+        DisenchanterFactory::create(flagSets: false, backedEnums: false)->build()->rewrite($code);
     }
 }

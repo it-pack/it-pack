@@ -75,28 +75,27 @@ final class DictionaryNameResolverTest extends Unit
         }
     }
 
-    public function testFromFileArrayYieldsEmptyMap(): void
+    public function testFromFileRejectsArray(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'dict');
         file_put_contents($path, '[1, 2, 3]');
 
         try {
-            $resolver = DictionaryNameResolver::fromFile($path);
-            $this->assertNull($resolver->resolve($this->literal('admin')));
+            $this->expectException(RuntimeException::class);
+            DictionaryNameResolver::fromFile($path);
         } finally {
             unlink($path);
         }
     }
 
-    public function testFromFileIgnoresNonStringEntries(): void
+    public function testFromFileRejectsNonStringEntries(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'dict');
         file_put_contents($path, (string) json_encode(['admin' => 'ADMIN', 'num' => 5]));
 
         try {
-            $resolver = DictionaryNameResolver::fromFile($path);
-            $this->assertSame('ADMIN', $resolver->resolve($this->literal('admin')));
-            $this->assertNull($resolver->resolve($this->literal('num')));
+            $this->expectException(RuntimeException::class);
+            DictionaryNameResolver::fromFile($path);
         } finally {
             unlink($path);
         }

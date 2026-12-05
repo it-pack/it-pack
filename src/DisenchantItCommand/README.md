@@ -129,6 +129,11 @@ field it actually supplies; omitted values retain the lower-priority value.
 | `paths`                       | `src`      | replacement list | none                         | positional replacement list  |
 | `exclude`                     | empty list | replacement list | none                         | `--exclude` replacement list |
 | `minOccurrences`              | `1`        | integer          | `DISENCHANT_MIN_OCCURRENCES` | none                         |
+| `scope.includePaths`           | empty list | glob list        | none                         | none                         |
+| `scope.excludePaths`           | empty list | glob list        | none                         | none                         |
+| `scope.excludeLiteralValues`  | empty list | string list      | none                         | none                         |
+| `scope.ignoreTests`            | `false`    | boolean          | none                         | none                         |
+| `scope.maxHeredocBodyChars`    | `4096`     | integer          | none                         | none                         |
 | `promotion.fqcn`              | `false`    | boolean          | none                         | none                         |
 | `output.format`               | `text`     | `text` or `json` | none                         | `--format`                   |
 | `output.includeSourceDetails` | `false`    | boolean          | none                         | none                         |
@@ -142,6 +147,22 @@ field it actually supplies; omitted values retain the lower-priority value.
 
 `--format` selects console rendering; it is not part of the resolver's CLI layer.
 The schema requires file `version: 1`; this is not a separately overridable setting.
+
+Scope path globs are matched by the SDK against root-relative source paths after
+discovery. They do not change discovery itself. A heredoc limit of zero is
+unlimited; positive limits are capped at 1,000,000 bytes. Scope lists and their
+values are redacted in configuration explanations. Namespace filters are not
+available. These semantics were verified against the local SDK checkout; compatibility
+with the released versions permitted by the dependency constraint has not been verified.
+
+### SemConv Configuration
+
+The configuration accepts `semconv.enabled` and `semconv.path`; they default to
+`false` and `null`. A non-null path in a configuration file is resolved relative to
+that file's directory and must satisfy the path and discovery-root restrictions below.
+Configuration validation alone does not establish that a command supports the setting:
+the current detection and source-operation validators reject `semconv.enabled: true`.
+In particular, configuring a path does not itself generate or write a registry.
 
 For `check` and `fix`, including dry runs, the standard application factory injects a
 syntax verifier even when `verification.syntax` is `false`, so proposed changes are
@@ -174,6 +195,16 @@ characters, backslashes and colons are rejected. Empty lists replace lower-prior
 lists; an omitted list leaves the lower-priority value intact. Schema acceptance of
 promotion, verification or SemConv settings does not mean all operations support
 those settings.
+
+**Promotion safety limitation:** `check`, dry-run and `fix` currently use the SDK's
+default promotion targets. These include backed-enum promotion, which can replace
+scalar usages with enum case objects and change program behavior. The command does
+not yet provide independent flag-set or backed-enum controls; `promotion.fqcn` only
+controls FQCN conversion. Review proposed changes carefully and do not use `fix`
+where this behavior is unacceptable. The local SDK has independent target switches,
+but published SDK 1.3.0 does not; the command's `^1.3` dependency is not a safe
+release boundary for relying on those switches.
+
 The invocation directory and generated default `src` path are subject to the same
 path validation and byte limit even when an explicit path list replaces the default.
 
@@ -231,6 +262,31 @@ application status and lists the paths that were applied, so callers can tell wh
 changed on disk. Apply failures also include a stage-specific diagnostic without file
 paths or source contents.
 
+### Checkpoint And Recovery
+
+Multi-file fixes are not atomic and have no journal or automatic rollback. Before a
+fix, identify all potentially affected source files and any registry destination. If
+exact recovery matters, create and verify a separate checkpoint of their complete
+pre-fix state, including file contents, existence and relevant permissions. Include
+tracked files with staged or unstaged changes, untracked files, and ignored files;
+also record destinations that do not yet exist. A full file backup outside the scan
+tree is one option. A Git commit or stash can preserve tracked and untracked work as
+appropriate, but ordinary stashes do not include ignored files; back those up
+separately. Preserve the index separately if its staged state must be recovered.
+A clean tracked working tree is not a substitute for checking untracked and ignored
+files. Inspect `git status --short --untracked-files=all` and
+`git status --short --ignored` as applicable before making the checkpoint.
+
+After a failure or interruption, stop further edits and inspect the working tree,
+the checkpoint and any reported applied paths before restoring anything. Reports may
+not describe every effect after an interruption; compare the actual files with the
+checkpoint. Restore only the intended affected paths from the checkpoint, including
+their prior contents and permissions, and carefully remove a newly created file only
+after confirming it did not exist before the fix and contains no later work. Restore
+staged state separately if needed, then inspect the diff and status again. Avoid a
+blanket reset, clean, or stash application that could overwrite unrelated or prior
+work. Run the project's checks after recovery or a subsequent fix.
+
 [`schema/detection-report.schema.json`](schema/detection-report.schema.json) describes
 the provisional version 1 `detect --format=json` stdout report only. It covers current
 successful and failed detection results, not programmatic results, other commands,
@@ -266,12 +322,25 @@ The command API is organized under `Command\Request`, `Command\Report`,
 `Command\UseCase`, and `Command\Dispatch`; earlier flat `Command` class names
 are no longer provided. Console command names and options are unchanged.
 `ResultFactory` requires an output format at construction, and its result-building
-methods use that format rather than accepting one per result. Direct use-case
-consumers must inject a preconfigured `ResultFactoryInterface`; the SDK application
-factory handles format selection for its own command invocations. These constructor
-and factory-method changes are incompatible with earlier programmatic callers.
-The SDK factory accepts an optional execution recorder; without one the SDK supplies
-its no-op recorder. Full optional RunIt integration is not yet implemented.
+methods `build()` and `withDiagnosticCodes()` accept an optional per-result format.
+A supplied format overrides the constructor format on the normal path, and the
+constructor format is the fallback when none is supplied; the diagnostic-overflow
+branch of `build()` honors the same per-result format. Direct use-case consumers
+must inject a preconfigured `ResultFactoryInterface`; the SDK application factory
+handles format selection for its own command invocations. These constructor and
+factory-method changes are incompatible with earlier programmatic callers: callers
+that need a per-result format should pass it to `build()` or `withDiagnosticCodes()`
+instead of constructing a separate factory, while callers that relied on the
+constructor format alone continue to work unchanged. The SDK factory accepts an
+optional execution recorder; without one the SDK supplies its no-op recorder. Full
+optional RunIt integration is not yet implemented.
+
+An omitted `scope.maxHeredocBodyChars` now falls back to the documented default of
+`4096` (the SDK's `DisenchantScopeInterface::DEFAULT_MAX_HEREDOC_BODY_CHARS`),
+matching the configuration reference and `config:explain` output. Earlier programmatic
+builds that omitted the field silently collected heredoc bodies of any size (`0`,
+unlimited); rely on the default cap or set the field explicitly. An explicitly
+supplied value, including `0` for unlimited, is preserved.
 
 `composer lint:complexity` checks every function, method, closure and arrow function
 under `src/Command/`, recursively, with a maximum cyclomatic complexity of 5. Each

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Command\UseCase;
 
 use InvalidArgumentException;
+use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
 use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
 use ItPack\DisenchantItCommand\Command\Report\Change;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
@@ -16,7 +17,7 @@ use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
 use Throwable;
 use ValueError;
 
-final readonly class FixUseCase implements UseCaseInterface
+final class FixUseCase implements UseCaseInterface
 {
     use SourceUseCaseSupport;
 
@@ -29,13 +30,13 @@ final readonly class FixUseCase implements UseCaseInterface
         if ($resolved instanceof ResultInterface) {
             return $resolved;
         }
-        [$configuration, $fqcn, $minimum, $verifySyntax] = $resolved;
+        [$configuration, $scope, $minimum, $verifySyntax] = $resolved;
         $sources = $this->readSources($request, $configuration);
         if ($sources instanceof ResultInterface) {
             return $sources;
         }
 
-        return $this->planAndApply($sources, $fqcn, $minimum, $verifySyntax, $request->dryRun === true);
+        return $this->planAndApply($sources, $scope, $minimum, $verifySyntax, $request->dryRun === true);
     }
 
     private function validateRequest(RequestInterface $request): void
@@ -55,12 +56,12 @@ final readonly class FixUseCase implements UseCaseInterface
      */
     private function planAndApply(
         array $sources,
-        bool $fqcn,
+        DisenchantScopeInterface $scope,
         int $minimum,
-        bool $verifySyntax,
+        mixed $verifySyntax,
         bool $dryRun,
     ): ResultInterface {
-        $planned = $this->planSources($sources, $fqcn, $minimum);
+        $planned = $this->planSources($sources, $scope, $minimum);
         if ($planned instanceof ResultInterface) {
             return $planned;
         }
@@ -74,9 +75,9 @@ final readonly class FixUseCase implements UseCaseInterface
      * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
      */
-    private function verifyAndApply(array $planned, bool $verifySyntax, bool $dryRun, array $sources): ResultInterface
+    private function verifyAndApply(array $planned, mixed $verifySyntax, bool $dryRun, array $sources): ResultInterface
     {
-        $verification = $this->verifyProposed($planned['proposed'], $verifySyntax);
+        $verification = $this->verifyProposed($planned['proposed'], (bool) $verifySyntax);
         if ($verification instanceof ResultInterface) {
             return $verification;
         }
@@ -93,8 +94,11 @@ final readonly class FixUseCase implements UseCaseInterface
      * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
      */
-    private function applyPlan(array $sources, array $planned, VerificationStatus $verification): ResultInterface
-    {
+    private function applyPlan(
+        array $sources,
+        array $planned,
+        VerificationStatus $verification,
+    ): ResultInterface {
         $outcome = $this->applyProposed($sources, $planned['proposed']);
         if ($outcome['failure'] === null) {
             return $this->buildResult(
@@ -114,8 +118,10 @@ final readonly class FixUseCase implements UseCaseInterface
      * @param array<string, string> $proposed
      * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}
      */
-    private function applyProposed(array $sources, array $proposed): array
-    {
+    private function applyProposed(
+        array $sources,
+        array $proposed,
+    ): array {
         $applied = [];
         foreach ($proposed as $relativePath => $rewritten) {
             if ($this->interrupted()) {

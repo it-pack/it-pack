@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantIt\Contract\SemConv;
 
+use ItPack\DisenchantIt\Contract\Reporting\ExecutionRecorderInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\ConstantPlacementInterface;
 
 /**
@@ -16,5 +17,5 @@ interface SemConvAliasRewriterInterface
     /**
      * @param list<ConstantPlacementInterface> $placements
      */
-    public function rewrite(string $code, array $placements): string;
+    public function rewrite(string $code, array $placements, ?ExecutionRecorderInterface $recorder = null): string;
 }

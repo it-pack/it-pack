@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace ItPack\DisenchantIt\Factory;
 
 use ItPack\DisenchantIt\Adapter\Grouping\ClosedSetDetector;
-use ItPack\DisenchantIt\Adapter\Naming\ConstantNameGenerator;
 use ItPack\DisenchantIt\Adapter\Naming\ConstantNameResolver;
-use ItPack\DisenchantIt\Adapter\Naming\NumericNameGenerator;
 use ItPack\DisenchantIt\Adapter\Reporting\NullExecutionRecorder;
 use ItPack\DisenchantIt\Adapter\Rewriting\LineBasedRewriter;
 use ItPack\DisenchantIt\Adapter\SemConv\SemConvAliasRewriter;
@@ -27,6 +25,7 @@ use ItPack\DisenchantIt\ValueObject\Naming\NamePolicy;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
 use ItPack\DisenchantIt\ValueObject\SemConv\SemConvConfig;
+use PhpParser\ParserFactory;
 
 /**
  * Composition root for the detection + placement (+ SemConv) orchestrator.
@@ -54,6 +53,8 @@ final readonly class DisenchanterFactory implements DisenchanterFactoryInterface
         private ?ExecutionRecorderInterface $recorder = null,
         // @phpstan-ignore shipmonk.deadProperty.neverRead
         private ?VerificationObserverInterface $observer = null,
+        private ?NamePolicy $namePolicy = null,
+        private ?DictionaryNameResolverInterface $dictionary = null,
     ) {
     }
 
@@ -64,6 +65,8 @@ final readonly class DisenchanterFactory implements DisenchanterFactoryInterface
         ?DictionaryNameResolverInterface $dictionary = null,
         ?SemConvStoreInterface $semconvStore = null,
         ?VerificationObserverInterface $observer = null,
+        bool $flagSets = true,
+        bool $backedEnums = true,
     ): self {
         return self::createWithScope(
             DisenchantScope::default()->withConvertFqcnToClassConst($convertFqcnToClassConst),
@@ -72,6 +75,8 @@ final readonly class DisenchanterFactory implements DisenchanterFactoryInterface
             $dictionary,
             $semconvStore,
             $observer,
+            $flagSets,
+            $backedEnums,
         );
     }
 
@@ -82,18 +87,30 @@ final readonly class DisenchanterFactory implements DisenchanterFactoryInterface
         ?DictionaryNameResolverInterface $dictionary = null,
         ?SemConvStoreInterface $semconvStore = null,
         ?VerificationObserverInterface $observer = null,
+        bool $flagSets = true,
+        bool $backedEnums = true,
     ): self {
         $semconvConfig = new SemConvConfig();
 
+        $parser = new ParserFactory()->createForNewestSupportedVersion();
+
         return new self(
             DetectorFactory::createWithScope($scope),
-            PromotionTargetFactory::create($scope->isConvertFqcnToClassConst(), $namePolicy, $dictionary),
+            PromotionTargetFactory::create(
+                $scope->isConvertFqcnToClassConst(),
+                $namePolicy,
+                $dictionary,
+                $flagSets,
+                $backedEnums,
+            ),
             new LineBasedRewriter(),
-            new SemConvCollector($semconvConfig, $semconvStore),
-            new SemConvAliasRewriter($semconvConfig),
+            new SemConvCollector($semconvConfig, $semconvStore, $parser),
+            new SemConvAliasRewriter($semconvConfig, $parser),
             new ClosedSetDetector(),
             $recorder,
             $observer,
+            $namePolicy,
+            $dictionary,
         );
     }
 
@@ -103,10 +120,7 @@ final readonly class DisenchanterFactory implements DisenchanterFactoryInterface
             $this->detectors->build(),
             $this->detectors->buildFilter(),
             $this->detectors->buildGrouper(),
-            new ConstantNameResolver(
-                ConstantNameGenerator::create(),
-                NumericNameGenerator::create(),
-            ),
+            ConstantNameResolver::create($this->namePolicy, $this->dictionary),
             $this->promotion->build(),
             $this->rewriter,
             $this->semconvCollector,

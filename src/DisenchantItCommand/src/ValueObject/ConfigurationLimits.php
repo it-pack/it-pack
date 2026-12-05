@@ -20,6 +20,8 @@ interface ConfigurationLimits
 
     public const int LIST_MAX_ITEMS = 1000;
 
+    public const int MAX_HEREDOC_BODY_CHARS = 1000000;
+
     public const int MIN_OCCURRENCES_MIN = 1;
 
     public const int MIN_OCCURRENCES_MAX = 999999;

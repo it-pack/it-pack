@@ -7,7 +7,9 @@ namespace ItPack\DisenchantIt\Tests\Unit\Adapter;
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Naming\ConstantNameResolver;
 use ItPack\DisenchantIt\Adapter\Rewriting\ClassConstantTarget;
+use ItPack\DisenchantIt\Exception\MixedConstantGroupException;
 use ItPack\DisenchantIt\Factory\ConstantPlacementFactory;
+use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use ItPack\DisenchantIt\ValueObject\Candidate\Candidate;
 use ItPack\DisenchantIt\ValueObject\Candidate\GroupedCandidate;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
@@ -104,5 +106,66 @@ final class ClassConstantTargetTest extends Unit
         $this->assertSame([], $artifact->insertions);
         $this->assertSame([], $artifact->replacements);
         $this->assertSame([], $artifact->placements);
+    }
+
+    public function testDistinctValuesCannotShareOneConstant(): void
+    {
+        $target = $this->target();
+        $first = $this->candidateInClasses(['Order'])->occurrences[0];
+        $second = new StringLiteral(
+            value: 'closed',
+            line: 11,
+            role: LiteralRole::Unclassified,
+            className: 'Order',
+            methodName: 'f',
+            raw: "'closed'",
+            namingContext: new NamingContext(variableName: 'status'),
+        );
+        $group = new GroupedCandidate(new Candidate($first->value, 'STATUS', [$first, $second]), true, 'status');
+
+        $this->assertTrue($target->supports($group));
+        $this->expectException(MixedConstantGroupException::class);
+        $target->build($group);
+    }
+
+    public function testDifferentScalarKindsCannotShareOneConstant(): void
+    {
+        $target = $this->target();
+        $first = $this->candidateInClasses(['Order'])->occurrences[0];
+        $second = new StringLiteral(
+            value: $first->value,
+            line: 11,
+            role: LiteralRole::Unclassified,
+            className: 'Invoice',
+            methodName: 'f',
+            kind: 'int',
+            raw: '1',
+        );
+        $group = new GroupedCandidate(new Candidate($first->value, 'STATUS', [$first, $second]));
+
+        $this->expectException(MixedConstantGroupException::class);
+        $target->build($group);
+    }
+
+    public function testClosedSetWithoutEnumOrFlagsFailsBeforeRewriting(): void
+    {
+        $code = <<<'PHP'
+            <?php
+            class Order
+            {
+                public function status(bool $open): string
+                {
+                    $status = 'new';
+                    if (!$open) {
+                        $status = 'closed';
+                    }
+                    return $status;
+                }
+            }
+            PHP;
+        $disenchanter = DisenchanterFactory::create(flagSets: false, backedEnums: false)->build();
+
+        $this->expectException(MixedConstantGroupException::class);
+        $disenchanter->rewrite($code);
     }
 }

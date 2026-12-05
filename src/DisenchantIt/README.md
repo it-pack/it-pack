@@ -78,8 +78,8 @@ The work splits into two independent halves that are composed by the caller.
 - The **SemConv pattern** (OpenTelemetry-SemConv-inspired) layers on a shared,
   dependency-free `interface` that collects the same constants from across the whole
   scanned tree. Each class's local constant is then *aliased through* to the shared
-  value (`private const string PATH = SemConv::PATH;` for strings,
-  `private const int MASK = SemConv::MASK;` for detected numbers) — existing
+  value (`private const string PATH = \Generated\SemConv::PATH;` for strings,
+  `private const int MASK = \Generated\SemConv::MASK;` for detected numbers) — existing
   `self::PATH` call sites keep working unchanged; only the declaration line changes.
 
 ## Intended usage (library)
@@ -146,7 +146,25 @@ entry points reject non-empty namespace lists. Path filters use `fnmatch` on the
 provided relative path; a missing path is treated as an empty string. The
 documented zero heredoc limit currently does not behave as unlimited; use a
 positive limit until that separate issue is resolved. Scope does not configure
-naming parity, promotion target selection beyond FQCN, or SemConv planning.
+naming policies, other promotion targets, or SemConv planning.
+
+The local `DisenchanterFactory::create()` and `createWithScope()` factories also
+accept named `flagSets` and `backedEnums` boolean arguments. Both default to `true`,
+preserving the existing target order; set either to `false` to omit that target and
+allow the remaining targets to handle matching candidates. `PromotionTargetFactory`
+offers the same options. These arguments are not available in the published 1.3.0
+SDK. Backed-enum promotion replaces scalar usages with enum cases, so consumers must
+assess compatibility with their code before using it. Disabling these targets does not
+guarantee every candidate can be rewritten: the local class-constant fallback throws
+`MixedConstantGroupException` for groups containing different values or kinds rather
+than replacing them with one value. Identifier validation does not detect name
+collisions; review generated changes and run the target project's tests.
+
+The local SemConv collector validates a restricted existing registry shape and
+regenerates its source; it does not promise to preserve comments or arbitrary
+user-authored content. Keep a separate checkpoint of registry files before merging.
+These local changes and the factory options require a compatible future SDK release;
+the CLI still rejects SemConv source operations pending guarded multi-file integration.
 
 ## Architecture (direction of travel)
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ItPack\DisenchantIt\Tests\Unit;
 
 use Codeception\Test\Unit;
+use InvalidArgumentException;
 use ItPack\DisenchantIt\Adapter\Naming\ConstantNameResolver;
 use ItPack\DisenchantIt\Adapter\Naming\DictionaryNameResolver;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory;
@@ -86,5 +87,27 @@ final class Phase5NamingPolicyTest extends Unit
 
         $this->assertStringContainsString("private const string APP_ADMIN_ACCOUNT = 'admin-user';", $rewritten);
         $this->assertStringContainsString('self::APP_ADMIN_ACCOUNT', $rewritten);
+    }
+
+    /** @dataProvider invalidNames */
+    public function testInvalidResolvedNamesAreRejected(string $name): void
+    {
+        $resolver = ConstantNameResolver::create(dictionary: DictionaryNameResolver::create(['admin' => $name]));
+
+        $this->expectException(InvalidArgumentException::class);
+        $resolver->resolve($this->stringLiteral('admin'));
+    }
+
+    public static function invalidNames(): array
+    {
+        return [[''], ['1NAME'], ['BAD-NAME'], ['NAME;'], ['class'], ['CLASS']];
+    }
+
+    public function testInvalidPolicyOutputIsRejected(): void
+    {
+        $resolver = ConstantNameResolver::create(policy: new NamePolicy(prefix: 'bad-'));
+
+        $this->expectException(InvalidArgumentException::class);
+        $resolver->resolve($this->stringLiteral('admin'));
     }
 }

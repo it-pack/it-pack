@@ -5,30 +5,24 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Command\UseCase;
 
 use Closure;
-use InvalidArgumentException;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
-use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
+use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
 use ItPack\DisenchantItCommand\Command\Report\Change;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactoryInterface;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Report\VerificationStatus;
-use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
-use ItPack\DisenchantItCommand\Contract\DiscoveryEmptyException;
-use ItPack\DisenchantItCommand\Contract\InputLimitException;
-use ItPack\DisenchantItCommand\Contract\PathException;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryFactoryInterface;
+use ItPack\DisenchantItCommand\Contract\ScopeConfigurationFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\SourceLimits;
 use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
 use ItPack\DisenchantItCommand\Contract\SyntaxVerifierInterface;
 use ItPack\DisenchantItCommand\Contract\VerificationException;
 use ItPack\DisenchantItCommand\ValueObject\RelativePathPolicy;
-use RuntimeException;
 use Throwable;
-use ValueError;
 
 /**
  * Shared read-and-plan pipeline for the source use cases (check, fix).
@@ -40,95 +34,43 @@ use ValueError;
  */
 trait SourceUseCaseSupport
 {
+    use BaseUseCaseSupport;
+
     /** @param array<string, string> $environment */
     public function __construct(
-        private readonly ConfigurationResolverInterface $resolver,
-        private readonly ResolvedSourceDiscoveryFactoryInterface $discoveryFactory,
-        private readonly SourceReaderInterface $reader,
-        private readonly ScopedDisenchanterFactoryInterface $detectorFactory,
-        private readonly string $root,
-        private readonly string $directory,
-        private readonly ResultFactoryInterface $resultFactory,
-        private readonly array $environment = [],
-        private readonly SourceLimits $limits = new SourceLimits(),
-        private readonly ?SyntaxVerifierInterface $verifier = null,
-        private readonly ?Closure $interrupt = null,
+        private ConfigurationResolverInterface $resolver,
+        private ResolvedSourceDiscoveryFactoryInterface $discoveryFactory,
+        private SourceReaderInterface $reader,
+        private ScopedDisenchanterFactoryInterface $detectorFactory,
+        private string $root,
+        private string $directory,
+        private ResultFactoryInterface $resultFactory,
+        private ScopeConfigurationFactoryInterface $scopeConfigurationFactory,
+        private array $environment = [],
+        private SourceLimits $limits = new SourceLimits(),
+        private ?SyntaxVerifierInterface $verifier = null,
+        private ?Closure $interrupt = null,
     ) {
     }
 
-    /**
-     * @return array{array{values: array<string, mixed>, origins: array<string, string>}, bool, int, bool}|ResultInterface
-     */
-    private function resolveConfiguration(RequestInterface $request): array|ResultInterface
+    protected function getConfigurationValidator(): ConfigurationValidatorInterface
     {
-        try {
-            $configuration = $this->resolver->resolve(
-                $this->directory,
-                $request->config,
-                $this->environment,
-                $request->paths,
-                $request->excludes,
-            );
-            [, $fqcn, $minimum, $verifySyntax] = new SourceConfigurationValidator()->validate(
-                $configuration['values'],
-            );
-            return [$configuration, $fqcn, $minimum, $verifySyntax];
-        } catch (InvalidArgumentException | ValueError) {
-            return $this->failure(Status::Invalid, DiagnosticCode::ConfigInvalid);
-        } catch (RuntimeException) {
-            return $this->failure(Status::Failed, DiagnosticCode::ConfigRead);
-        } catch (Throwable) {
-            return $this->failure(Status::Failed, DiagnosticCode::Internal);
-        }
-    }
-
-    /**
-     * @param array{values: array<string, mixed>, origins: array<string, string>} $configuration
-     * @return array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}>|ResultInterface
-     */
-    private function readSources(
-        RequestInterface $request,
-        array $configuration,
-    ): array|ResultInterface {
-        try {
-            $configDirectory = $this->configDirectory($request->config);
-            $paths = $this->discoveryFactory->build(
-                $this->root,
-                $this->limits->maxFiles,
-                $this->limits->maxFileBytes,
-                $this->limits->maxTotalBytes,
-                $this->limits->maxEntries,
-            )->discover(
-                $configuration,
-                $this->root,
-                $this->directory,
-                $configDirectory,
-            );
-            return $this->reader->read($paths, $this->limits->maxFileBytes, $this->limits->maxTotalBytes);
-        } catch (PathException) {
-            return $this->failure(Status::Failed, DiagnosticCode::PathInvalid);
-        } catch (DiscoveryEmptyException) {
-            return $this->failure(Status::Failed, DiagnosticCode::DiscoveryEmpty);
-        } catch (InputLimitException) {
-            return $this->failure(Status::Failed, DiagnosticCode::InputLimit);
-        } catch (Throwable) {
-            return $this->failure(Status::Failed, DiagnosticCode::Internal);
-        }
+        return new SourceConfigurationValidator();
     }
 
     /**
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
      * @return array{changes: list<Change>, files: int, proposed: array<string, string>}|ResultInterface
      */
-    private function planSources(array $sources, bool $fqcn, int $minimum): array|ResultInterface
+    private function planSources(array $sources, DisenchantScopeInterface $scope, int $minimum): array|ResultInterface
     {
         try {
-            $scope = new DisenchantScope(convertFqcnToClassConst: $fqcn);
             $disenchanter = $this->detectorFactory->buildWithScope($scope);
             $changes = [];
             /** @var array<string, string> $proposed */
             $proposed = [];
             $files = 0;
+            ksort($sources, SORT_STRING);
             foreach ($sources as $relativePath => $source) {
                 $rewritten = $this->rewriteSource($relativePath, $source, $minimum, $disenchanter);
                 if ($rewritten instanceof ResultInterface) {
@@ -177,13 +119,6 @@ trait SourceUseCaseSupport
         } catch (Throwable) {
             return $this->failure(Status::Failed, DiagnosticCode::ParseFailed);
         }
-    }
-
-    private function configDirectory(?string $configFile): string
-    {
-        return $configFile === null ? $this->directory : dirname(
-            str_starts_with($configFile, '/') ? $configFile : $this->directory . '/' . $configFile,
-        );
     }
 
     private function validSourcePath(string $path): bool
@@ -245,17 +180,41 @@ trait SourceUseCaseSupport
         return VerificationStatus::Passed;
     }
 
+    /**
+     * Build a failure result with optional verification status and format.
+     * Supports calls with:
+     * - failure(Status, DiagnosticCode)
+     * - failure(Status, DiagnosticCode, VerificationStatus)
+     * - failure(Status, DiagnosticCode, string $format)
+     * - failure(Status, DiagnosticCode, string $format, VerificationStatus)
+     */
     private function failure(
         Status $status,
         DiagnosticCode $code,
-        VerificationStatus $verification = VerificationStatus::NotAttempted,
+        mixed $third = null,
+        mixed $fourth = null,
     ): ResultInterface {
+        $format = null;
+        $verification = VerificationStatus::NotAttempted;
+
+        if ($third instanceof VerificationStatus) {
+            $verification = $third;
+        } elseif (is_string($third)) {
+            $format = $third;
+            if ($fourth instanceof VerificationStatus) {
+                $verification = $fourth;
+            }
+        } elseif ($fourth instanceof VerificationStatus) {
+            $verification = $fourth;
+        }
+
         return $this->resultFactory->withDiagnosticCodes(
             self::COMMAND,
             $status,
             false,
             diagnostics: [$code],
             verification: $verification,
+            format: $format,
         );
     }
 }

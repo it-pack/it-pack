@@ -138,4 +138,51 @@ final class NumericDetectionTest extends Unit
         $this->assertContains('DURATION_MS', $numericNames);
         $this->assertCount(2, $numericNames, 'distinct hints keep distinct candidates');
     }
+
+    public function testFloatIdentityIsIndependentOfPrecisionAndPreservesRawTokens(): void
+    {
+        $precision = ini_get('precision');
+        $serializePrecision = ini_get('serialize_precision');
+        ini_set('precision', '3');
+        ini_set('serialize_precision', '3');
+
+        try {
+            $numbers = $this->numbers($this->scan(<<<'PHP'
+                <?php class C { function f(): void {
+                    $ratio = 1.0000000000000002;
+                    $ratio = 1.0000000000000004;
+                    $ratio = 1.000_000_000_000_000_2e0;
+                } }
+                PHP));
+
+            $this->assertCount(3, $numbers);
+            $this->assertNotSame($numbers[0]->value, $numbers[1]->value);
+            $this->assertSame($numbers[0]->value, $numbers[2]->value);
+            $this->assertSame('1.0000000000000002', $numbers[0]->raw);
+            $this->assertSame('1.000_000_000_000_000_2e0', $numbers[2]->raw);
+            $this->assertSame(1.0000000000000002, (float) $numbers[0]->value);
+            $this->assertSame(1.0000000000000004, (float) $numbers[1]->value);
+        } finally {
+            if ($precision !== false) {
+                ini_set('precision', $precision);
+            }
+            if ($serializePrecision !== false) {
+                ini_set('serialize_precision', $serializePrecision);
+            }
+        }
+    }
+
+    public function testAdjacentFloatsAreNotGroupedTogether(): void
+    {
+        $code = <<<'PHP'
+            <?php class C { function f(): void {
+                $ratio = 1.0000000000000002;
+                $ratio = 1.0000000000000004;
+            } }
+            PHP;
+
+        $candidates = array_values(DisenchanterFactory::create()->build()->detect($code));
+        $this->assertCount(2, $candidates);
+        $this->assertNotSame($candidates[0]->value, $candidates[1]->value);
+    }
 }

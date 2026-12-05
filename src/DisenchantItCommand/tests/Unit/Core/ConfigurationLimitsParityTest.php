@@ -77,6 +77,16 @@ final class ConfigurationLimitsParityTest extends TestCase
         /** @var array<int, array<string, mixed>> $semconvPath */
         $semconvPath = $semconvPathDefinition['anyOf'];
         self::assertSame(ConfigurationLimits::PATH_MAX_BYTES, $semconvPath[1]['maxLength']);
+
+        /** @var array<string, mixed> $scope */
+        $scope = $properties['scope'];
+        /** @var array<string, mixed> $scopeProperties */
+        $scopeProperties = $scope['properties'];
+        self::assertSame(
+            ConfigurationLimits::MAX_HEREDOC_BODY_CHARS,
+            $this->bound($scopeProperties, 'maxHeredocBodyChars', 'maximum'),
+        );
+        self::assertSame(0, $this->bound($scopeProperties, 'maxHeredocBodyChars', 'minimum'));
     }
 
     /** @return array<string, array{0: string}> */

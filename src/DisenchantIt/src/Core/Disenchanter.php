@@ -147,7 +147,7 @@ final readonly class Disenchanter implements DisenchanterInterface
         $this->record('disenchant.it.semconv.collect.v1');
 
         // Step 5: alias each local constant's value at the registry constant.
-        $aliased = $this->aliasRewriter->rewrite($rewritten, $placements);
+        $aliased = $this->aliasRewriter->rewrite($rewritten, $placements, $this->recorder);
         $this->record('disenchant.it.semconv.alias.v1');
 
         $this->record('disenchant.it.snapshot.v1', [

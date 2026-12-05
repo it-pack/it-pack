@@ -27,6 +27,7 @@ interface ResultFactoryInterface
         array $changes = [],
         ?ConfigurationExplanationInterface $configuration = null,
         array $appliedPaths = [],
+        ?string $format = null,
     ): ResultInterface;
 
     /**
@@ -48,5 +49,6 @@ interface ResultFactoryInterface
         array $changes = [],
         ?ConfigurationExplanationInterface $configuration = null,
         array $appliedPaths = [],
+        ?string $format = null,
     ): ResultInterface;
 }

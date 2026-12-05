@@ -12,6 +12,7 @@ use ItPack\DisenchantIt\Exception\SemConvCollisionException;
 use ItPack\DisenchantIt\ValueObject\Rewrite\ConstantPlacement;
 use ItPack\DisenchantIt\ValueObject\SemConv\SemConvConfig;
 use PHPUnit\Framework\Attributes\CoversClass;
+use RuntimeException;
 
 #[CoversClass(SemConvCollector::class)]
 final class SemConvCollectorTest extends Unit
@@ -34,6 +35,15 @@ final class SemConvCollectorTest extends Unit
 
         $this->assertStringContainsString('FOO', $source);
         $this->assertStringContainsString("'x'", $source);
+    }
+
+    public function testLowercaseNamesRoundTrip(): void
+    {
+        $collector = new SemConvCollector(new SemConvConfig(interfaceName: 'SemConv', namespace: 'App'));
+        $placement = new ConstantPlacement('C', 'lower_name', 'x', 'string', []);
+        $source = $collector->collect([$placement]);
+
+        $this->assertSame($source, $collector->collect([], $source));
     }
 
     public function testCollisionThrowsException(): void
@@ -91,7 +101,7 @@ final class SemConvCollectorTest extends Unit
     {
         $config = new SemConvConfig(interfaceName: 'SemConv', namespace: 'App');
 
-        $existingSource = "<?php\n\ninterface SemConv {\n    public const string FOO = 'x';\n}\n";
+        $existingSource = "<?php\nnamespace App;\ninterface SemConv {\n    public const string FOO = 'x';\n}\n";
 
         $store = $this->createMock(SemConvStoreInterface::class);
         $store->method('load')->willReturn($existingSource);
@@ -118,7 +128,7 @@ final class SemConvCollectorTest extends Unit
 
         $collector = new SemConvCollector($config);
 
-        $existingSource = "<?php\n\ninterface SemConv {\n"
+        $existingSource = "<?php\nnamespace App;\ninterface SemConv {\n"
             . "    public const int MASK = 31;\n"
             . "    public const string NAME = 'foo';\n"
             . "}\n";
@@ -155,5 +165,96 @@ final class SemConvCollectorTest extends Unit
         $source = $collector->collect([$placement]);
 
         $this->assertStringContainsString('ONLY', $source);
+    }
+
+    /** @dataProvider escapedValues */
+    public function testGeneratedValuesSurviveMergeAndDetectCollisions(string $value): void
+    {
+        $collector = new SemConvCollector(new SemConvConfig(interfaceName: 'SemConv', namespace: 'App'));
+        $placement = new ConstantPlacement('C', 'VALUE', $value, 'string', []);
+        $original = $collector->collect([$placement]);
+
+        $this->assertSame($original, $collector->collect([], $original));
+        $this->assertSame($original, $collector->collect([$placement], $original));
+
+        $this->expectException(SemConvCollisionException::class);
+        $collector->collect([new ConstantPlacement('C', 'VALUE', $value . 'different', 'string', [])], $original);
+    }
+
+    /** @dataProvider invalidRegistries */
+    public function testInvalidRegistryNeverSaves(string $source): void
+    {
+        $store = $this->createMock(SemConvStoreInterface::class);
+        $store->method('load')->willReturn($source);
+        $store->expects($this->never())->method('save');
+        $collector = new SemConvCollector(new SemConvConfig(interfaceName: 'SemConv', namespace: 'App'), $store);
+
+        $this->expectException(RuntimeException::class);
+        $collector->collect([]);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function invalidRegistries(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'syntax error' => ['<?php namespace App; interface SemConv { public const string A ='];
+        yield 'wrong namespace' => ["<?php namespace Other; interface SemConv { public const string A = 'x'; }"];
+        yield 'wrong interface' => ["<?php namespace App; interface Other { public const string A = 'x'; }"];
+        yield 'extra statement' => ['<?php namespace App; interface SemConv {} function extra() {}'];
+        yield 'method' => ['<?php namespace App; interface SemConv { public function foo(); }'];
+        yield 'expression' => ['<?php namespace App; interface SemConv { public const int A = 1 + 2; }'];
+        yield 'type mismatch' => ["<?php namespace App; interface SemConv { public const int A = '1'; }"];
+        yield 'untyped constant' => ["<?php namespace App; interface SemConv { public const A = 'x'; }"];
+        yield 'duplicate' => ['<?php namespace App; interface SemConv { '
+            . "public const string A = 'x'; public const string A = 'y'; }"];
+        yield 'file comment' => ["<?php // owner\nnamespace App; interface SemConv {}"];
+        yield 'interface docblock' => ['<?php namespace App; /** custom metadata */ interface SemConv {}'];
+        yield 'constant docblock' => ['<?php namespace App; interface SemConv { /** metadata */ '
+            . "public const string A = 'x'; }"];
+        yield 'inline expression comment' => ['<?php namespace App; interface SemConv { '
+            . "public const string A = 'x' /* note */ . 'y'; }"];
+        yield 'trailing comment' => ["<?php namespace App; interface SemConv {} // keep\n"];
+        yield 'interface attribute' => ['<?php namespace App; #[Custom] interface SemConv {}'];
+        yield 'constant attribute' => ['<?php namespace App; interface SemConv { #[Custom] '
+            . "public const string A = 'x'; }"];
+    }
+
+    public function testFloatPrecisionIsIndependentOfSerializePrecision(): void
+    {
+        $previous = ini_get('serialize_precision');
+        ini_set('serialize_precision', '3');
+        try {
+            $collector = new SemConvCollector(new SemConvConfig(interfaceName: 'SemConv', namespace: 'App'));
+            $placement = new ConstantPlacement('C', 'VALUE', '1.2345678901234567', 'float', []);
+            $source = $collector->collect([$placement]);
+            $this->assertStringContainsString('1.2345678901234567', $source);
+            $this->assertSame($source, $collector->collect([$placement], $source));
+            $this->expectException(SemConvCollisionException::class);
+            $collector->collect([new ConstantPlacement('C', 'VALUE', '1.2345678901234569', 'float', [])], $source);
+        } finally {
+            if ($previous !== false) {
+                ini_set('serialize_precision', $previous);
+            }
+        }
+    }
+
+    public function testGlobalNamespaceRegistryRoundTrips(): void
+    {
+        $collector = new SemConvCollector(new SemConvConfig(interfaceName: 'SemConv', namespace: null));
+        $source = $collector->collect([new ConstantPlacement('C', 'VALUE', 'x', 'string', [])]);
+
+        $this->assertSame($source, $collector->collect([], $source));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function escapedValues(): iterable
+    {
+        yield 'backslash n' => ['\\n'];
+        yield 'quotes and backslashes' => ["'\\'\\end'"];
+        yield 'escaped quote with semicolon' => ["it's; fine"];
+        yield 'escaped backslash with newline' => ["a\\b\nc"];
+        yield 'semicolon' => ['before;after'];
+        yield 'newline' => ["before\nafter"];
+        yield 'nul' => ["before\0after"];
     }
 }

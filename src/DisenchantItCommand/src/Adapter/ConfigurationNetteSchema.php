@@ -8,6 +8,7 @@ use ItPack\ConfigureIt\Adapter\NativeConfigurationSchema;
 use ItPack\ConfigureIt\Adapter\Processor;
 use ItPack\ConfigureIt\ValueObject\ValidationResultFactory;
 use ItPack\DisenchantItCommand\ValueObject\ConfigurationLimits;
+use Nette\Schema\Elements\ArrayType;
 use Nette\Schema\Expect;
 
 /**
@@ -40,6 +41,14 @@ final readonly class ConfigurationNetteSchema
     {
         // Nette otherwise normalizes explicit null structures and lists to empty values.
         $rejectNullSection = static fn (mixed $value): mixed => $value ?? false;
+        $scopeList = static fn (): ArrayType => Expect::listOf(Expect::string()->assert(
+            static fn (mixed $value): bool => is_string($value) && $value !== ''
+                && strlen($value) <= ConfigurationLimits::PATH_MAX_BYTES,
+            'scope item must be a non-empty bounded string',
+        ))->before($rejectNullSection)->assert(
+            static fn (mixed $value): bool => is_array($value) && count($value) <= ConfigurationLimits::LIST_MAX_ITEMS,
+            'scope list exceeds the item limit',
+        );
         $schema = Expect::structure([
             self::FIELD_VERSION => Expect::int()->required()->assert(
                 static fn (mixed $value): bool => $value === 1,
@@ -88,6 +97,17 @@ final readonly class ConfigurationNetteSchema
                 'minOccurrences must be between ' . ConfigurationLimits::MIN_OCCURRENCES_MIN . ' and '
                     . ConfigurationLimits::MIN_OCCURRENCES_MAX,
             ),
+            'scope' => Expect::structure([
+                'includePaths' => $scopeList(),
+                'excludePaths' => $scopeList(),
+                'excludeLiteralValues' => $scopeList(),
+                'ignoreTests' => Expect::bool(),
+                'maxHeredocBodyChars' => Expect::int()->assert(
+                    static fn (mixed $value): bool => is_int($value) && $value >= 0
+                        && $value <= ConfigurationLimits::MAX_HEREDOC_BODY_CHARS,
+                    'invalid heredoc limit',
+                ),
+            ])->before($rejectNullSection),
             self::FIELD_PROMOTION => Expect::structure(['fqcn' => Expect::bool()])->before($rejectNullSection),
             self::FIELD_OUTPUT => Expect::structure([
                 'format' => Expect::anyOf('text', 'json'),

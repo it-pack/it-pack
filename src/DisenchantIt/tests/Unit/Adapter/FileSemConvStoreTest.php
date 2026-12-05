@@ -38,12 +38,12 @@ final class FileSemConvStoreTest extends Unit
         }
     }
 
-    public function testLoadReturnsNullForEmptyFile(): void
+    public function testLoadReturnsEmptyContentsForEmptyFile(): void
     {
         $p = $this->existingFile('');
         try {
             $store = new FileSemConvStore($p);
-            $this->assertNull($store->load());
+            $this->assertSame('', $store->load());
         } finally {
             unlink($p);
         }
