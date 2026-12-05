@@ -21,6 +21,9 @@ use PHPStan\ShouldNotHappenException;
  */
 final class NoMutableStaticAssignmentRule extends AbstractSrcRule implements Rule
 {
+    /** @var class-string<Node> */
+    private string $nodeType;
+
     /**
      * @param class-string<Node> $nodeType
      */
@@ -29,9 +32,6 @@ final class NoMutableStaticAssignmentRule extends AbstractSrcRule implements Rul
         parent::__construct($srcRoot);
         $this->nodeType = $nodeType;
     }
-
-    /** @var class-string<Node> */
-    private string $nodeType;
 
     /**
      * @return class-string<Node>
@@ -43,6 +43,7 @@ final class NoMutableStaticAssignmentRule extends AbstractSrcRule implements Rul
 
     /**
      * @return list<IdentifierRuleError>
+     *
      * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array

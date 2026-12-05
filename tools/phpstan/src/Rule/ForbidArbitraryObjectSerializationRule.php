@@ -32,6 +32,7 @@ final class ForbidArbitraryObjectSerializationRule extends AbstractSrcRule imple
 
     /**
      * @return list<IdentifierRuleError>
+     *
      * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array

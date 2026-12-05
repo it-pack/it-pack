@@ -34,6 +34,28 @@ final class ComplexityGuardRule extends AbstractSrcRule implements Rule
         parent::__construct($srcRoot);
     }
 
+    private static function branchWeight(Node $node): int
+    {
+        return match (true) {
+            $node instanceof Node\Stmt\If_,
+            $node instanceof Node\Stmt\ElseIf_,
+            $node instanceof Node\Stmt\Else_,
+            $node instanceof Node\Stmt\Switch_,
+            $node instanceof Node\Stmt\Case_,
+            $node instanceof Node\Stmt\While_,
+            $node instanceof Node\Stmt\Do_,
+            $node instanceof Node\Stmt\Foreach_,
+            $node instanceof Node\Stmt\For_,
+            $node instanceof Node\Stmt\TryCatch,
+            $node instanceof Node\Stmt\Catch_,
+            $node instanceof Node\Expr\Ternary,
+            $node instanceof Node\Expr\BinaryOp\Coalesce,
+            $node instanceof Node\Expr\Match_ => 1,
+            $node instanceof Node\MatchArm => 1,
+            default => 0,
+        };
+    }
+
     /**
      * @return class-string<Node\Stmt\ClassMethod>
      */
@@ -44,6 +66,7 @@ final class ComplexityGuardRule extends AbstractSrcRule implements Rule
 
     /**
      * @return list<IdentifierRuleError>
+     *
      * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
@@ -79,7 +102,7 @@ final class ComplexityGuardRule extends AbstractSrcRule implements Rule
     }
 
     /**
-     * @param array $nodes
+     * @param array<mixed> $nodes
      */
     private function traverseForComplexity(array $nodes, int &$total): void
     {
@@ -104,32 +127,14 @@ final class ComplexityGuardRule extends AbstractSrcRule implements Rule
 
                 if (is_array($child)) {
                     $this->traverseForComplexity($child, $total);
-                } elseif ($child instanceof Node) {
+
+                    continue;
+                }
+
+                if ($child instanceof Node) {
                     $this->traverseForComplexity([$child], $total);
                 }
             }
         }
-    }
-
-    private static function branchWeight(Node $node): int
-    {
-        return match (true) {
-            $node instanceof Node\Stmt\If_,
-            $node instanceof Node\Stmt\ElseIf_,
-            $node instanceof Node\Stmt\Else_,
-            $node instanceof Node\Stmt\Switch_,
-            $node instanceof Node\Stmt\Case_,
-            $node instanceof Node\Stmt\While_,
-            $node instanceof Node\Stmt\Do_,
-            $node instanceof Node\Stmt\Foreach_,
-            $node instanceof Node\Stmt\For_,
-            $node instanceof Node\Stmt\TryCatch,
-            $node instanceof Node\Stmt\Catch_,
-            $node instanceof Node\Expr\Ternary,
-            $node instanceof Node\Expr\BinaryOp\Coalesce,
-            $node instanceof Node\Expr\Match_ => 1,
-            $node instanceof Node\MatchArm => 1,
-            default => 0,
-        };
     }
 }

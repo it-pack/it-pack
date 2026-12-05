@@ -35,6 +35,9 @@ final class ForbidDirectWallClockRule extends AbstractSrcRule implements Rule
         'getdate' => 0,
     ];
 
+    /** @var class-string<Node> */
+    private string $nodeType;
+
     /**
      * @param class-string<Node> $nodeType
      * @param list<string>       $allowDirectories relative paths (under src/) whose files may use the wall clock
@@ -50,9 +53,6 @@ final class ForbidDirectWallClockRule extends AbstractSrcRule implements Rule
         $this->nodeType = $nodeType;
     }
 
-    /** @var class-string<Node> */
-    private string $nodeType;
-
     /**
      * @return class-string<Node>
      */
@@ -63,6 +63,7 @@ final class ForbidDirectWallClockRule extends AbstractSrcRule implements Rule
 
     /**
      * @return list<IdentifierRuleError>
+     *
      * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
@@ -76,67 +77,86 @@ final class ForbidDirectWallClockRule extends AbstractSrcRule implements Rule
         }
 
         if ($node instanceof Node\Expr\FuncCall && $node->name instanceof Node\Name) {
-            $function = strtolower($node->name->toString());
-            $clockFunctions = [
-                'time', 'microtime', 'date', 'gmdate',
-                'mktime', 'gmmktime', 'getdate', 'localtime', 'idate',
-                'gettimeofday', 'date_create_immutable',
-            ];
-
-            if (!in_array($function, $clockFunctions, true)) {
-                return [];
-            }
-
-            // `date_create_immutable()` takes a datetime value to classify, not a
-            // numeric timestamp: only deterministic values (e.g. '@946684800')
-            // are allowed; 'now'/null/missing read the current time.
-            if ('date_create_immutable' === $function) {
-                if ($this->isDeterministicDatetime($node->getArgs()[0] ?? null)) {
-                    return [];
-                }
-            } elseif (isset(self::TIMESTAMP_POSITIONS[$function])) {
-                // `date`/`gmdate`/`idate` (timestamp at index 1) and `getdate`
-                // (index 0) are deterministic only with an explicit non-null
-                // timestamp; a missing or literal-null argument reads current time.
-                if ($this->hasExplicitTimestamp($node, self::TIMESTAMP_POSITIONS[$function])) {
-                    return [];
-                }
-            }
-
-            $message = 'Direct wall-clock call %s() is forbidden outside adapters; '
-                .'use the MonotonicClockInterface port (RunIt M13.2).';
-
-            return [RuleErrorBuilder::message(sprintf($message, $function))
-                ->identifier('runit.forbidWallClock.func')
-                ->build()];
+            return $this->processFuncCall($node, $node->name);
         }
 
         if ($node instanceof Node\Expr\New_ && $node->class instanceof Node\Name) {
-            $class = $node->class->toString();
-            $class = ltrim($class, '\\');
-
-            // Only flag actual PHP built-in date/time classes that read current time.
-            // Use exact FQCN match (case-insensitive) and classify the first
-            // constructor argument: 'now'/null/missing read current time, while
-            // deterministic values (e.g. '@946684800') are allowed.
-            $builtInClockClasses = ['datetime', 'datetimeimmutable'];
-            $lowerClass = strtolower($class);
-
-            if (in_array($lowerClass, $builtInClockClasses, true)) {
-                if ($this->isDeterministicDatetime($node->getArgs()[0] ?? null)) {
-                    return [];
-                }
-
-                $message = 'Direct wall-clock construction of %s is forbidden outside adapters; '
-                    .'use the MonotonicClockInterface port (RunIt M13.2).';
-
-                return [RuleErrorBuilder::message(sprintf($message, $class))
-                    ->identifier('runit.forbidWallClock.new')
-                    ->build()];
-            }
+            return $this->processNew($node, $node->class);
         }
 
         return [];
+    }
+
+    /**
+     * @return list<IdentifierRuleError>
+     *
+     * @throws ShouldNotHappenException
+     */
+    private function processFuncCall(Node\Expr\FuncCall $node, Node\Name $name): array
+    {
+        $function = strtolower($name->toString());
+        $clockFunctions = [
+            'time', 'microtime', 'date', 'gmdate',
+            'mktime', 'gmmktime', 'getdate', 'localtime', 'idate',
+            'gettimeofday', 'date_create_immutable',
+        ];
+
+        if (!in_array($function, $clockFunctions, true)) {
+            return [];
+        }
+
+        // `date_create_immutable()` takes a datetime value to classify, not a
+        // numeric timestamp: only deterministic values (e.g. '@946684800')
+        // are allowed; 'now'/null/missing read the current time.
+        if ('date_create_immutable' === $function && $this->isDeterministicDatetime($node->getArgs()[0] ?? null)) {
+            return [];
+        }
+
+        // `date`/`gmdate`/`idate` (timestamp at index 1) and `getdate` (index 0)
+        // are deterministic only with an explicit non-null timestamp; a missing
+        // or literal-null argument reads current time.
+        if (isset(self::TIMESTAMP_POSITIONS[$function])
+            && $this->hasExplicitTimestamp($node, self::TIMESTAMP_POSITIONS[$function])) {
+            return [];
+        }
+
+        $message = 'Direct wall-clock call %s() is forbidden outside adapters; '
+            .'use the MonotonicClockInterface port (RunIt M13.2).';
+
+        return [RuleErrorBuilder::message(sprintf($message, $function))
+            ->identifier('runit.forbidWallClock.func')
+            ->build()];
+    }
+
+    /**
+     * @return list<IdentifierRuleError>
+     *
+     * @throws ShouldNotHappenException
+     */
+    private function processNew(Node\Expr\New_ $node, Node\Name $class): array
+    {
+        $class = ltrim($class->toString(), '\\');
+
+        // Only flag actual PHP built-in date/time classes that read current time.
+        // Use exact FQCN match (case-insensitive) and classify the first
+        // constructor argument: 'now'/null/missing read current time, while
+        // deterministic values (e.g. '@946684800') are allowed.
+        $builtInClockClasses = ['datetime', 'datetimeimmutable'];
+
+        if (!in_array(strtolower($class), $builtInClockClasses, true)) {
+            return [];
+        }
+
+        if ($this->isDeterministicDatetime($node->getArgs()[0] ?? null)) {
+            return [];
+        }
+
+        $message = 'Direct wall-clock construction of %s is forbidden outside adapters; '
+            .'use the MonotonicClockInterface port (RunIt M13.2).';
+
+        return [RuleErrorBuilder::message(sprintf($message, $class))
+            ->identifier('runit.forbidWallClock.new')
+            ->build()];
     }
 
     /**

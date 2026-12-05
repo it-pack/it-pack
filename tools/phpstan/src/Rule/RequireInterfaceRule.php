@@ -49,6 +49,7 @@ final class RequireInterfaceRule extends AbstractSrcRule implements Rule
 
     /**
      * @return list<IdentifierRuleError>
+     *
      * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
@@ -57,25 +58,12 @@ final class RequireInterfaceRule extends AbstractSrcRule implements Rule
             return [];
         }
 
-        if ($node->isAnonymous()) {
-            return [];
-        }
-
         // Abstract classes are not concrete; they don't need a direct interface.
-        if ($node->isAbstract()) {
+        if ($node->isAnonymous() || $node->isAbstract()) {
             return [];
         }
 
-        $relativePath = $this->relativePath($scope);
-
-        if (array_any(
-            $this->exemptDirectories,
-            fn($directory) => str_starts_with($relativePath, rtrim($directory, '/') . '/'))
-        ) {
-            return [];
-        }
-
-        if (in_array($relativePath, $this->exemptFiles, true)) {
+        if ($this->isExempt($node, $scope)) {
             return [];
         }
 
@@ -83,17 +71,39 @@ final class RequireInterfaceRule extends AbstractSrcRule implements Rule
             return [];
         }
 
-        if (null !== $node->extends) {
-            $parent = $scope->resolveName($node->extends);
-            if ($this->reflectionProvider->hasClass($parent)
-                && [] !== $this->reflectionProvider->getClass($parent)->getInterfaces()) {
-                return [];
-            }
+        if ($this->inheritsInterface($node, $scope)) {
+            return [];
         }
 
         return [RuleErrorBuilder::message(sprintf(
             'Concrete class %s must implement an interface (RunIt M13.2).',
             $node->name instanceof Node\Identifier ? $node->name->name : 'anonymous',
         ))->identifier('runit.requireInterface')->build()];
+    }
+
+    private function isExempt(Node\Stmt\Class_ $node, Scope $scope): bool
+    {
+        $relativePath = $this->relativePath($scope);
+
+        if (in_array($relativePath, $this->exemptFiles, true)) {
+            return true;
+        }
+
+        return array_any(
+            $this->exemptDirectories,
+            fn ($directory) => str_starts_with($relativePath, rtrim($directory, '/').'/'),
+        );
+    }
+
+    private function inheritsInterface(Node\Stmt\Class_ $node, Scope $scope): bool
+    {
+        if (null === $node->extends) {
+            return false;
+        }
+
+        $parent = $scope->resolveName($node->extends);
+
+        return $this->reflectionProvider->hasClass($parent)
+            && [] !== $this->reflectionProvider->getClass($parent)->getInterfaces();
     }
 }

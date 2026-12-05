@@ -42,6 +42,7 @@ final class MemberOrderRule extends AbstractSrcRule implements Rule
 
     /**
      * @return list<IdentifierRuleError>
+     *
      * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
@@ -171,9 +172,7 @@ final class MemberOrderRule extends AbstractSrcRule implements Rule
         }
 
         if ($member instanceof Node\Stmt\ClassConst) {
-            $first = $member->consts[0] ?? null;
-
-            return $first instanceof Node\Const_ ? $first->name->toString() : 'const';
+            return $this->constName($member);
         }
 
         if ($member instanceof Node\Stmt\EnumCase) {
@@ -181,13 +180,7 @@ final class MemberOrderRule extends AbstractSrcRule implements Rule
         }
 
         if ($member instanceof Node\Stmt\Property) {
-            $first = $member->props[0] ?? null;
-
-            if ($first instanceof Node\Stmt\PropertyProperty) {
-                return $first->name->toString();
-            }
-
-            return 'property';
+            return $this->propertyName($member);
         }
 
         if ($member instanceof Node\Stmt\ClassMethod) {
@@ -195,5 +188,23 @@ final class MemberOrderRule extends AbstractSrcRule implements Rule
         }
 
         return get_debug_type($member);
+    }
+
+    private function constName(Node\Stmt\ClassConst $member): string
+    {
+        $first = $member->consts[0] ?? null;
+
+        return $first instanceof Node\Const_ ? $first->name->toString() : 'const';
+    }
+
+    private function propertyName(Node\Stmt\Property $member): string
+    {
+        $first = $member->props[0] ?? null;
+
+        if ($first instanceof Node\Stmt\PropertyProperty) {
+            return $first->name->toString();
+        }
+
+        return 'property';
     }
 }

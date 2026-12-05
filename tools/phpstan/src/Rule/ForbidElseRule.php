@@ -25,6 +25,9 @@ use PHPStan\ShouldNotHappenException;
  */
 final class ForbidElseRule extends AbstractSrcRule implements Rule
 {
+    /** @var class-string<Node> */
+    private string $nodeType;
+
     /**
      * @param class-string<Node> $nodeType
      */
@@ -33,9 +36,6 @@ final class ForbidElseRule extends AbstractSrcRule implements Rule
         parent::__construct($srcRoot);
         $this->nodeType = $nodeType;
     }
-
-    /** @var class-string<Node> */
-    private string $nodeType;
 
     /**
      * @return class-string<Node>
@@ -47,6 +47,7 @@ final class ForbidElseRule extends AbstractSrcRule implements Rule
 
     /**
      * @return list<IdentifierRuleError>
+     *
      * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array

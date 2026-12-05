@@ -48,6 +48,7 @@ final class ForbidReflectionOnHotPathRule extends AbstractSrcRule implements Rul
 
     /**
      * @return list<IdentifierRuleError>
+     *
      * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array

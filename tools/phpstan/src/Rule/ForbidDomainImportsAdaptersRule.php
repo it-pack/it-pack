@@ -22,6 +22,9 @@ use PHPStan\ShouldNotHappenException;
  */
 final class ForbidDomainImportsAdaptersRule extends AbstractSrcRule implements Rule
 {
+    /** @var class-string<Node> */
+    private string $nodeType;
+
     /**
      * @param class-string<Node> $nodeType
      */
@@ -30,9 +33,6 @@ final class ForbidDomainImportsAdaptersRule extends AbstractSrcRule implements R
         parent::__construct($srcRoot);
         $this->nodeType = $nodeType;
     }
-
-    /** @var class-string<Node> */
-    private string $nodeType;
 
     /**
      * @return class-string<Node>
@@ -44,6 +44,8 @@ final class ForbidDomainImportsAdaptersRule extends AbstractSrcRule implements R
 
     /**
      * @return list<IdentifierRuleError>
+     *
+     * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
     {
@@ -80,6 +82,7 @@ final class ForbidDomainImportsAdaptersRule extends AbstractSrcRule implements R
 
     /**
      * @param list<IdentifierRuleError> $errors
+     *
      * @throws ShouldNotHappenException
      */
     private function reportIfAdapter(string $fqcn, string $relativePath, array &$errors): void

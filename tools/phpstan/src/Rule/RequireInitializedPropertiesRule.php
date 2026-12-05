@@ -37,6 +37,7 @@ final class RequireInitializedPropertiesRule extends AbstractSrcRule implements 
 
     /**
      * @return list<IdentifierRuleError>
+     *
      * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
@@ -45,6 +46,20 @@ final class RequireInitializedPropertiesRule extends AbstractSrcRule implements 
             return [];
         }
 
+        $uninitialized = $this->collectUninitialized($node);
+
+        if ([] === $uninitialized) {
+            return [];
+        }
+
+        return $this->buildErrors($this->applyAssignments($uninitialized, $node));
+    }
+
+    /**
+     * @return array<string, true>
+     */
+    private function collectUninitialized(Node\Stmt\Class_ $node): array
+    {
         $uninitialized = [];
 
         foreach ($node->getProperties() as $property) {
@@ -59,13 +74,22 @@ final class RequireInitializedPropertiesRule extends AbstractSrcRule implements 
             }
         }
 
-        if ([] === $uninitialized) {
-            return [];
-        }
+        // Note: trait initialization is not detected because trait methods
+        // are not part of the class's AST in PHP-Parser. Properties initialized
+        // by trait constructors may be falsely reported. Add explicit exemptions
+        // in configuration if needed.
 
-        $assignments = $this->findAssignments($node);
+        return $uninitialized;
+    }
 
-        foreach ($assignments as $assignment) {
+    /**
+     * @param array<string, true> $uninitialized
+     *
+     * @return array<string, true>
+     */
+    private function applyAssignments(array $uninitialized, Node\Stmt\Class_ $node): array
+    {
+        foreach ($this->findAssignments($node) as $assignment) {
             $target = $assignment->var;
 
             if (!$target instanceof Node\Expr\PropertyFetch) {
@@ -81,11 +105,16 @@ final class RequireInitializedPropertiesRule extends AbstractSrcRule implements 
             }
         }
 
-        // Note: trait initialization is not detected because trait methods
-        // are not part of the class's AST in PHP-Parser. Properties initialized
-        // by trait constructors may be falsely reported. Add explicit exemptions
-        // in configuration if needed.
+        return $uninitialized;
+    }
 
+    /**
+     * @param array<string, true> $uninitialized
+     *
+     * @return list<IdentifierRuleError>
+     */
+    private function buildErrors(array $uninitialized): array
+    {
         $errors = [];
 
         foreach (array_keys($uninitialized) as $name) {

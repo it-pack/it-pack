@@ -51,6 +51,7 @@ final class ForbidLeadingBackslashReferenceRule extends AbstractSrcRule implemen
 
     /**
      * @return list<IdentifierRuleError>
+     *
      * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
