@@ -7,8 +7,10 @@ namespace ItPack\ToolsPhpstan\Rule;
 use ItPack\ToolsPhpstan\Support\AbstractSrcRule;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\ShouldNotHappenException;
 
 /**
  * Arbitrary PHP object serialization is prohibited (RunIt AGENTS.md, M13.2):
@@ -20,11 +22,6 @@ use PHPStan\Rules\RuleErrorBuilder;
  */
 final class ForbidArbitraryObjectSerializationRule extends AbstractSrcRule implements Rule
 {
-    public function __construct(string $srcRoot)
-    {
-        parent::__construct($srcRoot);
-    }
-
     /**
      * @return class-string<Node\Expr\FuncCall>
      */
@@ -34,7 +31,8 @@ final class ForbidArbitraryObjectSerializationRule extends AbstractSrcRule imple
     }
 
     /**
-     * @return list<\PHPStan\Rules\IdentifierRuleError>
+     * @return list<IdentifierRuleError>
+     * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
     {

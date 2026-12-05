@@ -8,8 +8,10 @@ use ItPack\ToolsPhpstan\Support\AbstractSrcRule;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\ShouldNotHappenException;
 
 /**
  * Every concrete class must implement an appropriate interface (RunIt AGENTS.md,
@@ -46,7 +48,8 @@ final class RequireInterfaceRule extends AbstractSrcRule implements Rule
     }
 
     /**
-     * @return list<\PHPStan\Rules\IdentifierRuleError>
+     * @return list<IdentifierRuleError>
+     * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
     {
@@ -65,10 +68,11 @@ final class RequireInterfaceRule extends AbstractSrcRule implements Rule
 
         $relativePath = $this->relativePath($scope);
 
-        foreach ($this->exemptDirectories as $directory) {
-            if (str_starts_with($relativePath, rtrim($directory, '/').'/')) {
-                return [];
-            }
+        if (array_any(
+            $this->exemptDirectories,
+            fn($directory) => str_starts_with($relativePath, rtrim($directory, '/') . '/'))
+        ) {
+            return [];
         }
 
         if (in_array($relativePath, $this->exemptFiles, true)) {

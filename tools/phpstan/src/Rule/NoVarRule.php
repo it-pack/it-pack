@@ -8,8 +8,10 @@ use ItPack\ToolsPhpstan\Support\AbstractSrcRule;
 use PhpParser\Node;
 use PhpParser\Node\Stmt\Class_;
 use PHPStan\Analyser\Scope;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\ShouldNotHappenException;
 
 /**
  * Forbids the `var` keyword for property declarations; visibility must be explicit.
@@ -18,11 +20,6 @@ use PHPStan\Rules\RuleErrorBuilder;
  */
 final class NoVarRule extends AbstractSrcRule implements Rule
 {
-    public function __construct(string $srcRoot)
-    {
-        parent::__construct($srcRoot);
-    }
-
     /**
      * @return class-string<Node\Stmt\Property>
      */
@@ -32,7 +29,8 @@ final class NoVarRule extends AbstractSrcRule implements Rule
     }
 
     /**
-     * @return list<\PHPStan\Rules\IdentifierRuleError>
+     * @return list<IdentifierRuleError>
+     * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
     {

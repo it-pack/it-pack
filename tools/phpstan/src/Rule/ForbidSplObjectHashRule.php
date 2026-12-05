@@ -7,8 +7,10 @@ namespace ItPack\ToolsPhpstan\Rule;
 use ItPack\ToolsPhpstan\Support\AbstractSrcRule;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\ShouldNotHappenException;
 
 /**
  * `spl_object_hash()` must not be used as a cache key for callable identity. A
@@ -21,11 +23,6 @@ use PHPStan\Rules\RuleErrorBuilder;
  */
 final class ForbidSplObjectHashRule extends AbstractSrcRule implements Rule
 {
-    public function __construct(string $srcRoot)
-    {
-        parent::__construct($srcRoot);
-    }
-
     /**
      * @return class-string<Node\Expr\FuncCall>
      */
@@ -35,7 +32,8 @@ final class ForbidSplObjectHashRule extends AbstractSrcRule implements Rule
     }
 
     /**
-     * @return list<\PHPStan\Rules\IdentifierRuleError>
+     * @return list<IdentifierRuleError>
+     * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
     {

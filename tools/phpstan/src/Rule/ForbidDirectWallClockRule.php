@@ -7,8 +7,10 @@ namespace ItPack\ToolsPhpstan\Rule;
 use ItPack\ToolsPhpstan\Support\AbstractSrcRule;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\ShouldNotHappenException;
 
 /**
  * Direct wall-clock access is allowed only inside adapters (and a small,
@@ -26,7 +28,7 @@ final class ForbidDirectWallClockRule extends AbstractSrcRule implements Rule
      *
      * @var array<string, int>
      */
-    private const TIMESTAMP_POSITIONS = [
+    private const array TIMESTAMP_POSITIONS = [
         'date' => 1,
         'gmdate' => 1,
         'idate' => 1,
@@ -60,7 +62,8 @@ final class ForbidDirectWallClockRule extends AbstractSrcRule implements Rule
     }
 
     /**
-     * @return list<\PHPStan\Rules\IdentifierRuleError>
+     * @return list<IdentifierRuleError>
+     * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
     {

@@ -10,8 +10,10 @@ use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor;
 use PhpParser\NodeVisitorAbstract;
 use PHPStan\Analyser\Scope;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\ShouldNotHappenException;
 
 /**
  * Properties must be initialized: either declared `readonly`, given a default
@@ -25,11 +27,6 @@ use PHPStan\Rules\RuleErrorBuilder;
  */
 final class RequireInitializedPropertiesRule extends AbstractSrcRule implements Rule
 {
-    public function __construct(string $srcRoot)
-    {
-        parent::__construct($srcRoot);
-    }
-
     /**
      * @return class-string<Node\Stmt\Class_>
      */
@@ -39,7 +36,8 @@ final class RequireInitializedPropertiesRule extends AbstractSrcRule implements 
     }
 
     /**
-     * @return list<\PHPStan\Rules\IdentifierRuleError>
+     * @return list<IdentifierRuleError>
+     * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
     {

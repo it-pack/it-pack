@@ -7,8 +7,10 @@ namespace ItPack\ToolsPhpstan\Rule;
 use ItPack\ToolsPhpstan\Support\AbstractSrcRule;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\ShouldNotHappenException;
 
 /**
  * Non-adapter layers must not import adapter implementations. Adapters are the
@@ -41,7 +43,7 @@ final class ForbidDomainImportsAdaptersRule extends AbstractSrcRule implements R
     }
 
     /**
-     * @return list<\PHPStan\Rules\IdentifierRuleError>
+     * @return list<IdentifierRuleError>
      */
     public function processNode(Node $node, Scope $scope): array
     {
@@ -77,7 +79,8 @@ final class ForbidDomainImportsAdaptersRule extends AbstractSrcRule implements R
     }
 
     /**
-     * @param list<\PHPStan\Rules\IdentifierRuleError> $errors
+     * @param list<IdentifierRuleError> $errors
+     * @throws ShouldNotHappenException
      */
     private function reportIfAdapter(string $fqcn, string $relativePath, array &$errors): void
     {

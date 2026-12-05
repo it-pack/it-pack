@@ -8,8 +8,10 @@ use ItPack\ToolsPhpstan\Support\AbstractSrcRule;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\FileNode;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\ShouldNotHappenException;
 
 /**
  * Requires every library source file to declare `declare(strict_types=1)`.
@@ -23,11 +25,6 @@ use PHPStan\Rules\RuleErrorBuilder;
  */
 final class RequireExplicitStrictTypesRule extends AbstractSrcRule implements Rule
 {
-    public function __construct(string $srcRoot)
-    {
-        parent::__construct($srcRoot);
-    }
-
     /**
      * @return class-string<FileNode>
      */
@@ -37,7 +34,8 @@ final class RequireExplicitStrictTypesRule extends AbstractSrcRule implements Ru
     }
 
     /**
-     * @return list<\PHPStan\Rules\IdentifierRuleError>
+     * @return list<IdentifierRuleError>
+     * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
     {
@@ -66,8 +64,8 @@ final class RequireExplicitStrictTypesRule extends AbstractSrcRule implements Ru
         $tokens = token_get_all($content);
         $total = count($tokens);
 
-        for ($i = 0; $i < $total; ++$i) {
-            $token = $tokens[$i];
+        foreach ($tokens as $i => $iValue) {
+            $token = $iValue;
 
             if (!is_array($token) || T_DECLARE !== $token[0]) {
                 continue;

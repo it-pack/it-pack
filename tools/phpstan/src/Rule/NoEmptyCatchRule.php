@@ -7,8 +7,10 @@ namespace ItPack\ToolsPhpstan\Rule;
 use ItPack\ToolsPhpstan\Support\AbstractSrcRule;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\ShouldNotHappenException;
 
 /**
  * Swallowing exceptions via an empty `catch` block is forbidden (RunIt ADR-008,
@@ -26,12 +28,7 @@ use PHPStan\Rules\RuleErrorBuilder;
  */
 final class NoEmptyCatchRule extends AbstractSrcRule implements Rule
 {
-    private const EXEMPTION_MARKER = '@runit-allow-empty-catch';
-
-    public function __construct(string $srcRoot)
-    {
-        parent::__construct($srcRoot);
-    }
+    private const string EXEMPTION_MARKER = '@runit-allow-empty-catch';
 
     /**
      * @return class-string<Node\Stmt\Catch_>
@@ -42,7 +39,8 @@ final class NoEmptyCatchRule extends AbstractSrcRule implements Rule
     }
 
     /**
-     * @return list<\PHPStan\Rules\IdentifierRuleError>
+     * @return list<IdentifierRuleError>
+     * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
     {

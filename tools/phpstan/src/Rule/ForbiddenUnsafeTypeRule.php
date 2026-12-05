@@ -8,8 +8,10 @@ use ItPack\ToolsPhpstan\Support\AbstractSrcRule;
 use ItPack\ToolsPhpstan\Support\TypeNode;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\ShouldNotHappenException;
 
 /**
  * Forbids the `resource` type in signatures and property types.
@@ -44,7 +46,8 @@ final class ForbiddenUnsafeTypeRule extends AbstractSrcRule implements Rule
     }
 
     /**
-     * @return list<\PHPStan\Rules\IdentifierRuleError>
+     * @return list<IdentifierRuleError>
+     * @throws ShouldNotHappenException
      */
     public function processNode(Node $node, Scope $scope): array
     {
