@@ -1,3 +1,6 @@
+includes:
+ - phpstan.it-pack.neon
+
 parameters:
     phpVersion: 80500
     level: max
