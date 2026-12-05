@@ -45,6 +45,12 @@ final readonly class ConfigurationExplanation implements ConfigurationExplanatio
         $this->entries = $entries;
     }
 
+    /** @return array<string, array{value: bool|int|string|null, origin: string}> */
+    public function jsonSerialize(): array
+    {
+        return $this->entries;
+    }
+
     /** @param array<string, mixed> $values */
     private function fieldValue(array $values, string $field): mixed
     {
@@ -97,11 +103,5 @@ final readonly class ConfigurationExplanation implements ConfigurationExplanatio
     private function isScalarValueVisible(mixed $value): bool
     {
         return is_bool($value) || is_int($value) || $value === null;
-    }
-
-    /** @return array<string, array{value: bool|int|string|null, origin: string}> */
-    public function jsonSerialize(): array
-    {
-        return $this->entries;
     }
 }

@@ -51,6 +51,31 @@ final readonly class Result implements ResultInterface, ConsoleReportLimitInterf
         $this->validateSuccess($status, $complete, $diagnostics, $verification, $application);
     }
 
+    /** @return array<string, mixed> */
+    public function jsonSerialize(): array
+    {
+        $result = [
+            'version' => 1,
+            'command' => $this->command->value,
+            'status' => $this->status->value,
+            'complete' => $this->complete,
+            'counts' => $this->counts,
+            'findings' => $this->findings,
+            'changes' => $this->changes,
+            'diagnostics' => $this->diagnostics,
+            'verification' => $this->verification->value,
+            'application' => $this->application->value,
+        ];
+        if ($this->configuration instanceof ConfigurationExplanationInterface) {
+            $result['configuration'] = $this->configuration;
+        }
+        if ($this->appliedPaths !== []) {
+            $result['appliedPaths'] = $this->appliedPaths;
+        }
+
+        return $result;
+    }
+
     /** @param array<mixed> $diagnostics */
     private function validateDiagnostics(array $diagnostics): void
     {
@@ -137,30 +162,5 @@ final readonly class Result implements ResultInterface, ConsoleReportLimitInterf
         return $verification === VerificationStatus::Failed
             || $application === ApplicationStatus::Partial
             || $application === ApplicationStatus::Uncertain;
-    }
-
-    /** @return array<string, mixed> */
-    public function jsonSerialize(): array
-    {
-        $result = [
-            'version' => 1,
-            'command' => $this->command->value,
-            'status' => $this->status->value,
-            'complete' => $this->complete,
-            'counts' => $this->counts,
-            'findings' => $this->findings,
-            'changes' => $this->changes,
-            'diagnostics' => $this->diagnostics,
-            'verification' => $this->verification->value,
-            'application' => $this->application->value,
-        ];
-        if ($this->configuration instanceof ConfigurationExplanationInterface) {
-            $result['configuration'] = $this->configuration;
-        }
-        if ($this->appliedPaths !== []) {
-            $result['appliedPaths'] = $this->appliedPaths;
-        }
-
-        return $result;
     }
 }

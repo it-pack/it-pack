@@ -26,7 +26,6 @@ final class SourceConfigurationValidator implements SourceConfigurationValidator
     {
         [$output, $promotion, $verification, $semconv] = $this->sections($values);
         $minimum = $values['minOccurrences'] ?? null;
-        $format = $this->format($output);
         $this->validateOutputAndPromotion($output, $promotion);
         $this->validateMinimumAndArrays($verification, $semconv, $minimum);
         $this->validateSemconv($semconv);
@@ -47,6 +46,12 @@ final class SourceConfigurationValidator implements SourceConfigurationValidator
             'extra' => $verifySyntax,
             'scope' => $scope,
         ];
+    }
+
+    /** @return non-empty-string */
+    protected function unsupportedConfigurationMessage(): string
+    {
+        return 'Unsupported source configuration.';
     }
 
     /** @param array<mixed> $semconv */
@@ -77,11 +82,5 @@ final class SourceConfigurationValidator implements SourceConfigurationValidator
         $syntax = $verification['syntax'] ?? false;
 
         return is_bool($syntax) ? $syntax : null;
-    }
-
-    /** @return non-empty-string */
-    protected function unsupportedConfigurationMessage(): string
-    {
-        return 'Unsupported source configuration.';
     }
 }

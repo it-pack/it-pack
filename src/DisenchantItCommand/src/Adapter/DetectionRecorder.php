@@ -46,6 +46,18 @@ final class DetectionRecorder implements ExecutionRecorderInterface
         }
     }
 
+    /** @noinspection ForgottenDebugOutputInspection */
+    public static function fallback(string $code): void
+    {
+        try {
+            @error_log('DisenchantIt recorder health: ' . $code);
+        } catch (Throwable) {
+            // Last-resort sink: health reporting must never replace the scan
+            // result, and no independent reporting path remains here.
+            // @runit-allow-empty-catch
+        }
+    }
+
     public function record(ExecutionArtifactInterface $artifact): void
     {
         if (!$artifact instanceof DisenchantOccurrence || !$this->isRecordableOccurrence($artifact)) {
@@ -141,23 +153,14 @@ final class DetectionRecorder implements ExecutionRecorderInterface
         try {
             if (!$this->health instanceof Closure) {
                 self::fallback($code);
-            } else {
-                ($this->health)($code);
+
+                return;
             }
+            ($this->health)($code);
         } catch (Throwable) {
             self::fallback($code);
         } finally {
             $this->reportingHealth = false;
-        }
-    }
-
-    /** @noinspection ForgottenDebugOutputInspection */
-    public static function fallback(string $code): void
-    {
-        try {
-            @error_log('DisenchantIt recorder health: ' . $code);
-        } catch (Throwable) {
-            // Health reporting must not replace the scan result.
         }
     }
 }

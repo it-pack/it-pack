@@ -424,19 +424,7 @@ trait SourceUseCaseSupport
         mixed $third = null,
         mixed $fourth = null,
     ): ResultInterface {
-        $format = null;
-        $verification = VerificationStatus::NotAttempted;
-
-        if ($third instanceof VerificationStatus) {
-            $verification = $third;
-        } elseif (is_string($third)) {
-            $format = $third;
-            if ($fourth instanceof VerificationStatus) {
-                $verification = $fourth;
-            }
-        } elseif ($fourth instanceof VerificationStatus) {
-            $verification = $fourth;
-        }
+        [$format, $verification] = $this->failureOptions($third, $fourth);
 
         return $this->resultFactory->withDiagnosticCodes(
             self::COMMAND,
@@ -446,5 +434,23 @@ trait SourceUseCaseSupport
             verification: $verification,
             format: $format,
         );
+    }
+
+    /**
+     * @return array{0: ?string, 1: VerificationStatus}
+     */
+    private function failureOptions(mixed $third, mixed $fourth): array
+    {
+        if ($third instanceof VerificationStatus) {
+            return [null, $third];
+        }
+        if (is_string($third)) {
+            return [$third, $fourth instanceof VerificationStatus ? $fourth : VerificationStatus::NotAttempted];
+        }
+        if ($fourth instanceof VerificationStatus) {
+            return [null, $fourth];
+        }
+
+        return [null, VerificationStatus::NotAttempted];
     }
 }

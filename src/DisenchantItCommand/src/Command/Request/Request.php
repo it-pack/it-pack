@@ -31,6 +31,23 @@ final readonly class Request implements InitRequestInterface, JsonSerializable
     }
 
     /**
+     * @return array{command: string, paths: ?list<string>, config: ?string, dryRun: ?bool,
+     *     excludes: ?list<string>, format: ?string, directory: ?string}
+     */
+    public function jsonSerialize(): array
+    {
+        return [
+            'command' => $this->command->value,
+            'paths' => $this->paths,
+            'config' => $this->config,
+            'dryRun' => $this->dryRun,
+            'excludes' => $this->excludes,
+            'format' => $this->format,
+            'directory' => $this->directory,
+        ];
+    }
+
+    /**
      * @param ?array<mixed> $paths
      * @param ?array<mixed> $excludes
      */
@@ -86,22 +103,5 @@ final readonly class Request implements InitRequestInterface, JsonSerializable
         if (!$command->supportsConfig() && $config !== null) {
             throw new InvalidArgumentException('Init does not accept a configuration file.');
         }
-    }
-
-    /**
-     * @return array{command: string, paths: ?list<string>, config: ?string, dryRun: ?bool,
-     *     excludes: ?list<string>, format: ?string, directory: ?string}
-     */
-    public function jsonSerialize(): array
-    {
-        return [
-            'command' => $this->command->value,
-            'paths' => $this->paths,
-            'config' => $this->config,
-            'dryRun' => $this->dryRun,
-            'excludes' => $this->excludes,
-            'format' => $this->format,
-            'directory' => $this->directory,
-        ];
     }
 }

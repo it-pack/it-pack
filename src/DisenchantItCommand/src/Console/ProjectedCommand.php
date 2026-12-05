@@ -64,28 +64,6 @@ final class ProjectedCommand extends SymfonyCommand
         }
     }
 
-    /** @return int<0, 7> */
-    private function argumentMode(ArgumentInterface $argument): int
-    {
-        $mode = $argument->required() ? InputArgument::REQUIRED : InputArgument::OPTIONAL;
-        if ($argument->name()->toString() === 'paths') {
-            $mode |= InputArgument::IS_ARRAY;
-        }
-
-        return $mode;
-    }
-
-    /** @return int<0, 127> */
-    private function optionMode(OptionInterface $option): int
-    {
-        $mode = $option->type() === 'bool' ? InputOption::VALUE_NEGATABLE : InputOption::VALUE_REQUIRED;
-        if ($option->type() === 'string[]') {
-            $mode |= InputOption::VALUE_IS_ARRAY;
-        }
-
-        return $mode;
-    }
-
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         try {
@@ -108,6 +86,28 @@ final class ProjectedCommand extends SymfonyCommand
         } catch (Throwable) {
             return $this->reportInternal($output);
         }
+    }
+
+    /** @return int<0, 7> */
+    private function argumentMode(ArgumentInterface $argument): int
+    {
+        $mode = $argument->required() ? InputArgument::REQUIRED : InputArgument::OPTIONAL;
+        if ($argument->name()->toString() === 'paths') {
+            $mode |= InputArgument::IS_ARRAY;
+        }
+
+        return $mode;
+    }
+
+    /** @return int<0, 127> */
+    private function optionMode(OptionInterface $option): int
+    {
+        $mode = $option->type() === 'bool' ? InputOption::VALUE_NEGATABLE : InputOption::VALUE_REQUIRED;
+        if ($option->type() === 'string[]') {
+            $mode |= InputOption::VALUE_IS_ARRAY;
+        }
+
+        return $mode;
     }
 
     /** @param array<mixed> $options */
@@ -281,7 +281,9 @@ final class ProjectedCommand extends SymfonyCommand
         try {
             $this->write($this->errorOutput($output), DiagnosticCode::Internal->message());
         } catch (Throwable) {
-            // Reporting itself may fail, including when the pipe is closed.
+            // Reporting itself may fail, including when the pipe is closed, and
+            // no independent reporting path remains at this last-resort sink.
+            // @runit-allow-empty-catch
         }
 
         return 3;

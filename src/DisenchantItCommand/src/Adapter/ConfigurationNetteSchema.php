@@ -37,6 +37,10 @@ final readonly class ConfigurationNetteSchema
 
     private const string FIELD_SEMCONV = 'semconv';
 
+    private function __construct()
+    {
+    }
+
     public static function create(): NativeConfigurationSchema
     {
         // Nette otherwise normalizes explicit null structures and lists to empty values.
@@ -170,9 +174,5 @@ final readonly class ConfigurationNetteSchema
             new Processor(),
             new ValidationResultFactory(),
         );
-    }
-
-    private function __construct()
-    {
     }
 }

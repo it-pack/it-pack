@@ -247,13 +247,18 @@ final readonly class SourceDiscovery implements SourceDiscoveryInterface
         $regex = '';
         $length = strlen($glob);
         for ($i = 0; $i < $length; ++$i) {
-            if ($glob[$i] === '*') {
+            $character = $glob[$i];
+            if ($character === '*') {
                 $i = $this->appendStar($glob, $i, $regex);
-            } elseif ($glob[$i] === '?') {
-                $regex .= '[^/]';
-            } else {
-                $regex .= preg_quote($glob[$i], '~');
+
+                continue;
             }
+            if ($character === '?') {
+                $regex .= '[^/]';
+
+                continue;
+            }
+            $regex .= preg_quote($character, '~');
         }
 
         return '~^' . $regex . '$~Du';

@@ -79,13 +79,11 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
     /** @param array<string, mixed> $env */
     private function applyEnvironmentEntry(array &$env, string $key, mixed $value): void
     {
-        if ($key === 'DISENCHANT_MIN_OCCURRENCES') {
-            $env['minOccurrences'] = $this->parseOccurrences($value);
-        } elseif ($key === 'DISENCHANT_VERIFY_SYNTAX') {
-            $env['verification'] = ['syntax' => $this->parseBool($value)];
-        } else {
-            throw new InvalidArgumentException('Invalid configuration.');
-        }
+        match ($key) {
+            'DISENCHANT_MIN_OCCURRENCES' => $env['minOccurrences'] = $this->parseOccurrences($value),
+            'DISENCHANT_VERIFY_SYNTAX' => $env['verification'] = ['syntax' => $this->parseBool($value)],
+            default => throw new InvalidArgumentException('Invalid configuration.'),
+        };
     }
 
     private function parseOccurrences(mixed $value): int

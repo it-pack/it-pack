@@ -22,16 +22,16 @@ final readonly class Finding implements FindingInterface
         $this->validateLineAndRole($line, $role);
     }
 
+    /** @return array{path: ?string, line: ?int, role: ?string} */
+    public function jsonSerialize(): array
+    {
+        return ['path' => $this->path, 'line' => $this->line, 'role' => $this->role];
+    }
+
     private function validateLineAndRole(?int $line, ?string $role): void
     {
         if (($line !== null && $line < 1) || ($role !== null && !self::isSafeIdentifier($role))) {
             throw new InvalidArgumentException('Finding location must be relative and valid.');
         }
-    }
-
-    /** @return array{path: ?string, line: ?int, role: ?string} */
-    public function jsonSerialize(): array
-    {
-        return ['path' => $this->path, 'line' => $this->line, 'role' => $this->role];
     }
 }

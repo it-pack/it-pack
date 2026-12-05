@@ -312,7 +312,9 @@ final class FixUseCase implements UseCaseInterface
             try {
                 @unlink($temporary);
             } catch (Throwable) {
-                // Cleanup must not replace the apply failure.
+                // Cleanup must not replace the apply failure, and no independent
+                // reporting path remains at this last-resort sink.
+                // @runit-allow-empty-catch
             }
         }
     }

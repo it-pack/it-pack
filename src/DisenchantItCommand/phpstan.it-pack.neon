@@ -57,8 +57,12 @@ services:
      - { class: ItPack\ToolsPhpstan\Rule\RequireInitializedPropertiesRule, arguments: { srcRoot: %currentWorkingDirectory%/src }, tags: [phpstan.rules.rule] }
 
     # require-interface: every concrete class implements an interface.
-    # Configure exemptDirectories/exemptFiles for your project.
-     - { class: ItPack\ToolsPhpstan\Rule\RequireInterfaceRule, arguments: { srcRoot: %currentWorkingDirectory%/src, exemptDirectories: [], exemptFiles: [] }, tags: [phpstan.rules.rule] }
+    # Intentionally not enabled: this is a RunIt-specific hexagonal policy (every
+    # concrete class sits behind a port). This package is a generic CLI library
+    # whose value objects, factories and constant holders are not ports, so the
+    # shared tools-phpstan library profile (vendor/it-pack/tools-phpstan/dogfood.neon)
+    # excludes this rule for the same reason.
+    # - { class: ItPack\ToolsPhpstan\Rule\RequireInterfaceRule, arguments: { srcRoot: %currentWorkingDirectory%/src, exemptDirectories: [], exemptFiles: [] }, tags: [phpstan.rules.rule] }
 
     # forbid-leading-backslash-reference: no inlined FQCNs outside `use`.
     # Configure exemptFiles for your project.
@@ -73,12 +77,14 @@ services:
      - { class: ItPack\ToolsPhpstan\Rule\ForbidElseRule, arguments: { nodeType: PhpParser\Node\Stmt\ElseIf_, srcRoot: %currentWorkingDirectory%/src }, tags: [phpstan.rules.rule] }
 
     # max-constructor-parameters: constructors must stay narrow.
-    # Configure maxParameters and exemptFiles for your project.
-     - { class: ItPack\ToolsPhpstan\Rule\MaxConstructorParametersRule, arguments: { srcRoot: %currentWorkingDirectory%/src, maxParameters: 10, exemptFiles: [] }, tags: [phpstan.rules.rule] }
+    # Uses the rule's tuned library default (16) from the shared tools-phpstan
+    # profile (dogfood.neon) rather than the generic template default (10).
+     - { class: ItPack\ToolsPhpstan\Rule\MaxConstructorParametersRule, arguments: { srcRoot: %currentWorkingDirectory%/src, maxParameters: 16, exemptFiles: [] }, tags: [phpstan.rules.rule] }
 
     # complexity-guard: control-flow complexity regression guard.
-    # Configure threshold for your project.
-     - { class: ItPack\ToolsPhpstan\Rule\ComplexityGuardRule, arguments: { srcRoot: %currentWorkingDirectory%/src, threshold: 5 }, tags: [phpstan.rules.rule] }
+    # Uses the rule's tuned library threshold (8) from the shared tools-phpstan
+    # profile (dogfood.neon) rather than the generic template default (5).
+     - { class: ItPack\ToolsPhpstan\Rule\ComplexityGuardRule, arguments: { srcRoot: %currentWorkingDirectory%/src, threshold: 8 }, tags: [phpstan.rules.rule] }
 
     # member-order: canonical class-member declaration order.
      - { class: ItPack\ToolsPhpstan\Rule\MemberOrderRule, arguments: { srcRoot: %currentWorkingDirectory%/src }, tags: [phpstan.rules.rule] }
