@@ -1707,6 +1707,7 @@ final class ClassifyingArtifactPublisher implements
                 );
             } catch (Throwable) {
                 // No further independent sink remains; preserve the business outcome.
+                // @runit-allow-empty-catch
             }
         } finally {
             $this->publishingHealthReport = false;

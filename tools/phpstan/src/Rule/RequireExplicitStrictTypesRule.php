@@ -7,17 +7,19 @@ namespace ItPack\ToolsPhpstan\Rule;
 use ItPack\ToolsPhpstan\Support\AbstractSrcRule;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
+use PHPStan\Node\FileNode;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 
 /**
  * Requires every library source file to declare `declare(strict_types=1)`.
  *
- * The directive must appear before the namespace declaration. This rule inspects
- * the AST for `Declare_` nodes rather than regex on source text to avoid
- * false negatives from commented directives.
+ * The check runs once per file (via `FileNode`) so files without a namespace
+ * declaration are covered too. Detection uses PHP's token stream rather than
+ * matching raw source text, so commented-out or string-embedded directives are
+ * ignored while valid whitespace and comments around the directive are accepted.
  *
- * @implements Rule<Node\Stmt\Namespace_>
+ * @implements Rule<FileNode>
  */
 final class RequireExplicitStrictTypesRule extends AbstractSrcRule implements Rule
 {
@@ -27,11 +29,11 @@ final class RequireExplicitStrictTypesRule extends AbstractSrcRule implements Ru
     }
 
     /**
-     * @return class-string<Node\Stmt\Namespace_>
+     * @return class-string<FileNode>
      */
     public function getNodeType(): string
     {
-        return Node\Stmt\Namespace_::class;
+        return FileNode::class;
     }
 
     /**
@@ -50,59 +52,86 @@ final class RequireExplicitStrictTypesRule extends AbstractSrcRule implements Ru
             return [];
         }
 
-        // Check for actual declare(strict_types=1) directive in the file AST.
-        // Parse the file and look for Declare_ nodes with strict_types=1.
-        // We use the existing PHPStan source file parsing rather than re-parsing.
-        // The declare directive must be at the top level, before namespace.
-        // Since we're in a Namespace_ node, check if its parent (or the file)
-        // has a declare statement. The simplest approach is to search for the
-        // declare statement in the source file's token stream or AST.
-        // However, PHPStan doesn't expose the full file AST here easily.
-        // As a practical fix, we still read the file but check for actual
-        // declare statements outside of comments/strings.
-        // A more robust check: look for declare(strict_types=1) that is not
-        // preceded by // or /* on the same line or in a comment block.
-
-        // For now, use a more precise regex that excludes lines starting with
-        // comment markers and avoids matching inside comments.
-        // This is a pragmatic improvement until full AST access is available.
-        $lines = explode("\n", $content);
-        $hasStrictTypes = false;
-        $inDocComment = false;
-
-        foreach ($lines as $line) {
-            $trimmed = ltrim($line);
-
-            // Track doc comment blocks
-            if (str_starts_with($trimmed, '/*')) {
-                $inDocComment = true;
-            }
-            if ($inDocComment && str_ends_with(rtrim($line), '*/')) {
-                $inDocComment = false;
-                continue;
-            }
-            if ($inDocComment) {
-                continue;
-            }
-
-            // Skip single-line comments
-            if (str_starts_with($trimmed, '//') || str_starts_with($trimmed, '#')) {
-                continue;
-            }
-
-            // Check for actual declare statement
-            if (1 === preg_match('/declare\s*\(\s*strict_types\s*=\s*1\b/', $line)) {
-                $hasStrictTypes = true;
-                break;
-            }
-        }
-
-        if ($hasStrictTypes) {
+        if ($this->hasStrictTypes($content)) {
             return [];
         }
 
         return [RuleErrorBuilder::message(
             'Missing `declare(strict_types=1)`; every library file must enable strict typing (RunIt M13.2).',
         )->identifier('runit.requireStrictTypes')->build()];
+    }
+
+    private function hasStrictTypes(string $content): bool
+    {
+        $tokens = token_get_all($content);
+        $total = count($tokens);
+
+        for ($i = 0; $i < $total; ++$i) {
+            $token = $tokens[$i];
+
+            if (!is_array($token) || T_DECLARE !== $token[0]) {
+                continue;
+            }
+
+            if ($this->declareHasStrictTypes($tokens, $i, $total)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<int, array{0: int, 1: string, 2: int}|string> $tokens
+     */
+    private function declareHasStrictTypes(array $tokens, int $start, int $total): bool
+    {
+        $depth = 0;
+        $started = false;
+        $sawStrictTypes = false;
+        $expectValue = false;
+
+        for ($j = $start + 1; $j < $total; ++$j) {
+            $inner = $tokens[$j];
+
+            if (is_string($inner)) {
+                if ('(' === $inner) {
+                    ++$depth;
+                    $started = true;
+
+                    continue;
+                }
+                if (')' === $inner) {
+                    --$depth;
+
+                    if (0 === $depth && $started) {
+                        break;
+                    }
+
+                    continue;
+                }
+                if ('=' === $inner && $sawStrictTypes) {
+                    $expectValue = true;
+                }
+
+                continue;
+            }
+
+            if (T_WHITESPACE === $inner[0] || T_COMMENT === $inner[0] || T_DOC_COMMENT === $inner[0]) {
+                continue;
+            }
+
+            if (T_STRING === $inner[0] && 'strict_types' === strtolower($inner[1])) {
+                $sawStrictTypes = true;
+
+                continue;
+            }
+
+            if ($expectValue && T_LNUMBER === $inner[0] && 1 === (int) $inner[1]) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

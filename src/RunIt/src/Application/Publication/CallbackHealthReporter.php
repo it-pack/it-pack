@@ -60,6 +60,7 @@ final readonly class CallbackHealthReporter implements InternalHealthReporterInt
             );
         } catch (Throwable) {
             // No further independent sink remains; preserve the business outcome.
+            // @runit-allow-empty-catch
         }
     }
 }

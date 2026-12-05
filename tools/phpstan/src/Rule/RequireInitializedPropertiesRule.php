@@ -6,7 +6,9 @@ namespace ItPack\ToolsPhpstan\Rule;
 
 use ItPack\ToolsPhpstan\Support\AbstractSrcRule;
 use PhpParser\Node;
-use PhpParser\NodeFinder;
+use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor;
+use PhpParser\NodeVisitorAbstract;
 use PHPStan\Analyser\Scope;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -63,16 +65,9 @@ final class RequireInitializedPropertiesRule extends AbstractSrcRule implements 
             return [];
         }
 
-        $finder = new NodeFinder();
-        $assignments = $finder->findInstanceOf($node, Node\Expr\Assign::class);
-        $assignments = [...$assignments, ...$finder->findInstanceOf($node, Node\Expr\AssignRef::class)];
+        $assignments = $this->findAssignments($node);
 
         foreach ($assignments as $assignment) {
-            // Note: NodeFinder traverses the class's AST including nested classes.
-            // In practice, assignments in nested anonymous classes don't typically
-            // target outer class properties, so false positives are rare.
-            // If needed, explicit exemptions can be configured.
-
             $target = $assignment->var;
 
             if (!$target instanceof Node\Expr\PropertyFetch) {
@@ -103,5 +98,41 @@ final class RequireInitializedPropertiesRule extends AbstractSrcRule implements 
         }
 
         return $errors;
+    }
+
+    /**
+     * Collects property-write assignments in the class body while skipping nested
+     * class-like bodies (including anonymous classes), so a nested class's own
+     * `$this` writes cannot clear the enclosing class's uninitialized entries.
+     *
+     * @return list<Node\Expr\Assign|Node\Expr\AssignRef|Node\Expr\AssignOp\Coalesce>
+     */
+    private function findAssignments(Node\Stmt\Class_ $node): array
+    {
+        $visitor = new class extends NodeVisitorAbstract {
+            /**
+             * @var list<Node\Expr\Assign|Node\Expr\AssignRef|Node\Expr\AssignOp\Coalesce>
+             */
+            public array $assignments = [];
+
+            public function enterNode(Node $node): ?int
+            {
+                if ($node instanceof Node\Stmt\ClassLike) {
+                    return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+                }
+
+                if ($node instanceof Node\Expr\Assign
+                    || $node instanceof Node\Expr\AssignRef
+                    || $node instanceof Node\Expr\AssignOp\Coalesce) {
+                    $this->assignments[] = $node;
+                }
+
+                return null;
+            }
+        };
+
+        new NodeTraverser($visitor)->traverse($node->stmts ?? []);
+
+        return $visitor->assignments;
     }
 }

@@ -200,12 +200,14 @@ final class DefaultMeasurementInstrumentMapper implements
             }
         } catch (Throwable) {
             // Do not include the reporter exception, which may contain payload data.
+            // @runit-allow-empty-catch
         }
 
         try {
             error_log(/** @lang text */ '[runit] publication health: Redacted measurement has invalid fields.');
         } catch (Throwable) {
             // The last-resort sink must not affect the business outcome.
+            // @runit-allow-empty-catch
         } finally {
             $this->healthState['reporting'] = false;
         }

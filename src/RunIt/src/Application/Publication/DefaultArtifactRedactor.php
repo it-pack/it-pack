@@ -652,6 +652,7 @@ final class DefaultArtifactRedactor implements RedactorInterface
             );
         } catch (Throwable) {
             // Contain health reporter failures so truncation reporting stays fail-open.
+            // @runit-allow-empty-catch
         } finally {
             $this->publishingHealthReport = false;
         }

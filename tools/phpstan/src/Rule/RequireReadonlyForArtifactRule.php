@@ -22,16 +22,19 @@ use PHPStan\Rules\RuleErrorBuilder;
 final class RequireReadonlyForArtifactRule extends AbstractSrcRule implements Rule
 {
     /**
+     * Canonical fully qualified artifact interface names, matching the resolved
+     * names PHPStan produces for `implements` clauses (direct and inherited).
+     *
      * @var list<string>
      */
     private const ARTIFACT_INTERFACES = [
-        'ExecutionInterface',
-        'ActivityInterface',
-        'MeasurementInterface',
-        'ObservationInterface',
-        'OccurrenceInterface',
-        'SnapshotInterface',
-        'ExecutionSnapshotInterface',
+        'ItPack\RunIt\Contract\Domain\ExecutionInterface',
+        'ItPack\RunIt\Contract\Domain\ActivityInterface',
+        'ItPack\RunIt\Contract\Domain\MeasurementInterface',
+        'ItPack\RunIt\Contract\Domain\ObservationInterface',
+        'ItPack\RunIt\Contract\Domain\OccurrenceInterface',
+        'ItPack\RunIt\Contract\Domain\SnapshotInterface',
+        'ItPack\RunIt\Contract\Domain\ExecutionSnapshotInterface',
     ];
 
     public function __construct(
@@ -69,7 +72,7 @@ final class RequireReadonlyForArtifactRule extends AbstractSrcRule implements Ru
         $implemented = [];
 
         foreach ($node->implements as $name) {
-            $interfaceName = $name->toString();
+            $interfaceName = $scope->resolveName($name);
             $implemented[] = $interfaceName;
             // Also collect all parent interfaces in the hierarchy
             $implemented = array_merge($implemented, $this->getParentInterfaces($interfaceName));

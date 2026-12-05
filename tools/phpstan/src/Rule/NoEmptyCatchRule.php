@@ -16,10 +16,18 @@ use PHPStan\Rules\RuleErrorBuilder;
  * intentional ignore must be explicit and documented through a reporter call,
  * which is impossible in an empty block.
  *
+ * A comment-only body is still treated as empty (the `Nop` statements are
+ * ignored). The single documented escape hatch is an explicit
+ * `@runit-allow-empty-catch` marker in the body, reserved for last-resort sinks
+ * where no independent reporting path remains; it must be justified in the
+ * adjacent comment.
+ *
  * @implements Rule<Node\Stmt\Catch_>
  */
 final class NoEmptyCatchRule extends AbstractSrcRule implements Rule
 {
+    private const EXEMPTION_MARKER = '@runit-allow-empty-catch';
+
     public function __construct(string $srcRoot)
     {
         parent::__construct($srcRoot);
@@ -42,7 +50,23 @@ final class NoEmptyCatchRule extends AbstractSrcRule implements Rule
             return [];
         }
 
-        if ([] !== $node->stmts) {
+        // A body that only contains `Nop` statements (e.g. comments) is still
+        // an empty catch block; any other statement counts as real handling.
+        $exempt = false;
+
+        foreach ($node->stmts as $stmt) {
+            if (!$stmt instanceof Node\Stmt\Nop) {
+                return [];
+            }
+
+            foreach ($stmt->getComments() as $comment) {
+                if (str_contains($comment->getText(), self::EXEMPTION_MARKER)) {
+                    $exempt = true;
+                }
+            }
+        }
+
+        if ($exempt) {
             return [];
         }
 

@@ -55,10 +55,11 @@ final class ForbiddenMixedTypeRule extends AbstractSrcRule implements Rule
         }
 
         if ($node instanceof Node\FunctionLike) {
-            $isConstructor = $node instanceof Node\Stmt\ClassMethod
-                && '__construct' === $node->name->name;
-            $isDestructor = $node instanceof Node\Stmt\ClassMethod
-                && '__destruct' === $node->name->name;
+            $methodName = $node instanceof Node\Stmt\ClassMethod
+                ? strtolower($node->name->name)
+                : '';
+            $isConstructor = '__construct' === $methodName;
+            $isDestructor = '__destruct' === $methodName;
             $isClosure = $node instanceof Node\Expr\Closure
                 || $node instanceof Node\Expr\ArrowFunction;
 

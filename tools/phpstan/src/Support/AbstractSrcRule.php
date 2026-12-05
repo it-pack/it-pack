@@ -18,7 +18,8 @@ abstract class AbstractSrcRule
 
     public function __construct(string $srcRoot)
     {
-        $this->srcRoot = realpath($srcRoot) ?: $srcRoot;
+        $resolved = realpath($srcRoot) ?: $srcRoot;
+        $this->srcRoot = str_replace('\\', '/', $resolved);
     }
 
     protected function isInSrc(Scope $scope): bool
@@ -28,6 +29,8 @@ abstract class AbstractSrcRule
         if (false === $file) {
             $file = $scope->getFile();
         }
+
+        $file = str_replace('\\', '/', $file);
 
         return str_starts_with($file, rtrim($this->srcRoot, '/').'/');
     }
@@ -41,6 +44,7 @@ abstract class AbstractSrcRule
     protected function relativePath(Scope $scope): string
     {
         $file = realpath($scope->getFile()) ?: $scope->getFile();
+        $file = str_replace('\\', '/', $file);
         $root = rtrim($this->srcRoot, '/');
         $projectRoot = dirname($root);
 

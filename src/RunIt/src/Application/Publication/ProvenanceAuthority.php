@@ -779,6 +779,7 @@ final class ProvenanceAuthority implements ProvenanceAuthorityInterface
                 return;
             } catch (Throwable) {
                 // Contain health reporter failures so unverified drops stay fail-open.
+                // @runit-allow-empty-catch
             }
         }
 
@@ -791,6 +792,7 @@ final class ProvenanceAuthority implements ProvenanceAuthorityInterface
             );
         } catch (Throwable) {
             // No further independent sink remains; preserve the business outcome.
+            // @runit-allow-empty-catch
         }
     }
 

@@ -338,6 +338,7 @@ final class ExecutionScope implements ExecutionScopeInterface
             @error_log(sprintf('run-it: activity context failure: %s', $reason));
         } catch (Throwable) {
             // Fallback logging itself must never propagate.
+            // @runit-allow-empty-catch
         }
     }
 

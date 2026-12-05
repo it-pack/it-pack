@@ -76,83 +76,33 @@ final class ComplexityGuardRule extends AbstractSrcRule implements Rule
     }
 
     /**
-     * @param array<Node> $stmts
+     * @param array<mixed> $nodes
      */
-    private function traverseForComplexity(array $stmts, int &$total): void
+    private function traverseForComplexity(array $nodes, int &$total): void
     {
-        foreach ($stmts as $stmt) {
-            // Skip nested class bodies - they are separate scopes
-            if ($stmt instanceof Node\Stmt\Class_ || $stmt instanceof Node\Stmt\Interface_
-                || $stmt instanceof Node\Stmt\Trait_ || $stmt instanceof Node\Stmt\Enum_) {
+        foreach ($nodes as $node) {
+            // Skip entries that are not nodes (child arrays may contain null/scalars).
+            if (!$node instanceof Node) {
                 continue;
             }
-            $total += self::branchWeight($stmt);
 
-            // Recursively traverse child nodes
-            if ($stmt instanceof Node\Stmt\If_) {
-                /** @var array<Node> $stmts */
-                $stmts = $stmt->stmts ?? [];
-                $this->traverseForComplexity($stmts, $total);
-                /** @var array<Node> $elseifs */
-                $elseifs = $stmt->elseif ?? [];
-                $this->traverseForComplexity($elseifs, $total);
-                if (null !== $stmt->else) {
-                    /** @var array<Node> $elseStmts */
-                    $elseStmts = $stmt->else->stmts ?? [];
-                    $this->traverseForComplexity($elseStmts, $total);
-                }
-            } elseif ($stmt instanceof Node\Stmt\Foreach_) {
-                /** @var array<Node> $stmts */
-                $stmts = $stmt->stmts ?? [];
-                $this->traverseForComplexity($stmts, $total);
-            } elseif ($stmt instanceof Node\Stmt\For_) {
-                /** @var array<Node> $stmts */
-                $stmts = $stmt->stmts ?? [];
-                $this->traverseForComplexity($stmts, $total);
-            } elseif ($stmt instanceof Node\Stmt\While_) {
-                /** @var array<Node> $stmts */
-                $stmts = $stmt->stmts ?? [];
-                $this->traverseForComplexity($stmts, $total);
-            } elseif ($stmt instanceof Node\Stmt\Do_) {
-                /** @var array<Node> $stmts */
-                $stmts = $stmt->stmts ?? [];
-                $this->traverseForComplexity($stmts, $total);
-            } elseif ($stmt instanceof Node\Stmt\Switch_) {
-                foreach ($stmt->cases as $case) {
-                    /** @var array<Node> $caseStmts */
-                    $caseStmts = $case->stmts ?? [];
-                    $this->traverseForComplexity($caseStmts, $total);
-                }
-            } elseif ($stmt instanceof Node\Stmt\TryCatch) {
-                /** @var array<Node> $stmts */
-                $stmts = $stmt->stmts ?? [];
-                $this->traverseForComplexity($stmts, $total);
-                foreach ($stmt->catches as $catch) {
-                    /** @var array<Node> $catchStmts */
-                    $catchStmts = $catch->stmts ?? [];
-                    $this->traverseForComplexity($catchStmts, $total);
-                }
-            } elseif ($stmt instanceof Node\Expr\Match_) {
-                foreach ($stmt->arms as $arm) {
-                    /** @var Node\Expr|null $body */
-                    $body = $arm->body;
-                    if (null !== $body) {
-                        $this->traverseForComplexity([$body], $total);
-                    }
-                }
-            } elseif (method_exists($stmt, 'getSubNodeNames')) {
-                // Generic traversal for other nodes with sub-nodes
-                /** @var array<string> $subNodeNames */
-                $subNodeNames = $stmt->getSubNodeNames();
-                foreach ($subNodeNames as $name) {
-                    $child = $stmt->{$name};
-                    if (is_array($child)) {
-                        /** @var array<Node> $childArray */
-                        $childArray = $child;
-                        $this->traverseForComplexity($childArray, $total);
-                    } elseif ($child instanceof Node) {
-                        $this->traverseForComplexity([$child], $total);
-                    }
+            // Skip nested class bodies - they are separate scopes.
+            if ($node instanceof Node\Stmt\ClassLike) {
+                continue;
+            }
+
+            $total += self::branchWeight($node);
+
+            // Visit every child node once via getSubNodeNames(), filtering out
+            // non-node entries so conditions, wrapper nodes (else/elseif/case/
+            // catch/match arms) and finally subtrees are all counted.
+            foreach ($node->getSubNodeNames() as $name) {
+                $child = $node->{$name};
+
+                if (is_array($child)) {
+                    $this->traverseForComplexity($child, $total);
+                } elseif ($child instanceof Node) {
+                    $this->traverseForComplexity([$child], $total);
                 }
             }
         }

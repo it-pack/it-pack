@@ -462,6 +462,7 @@ final class BufferedArtifactPublisher implements
                 }
             } catch (Throwable) {
                 // A diagnostic failure must not replace the health reporter's exception.
+                // @runit-allow-empty-catch
             } finally {
                 $this->reentrantDrops = 0;
                 $this->reportingDrop = false;

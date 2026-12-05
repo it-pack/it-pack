@@ -55,8 +55,9 @@ final class NoMutableStaticAssignmentRule extends AbstractSrcRule implements Rul
         $var = $node->var;
 
         // Unwrap array dimension targets: $obj::$prop[$key] = $value
-        // results in an ArrayDimFetch containing a StaticPropertyFetch.
-        if ($var instanceof Node\Expr\ArrayDimFetch) {
+        // results in nested ArrayDimFetch nodes wrapping a StaticPropertyFetch.
+        // Follow every dimension until the base target is reached.
+        while ($var instanceof Node\Expr\ArrayDimFetch) {
             $var = $var->var;
         }
 

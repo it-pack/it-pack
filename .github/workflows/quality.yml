@@ -53,7 +53,6 @@ jobs:
         run: composer validate --strict && composer cs:check && composer analyse && composer test
 
       - name: Run PHPStan tool mutation testing
-        continue-on-error: true
         run: composer mutation -- --timeout=120
 
   quality:
