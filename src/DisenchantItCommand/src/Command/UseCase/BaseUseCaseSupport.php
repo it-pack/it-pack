@@ -13,7 +13,6 @@ use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
 use ItPack\DisenchantItCommand\Contract\DiscoveryEmptyException;
 use ItPack\DisenchantItCommand\Contract\InputLimitException;
 use ItPack\DisenchantItCommand\Contract\PathException;
-use ItPack\DisenchantItCommand\Contract\ScopeConfigurationFactoryInterface;
 use RuntimeException;
 use Throwable;
 use ValueError;

@@ -7,6 +7,7 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Rewriting\LineBasedRewriter;
 use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
+use ItPack\DisenchantIt\Exception\TypeNameCollisionException;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifact;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Insertion;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Replacement;
@@ -435,7 +436,7 @@ final class LineBasedRewriterTest extends Unit
         $this->assertGreaterThan(strpos($result, 'class C'), strpos($result, 'enum Status'));
     }
 
-    public function testExistingTopLevelEnumIsNotDuplicated(): void
+    public function testExistingTopLevelEnumIsRejected(): void
     {
         $code = "<?php\nclass C\n{\n}\nenum Status : string\n{\n    case ACTIVE = 'active';\n}";
         $artifact = $this->artifact(
@@ -447,9 +448,8 @@ final class LineBasedRewriterTest extends Unit
             ], true)],
         );
 
-        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
-
-        $this->assertSame(1, substr_count($result, 'enum Status : string'));
+        $this->expectException(TypeNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact]);
     }
 
     public function testMultiClassInsertionIsBottomUp(): void
@@ -536,27 +536,51 @@ final class LineBasedRewriterTest extends Unit
         $this->assertStringNotContainsString('enum Ghost', $result);
     }
 
-    /**
-     * A top-level enum that already exists must be skipped (the `continue` at
-     * the enum-already-exists guard) WITHOUT aborting insertion of a different
-     * enum for the same class. A `break` mutant would drop the second enum.
-     */
-    public function testExistingTopLevelEnumDoesNotAbortOtherEnum(): void
+    public function testExistingTopLevelEnumIsRejectedDuringDryRun(): void
     {
-        // Two classes so each enum lives in its own `$insertionsByClass` group:
-        // A's enum already exists (continue @ the enum-already-exists guard),
-        // B's enum is new and must still be emitted. A `break` mutant would drop
-        // B's enum.
         $code = "<?php\nclass A\n{\n}\nclass B\n{\n}\nenum Status : string\n{\n    case ACTIVE = 'active';\n}";
         $artifact = $this->artifact([
             new Insertion('A', ['enum Status : string', '{', "    case ACTIVE = 'active';", '}'], true),
             new Insertion('B', ['enum Other : string', '{', "    case ON = 'on';", '}'], true),
         ]);
 
+        $this->expectException(TypeNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], true);
+    }
+
+    public function testGeneratedEnumNamesCannotCollideCaseInsensitively(): void
+    {
+        $code = "<?php\nclass A\n{\n}\nclass B\n{\n}";
+        $artifact = $this->artifact([
+            new Insertion('A', ['enum Status: string {', '}'], true),
+            new Insertion('B', ['enum STATUS: string {', '}'], true),
+        ]);
+
+        $this->expectException(TypeNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact]);
+    }
+
+    public function testGeneratedEnumCannotCollideWithClass(): void
+    {
+        $code = "<?php\nclass A\n{\n}\nclass STATUS\n{\n}";
+        $artifact = $this->artifact([new Insertion('A', ['enum Status: string {', '}'], true)]);
+
+        $this->expectException(TypeNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact]);
+    }
+
+    public function testEnumAndConstantForSameClassAreBothInserted(): void
+    {
+        $code = "<?php\nclass A\n{\n}";
+        $artifact = $this->artifact([
+            new Insertion('A', ['enum Status: string {', "    case Active = 'active';", '}'], true),
+            new Insertion('A', ["    private const string VALUE = 'value';"]),
+        ]);
+
         $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
 
-        $this->assertStringContainsString('enum Other : string', $result);
-        $this->assertSame(1, substr_count($result, 'enum Status : string'));
+        $this->assertStringContainsString("class A\n{\n    private const string VALUE = 'value';\n}", $result);
+        $this->assertStringContainsString("}\nenum Status: string {", $result);
     }
 
     /**

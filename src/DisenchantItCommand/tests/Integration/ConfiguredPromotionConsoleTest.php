@@ -5,12 +5,81 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
+use ItPack\DisenchantIt\Factory\DisenchanterFactory as SdkDisenchanterFactory;
+use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\ConsoleProcess;
 
 final class ConfiguredPromotionConsoleTest extends TestCase
 {
+    #[DataProvider('combinedPromotionCases')]
+    #[CodeceptionDataProvider('combinedPromotionCases')]
+    public function testScopedPromotionMatchesSdkAndIsIdempotent(bool $flagSets, bool $backedEnums): void
+    {
+        $root = sys_get_temp_dir() . '/promotion-scope-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $source = "<?php\nclass Widget {\n public function permissions(): int {\n"
+            . "  \$label = 'private_token';\n  \$mode = 2 | 4 | 8;\n  return \$mode;\n }\n}\n";
+        $excluded = "<?php\nclass Other {\n public function value(): string { return 'other_token'; }\n}\n";
+        file_put_contents($root . '/source.php', $source);
+        file_put_contents($root . '/excluded.php', $excluded);
+        file_put_contents($root . '/disenchant.json', json_encode([
+            'version' => 1,
+            'paths' => ['source.php', 'excluded.php'],
+            'scope' => ['excludePaths' => ['excluded.php'], 'excludeLiteralValues' => ['private_token']],
+            'promotion' => ['flagSets' => $flagSets, 'backedEnums' => $backedEnums],
+        ], JSON_THROW_ON_ERROR));
+
+        try {
+            $scope = new DisenchantScope(
+                excludePaths: ['excluded.php'],
+                excludeLiteralValues: ['private_token'],
+            );
+            $sdk = SdkDisenchanterFactory::createWithScope(
+                $scope,
+                flagSets: $flagSets,
+                backedEnums: $backedEnums,
+            )->build();
+            $expected = $sdk->rewrite($source, relativePath: 'source.php');
+            self::assertNotSame($source, $expected);
+            self::assertStringContainsString("'private_token'", $expected);
+            self::assertSame($excluded, $sdk->rewrite($excluded, relativePath: 'excluded.php'));
+
+            [$checkExit, , $checkError] = ConsoleProcess::run($root, 'check');
+            [$dryExit, , $dryError] = ConsoleProcess::run($root, 'fix', '--dry-run');
+            self::assertSame(1, $checkExit, $checkError);
+            self::assertSame(1, $dryExit, $dryError);
+            self::assertSame($source, file_get_contents($root . '/source.php'));
+            self::assertSame($excluded, file_get_contents($root . '/excluded.php'));
+
+            [$fixExit, , $fixError] = ConsoleProcess::run($root, 'fix');
+            self::assertSame(0, $fixExit, $fixError);
+            self::assertSame($expected, file_get_contents($root . '/source.php'));
+            self::assertSame($excluded, file_get_contents($root . '/excluded.php'));
+            [$secondExit, , $secondError] = ConsoleProcess::run($root, 'fix');
+            self::assertSame(0, $secondExit, $secondError);
+            self::assertSame($expected, file_get_contents($root . '/source.php'));
+            [$cleanExit, , $cleanError] = ConsoleProcess::run($root, 'check');
+            self::assertSame(0, $cleanExit, $cleanError);
+        } finally {
+            unlink($root . '/disenchant.json');
+            unlink($root . '/source.php');
+            unlink($root . '/excluded.php');
+            rmdir($root);
+        }
+    }
+
+    /** @return array<string, array{bool, bool}> */
+    public static function combinedPromotionCases(): array
+    {
+        return [
+            'flags and enums enabled' => [true, true],
+            'flags enabled' => [true, false],
+            'enum fallback' => [false, true],
+        ];
+    }
+
     /** @param array<string, bool> $promotion */
     #[DataProvider('promotionCases')]
     #[CodeceptionDataProvider('promotionCases')]

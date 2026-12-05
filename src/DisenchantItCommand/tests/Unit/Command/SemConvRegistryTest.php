@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Command;
 
+use Closure;
+use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
+use ItPack\DisenchantItCommand\Command\Report\AppliedPathsInterface;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
 use ItPack\DisenchantItCommand\Command\Report\Status;
@@ -31,7 +34,7 @@ final class SemConvRegistryTest extends TestCase
     public function testFixCreatesMissingRegistryAndAppliesBothFiles(): void
     {
         $root = $this->makeRoot();
-        $content = self::sourceWithToken();
+        $content = $this->sourceWithToken();
         file_put_contents($root . '/a.php', $content);
         $sources = ['a.php' => ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644]];
         $registryPath = $root . '/registry.php';
@@ -52,7 +55,7 @@ final class SemConvRegistryTest extends TestCase
     public function testFixUpdatesExistingRegistrySnapshot(): void
     {
         $root = $this->makeRoot();
-        $content = self::sourceWithToken();
+        $content = $this->sourceWithToken();
         file_put_contents($root . '/a.php', $content);
         $registryPath = $root . '/registry.php';
         $other = "<?php\nclass Other {\n    public function value(): string { return 'other_token'; }\n}\n";
@@ -80,10 +83,45 @@ final class SemConvRegistryTest extends TestCase
         }
     }
 
+    public function testRegistryFirstApplyReportsPartialWhenSourceRevalidationFails(): void
+    {
+        $root = $this->makeRoot();
+        $content = $this->sourceWithToken();
+        file_put_contents($root . '/a.php', $content);
+        $sources = ['a.php' => ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644]];
+        $calls = 0;
+        $assertUnchanged = static function () use (&$calls): void {
+            if (++$calls > 1) {
+                throw new RuntimeException('source changed');
+            }
+        };
+        try {
+            $result = $this->useCase(
+                CommandName::Fix,
+                $root,
+                $sources,
+                ['enabled' => true, 'path' => $root . '/registry.php'],
+                assertUnchanged: $assertUnchanged,
+            )(new Request(CommandName::Fix, ['a.php']));
+
+            self::assertSame(Status::Failed, $result->status);
+            self::assertFalse($result->complete);
+            self::assertSame(ApplicationStatus::Partial, $result->application);
+            self::assertInstanceOf(AppliedPathsInterface::class, $result);
+            self::assertSame(['registry.php'], $result->appliedPaths);
+            self::assertSame(1, $result->counts['applied']);
+            self::assertSame(DiagnosticCode::ApplyCheckFailed, $result->diagnostics[1]->code);
+            self::assertFileExists($root . '/registry.php');
+            self::assertSame($content, file_get_contents($root . '/a.php'));
+        } finally {
+            $this->removeRoot($root);
+        }
+    }
+
     public function testCheckReportsPathInvalidWhenRegistryPathIsOutsideRoot(): void
     {
         $root = $this->makeRoot();
-        $content = self::sourceWithToken();
+        $content = $this->sourceWithToken();
         file_put_contents($root . '/a.php', $content);
         $sources = ['a.php' => ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644]];
         try {
@@ -101,7 +139,7 @@ final class SemConvRegistryTest extends TestCase
     public function testCheckReportsInputLimitWhenRegistryHasNoRemainingBytes(): void
     {
         $root = $this->makeRoot();
-        $content = self::sourceWithToken();
+        $content = $this->sourceWithToken();
         file_put_contents($root . '/a.php', $content);
         $sources = ['a.php' => ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644]];
         try {
@@ -145,7 +183,7 @@ final class SemConvRegistryTest extends TestCase
     public function testCheckFailsWhenPromotionIsRequestedButFactoryCannotPromote(): void
     {
         $root = $this->makeRoot();
-        $content = self::sourceWithToken();
+        $content = $this->sourceWithToken();
         file_put_contents($root . '/a.php', $content);
         $sources = ['a.php' => ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644]];
         $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
@@ -169,7 +207,7 @@ final class SemConvRegistryTest extends TestCase
     public function testCheckReportsPlanLimitWhenRewrittenFileExceedsByteLimit(): void
     {
         $root = $this->makeRoot();
-        $content = self::sourceWithToken();
+        $content = $this->sourceWithToken();
         file_put_contents($root . '/a.php', $content);
         $sources = ['a.php' => ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644]];
         try {
@@ -232,7 +270,7 @@ final class SemConvRegistryTest extends TestCase
     public function testCheckReportsInternalWhenVerifierThrowsUnexpectedThrowable(): void
     {
         $root = $this->makeRoot();
-        $content = self::sourceWithToken();
+        $content = $this->sourceWithToken();
         file_put_contents($root . '/a.php', $content);
         $sources = ['a.php' => ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644]];
         $verifier = self::createStub(SyntaxVerifierInterface::class);
@@ -271,7 +309,7 @@ final class SemConvRegistryTest extends TestCase
         @rmdir($root);
     }
 
-    private static function sourceWithToken(): string
+    private function sourceWithToken(): string
     {
         return "<?php\n"
             . "class Example {\n"
@@ -296,6 +334,7 @@ final class SemConvRegistryTest extends TestCase
         ?SyntaxVerifierInterface $verifier = null,
         ?ScopedDisenchanterFactoryInterface $detectorFactory = null,
         array $registrySnapshots = [],
+        ?Closure $assertUnchanged = null,
     ): CheckUseCase|FixUseCase {
         $resolver = self::createStub(ConfigurationResolverInterface::class);
         $resolver->method('resolve')->willReturn([
@@ -314,6 +353,9 @@ final class SemConvRegistryTest extends TestCase
         $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
         $factory->method('build')->willReturn($discovery);
         $reader = self::createStub(SourceReaderInterface::class);
+        if ($assertUnchanged instanceof Closure) {
+            $reader->method('assertUnchanged')->willReturnCallback($assertUnchanged);
+        }
         $reader->method('read')->willReturnCallback(
             static function (array $paths) use ($sources, $registrySnapshots): array {
                 $result = [];

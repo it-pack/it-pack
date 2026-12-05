@@ -137,6 +137,88 @@ final class SemConvParityConsoleTest extends TestCase
         self::assertSame([], glob($this->root . '/.disenchant-*'));
     }
 
+    public function testLaterCrossFileCollisionPreventsAllWrites(): void
+    {
+        $first = "<?php\nclass First {\n public function value(): string { return 'magic_value'; }\n}\n";
+        $second = "<?php\nclass Second {\n public function value(): string { return 'magic-value'; }\n}\n";
+        file_put_contents($this->root . '/a.php', $first);
+        file_put_contents($this->root . '/b.php', $second);
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"generated/registry.php"}}',
+        );
+
+        [$exit] = ConsoleProcess::run($this->root, 'fix', '--config=disenchant.json', 'b.php', 'a.php');
+        self::assertSame(3, $exit);
+        self::assertSame($first, file_get_contents($this->root . '/a.php'));
+        self::assertSame($second, file_get_contents($this->root . '/b.php'));
+        self::assertFileDoesNotExist($this->root . '/generated/registry.php');
+    }
+
+    public function testCrossFileRegistryIsIndependentOfSelectionOrder(): void
+    {
+        $first = "<?php\nclass First {\n public function value(): string { return 'first_value'; }\n}\n";
+        $second = "<?php\nclass Second {\n public function value(): string { return 'second_value'; }\n}\n";
+        file_put_contents($this->root . '/a.php', $first);
+        file_put_contents($this->root . '/b.php', $second);
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"generated/registry.php"}}',
+        );
+
+        [$exit, , $error] = ConsoleProcess::run($this->root, 'fix', '--config=disenchant.json', 'b.php', 'a.php');
+        self::assertSame(0, $exit, $error);
+        $registry = file_get_contents($this->root . '/generated/registry.php');
+        $fixedFirst = file_get_contents($this->root . '/a.php');
+        $fixedSecond = file_get_contents($this->root . '/b.php');
+        self::assertIsString($registry);
+        self::assertStringContainsString('FIRST_VALUE', $registry);
+        self::assertStringContainsString('SECOND_VALUE', $registry);
+
+        unlink($this->root . '/generated/registry.php');
+        file_put_contents($this->root . '/a.php', $first);
+        file_put_contents($this->root . '/b.php', $second);
+        [$exit, , $error] = ConsoleProcess::run($this->root, 'fix', '--config=disenchant.json', 'a.php', 'b.php');
+        self::assertSame(0, $exit, $error);
+        self::assertSame($registry, file_get_contents($this->root . '/generated/registry.php'));
+        self::assertSame($fixedFirst, file_get_contents($this->root . '/a.php'));
+        self::assertSame($fixedSecond, file_get_contents($this->root . '/b.php'));
+    }
+
+    public function testScopeExclusionDoesNotEnterRegistry(): void
+    {
+        $source = "<?php\nclass Example {\n public function first(): string { return 'included_value'; }\n"
+            . " public function second(): string { return 'excluded_value'; }\n}\n";
+        file_put_contents($this->root . '/sample.php', $source);
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"scope":{"excludeLiteralValues":["excluded_value"]},'
+                . '"semconv":{"enabled":true,"path":"generated/registry.php"}}',
+        );
+
+        [$exit, , $error] = $this->runCommand('fix');
+        self::assertSame(0, $exit, $error);
+        $registry = (string) file_get_contents($this->root . '/generated/registry.php');
+        self::assertStringContainsString('INCLUDED_VALUE', $registry);
+        self::assertStringNotContainsString('excluded_value', $registry);
+        self::assertStringContainsString("'excluded_value'", (string) file_get_contents($this->root . '/sample.php'));
+    }
+
+    public function testInvalidSourceProposalPreventsRegistryCreation(): void
+    {
+        $source = '<?php class Example { public function value(): string { return "magic_value"; } }';
+        file_put_contents($this->root . '/sample.php', $source);
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"generated/registry.php"}}',
+        );
+
+        [$exit] = $this->runCommand('fix');
+        self::assertSame(3, $exit);
+        self::assertSame($source, file_get_contents($this->root . '/sample.php'));
+        self::assertFileDoesNotExist($this->root . '/generated/registry.php');
+    }
+
     /** @return array{int, string, string} */
     private function runCommand(string ...$arguments): array
     {

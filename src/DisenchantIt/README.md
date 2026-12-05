@@ -160,9 +160,12 @@ guarantee every candidate can be rewritten: the local class-constant fallback th
 `MixedConstantGroupException` for groups containing different values or kinds rather
 than replacing them with one value. The local rewriter also rejects conflicting
 constant declarations planned with the same name within a class and rejects reuse of
-an existing declaration unless its scalar token signature matches. Inherited constants
-and other insertion collisions are not fully covered. Review generated changes and run
-the target project's tests.
+an existing declaration unless its scalar token signature matches. It also throws
+`TypeNameCollisionException` in dry runs and rewrites when a generated enum name
+matches a type in the same source or another planned enum, case-insensitively. This
+check is conservative across namespaces and does not inspect imports or other files.
+Inherited and trait constants and other insertion collisions are not fully covered.
+Review generated changes and run the target project's tests.
 
 The local rewriter uses the detected raw string token when replacing a literal, so
 double-quoted and escaped spellings are not reduced to a generated single-quoted

@@ -31,6 +31,7 @@ final class RegistryApplicationFailureTest extends TestCase
 {
     private const string SOURCE = "<?php\nclass Example {\n"
         . "    public function value(): string { return 'magic_value'; }\n}\n";
+
     private const string REGISTRY = "<?php\nnamespace Generated;\ninterface SemConv {}\n";
 
     /** @return iterable<string, array{bool, bool}> */

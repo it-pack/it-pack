@@ -896,6 +896,29 @@ in `FixUseCase` were corrected to match the implemented behavior.
 **Prerequisite:** Shared planning and guarded application pass Phase 4. Multi-file
 SemConv fixes are required for the initial release.
 
+**Current progress (2026-12-05):** The local SDK rejects generated enum names that
+collide case-insensitively with a type in the same source or another planned enum,
+including during dry runs. It separates enum and class-constant insertions for the
+same owner. This changes previously silent enum reuse into an exception and can
+conservatively reject names in different namespaces; imports, other files, inherited
+and trait constants, and short-name class identity remain unresolved. Naming policies
+and dictionaries remain unexposed until the wider safety contract is established.
+
+New CLI tests cover deterministic cross-file registry output, collision failure before
+any write, excluded literals, invalid proposals, partial application, and scope and
+promotion combinations. The latter compare applied source bytes to SDK output, but
+console SemConv previews still do not expose planned bytes. The local SDK full suite
+passed 968 tests. The command suite passed 1,280 tests with one skip; its style,
+static analysis, architecture, line-length and complexity checks passed. SDK quality
+stopped at Rector dry-run findings.
+
+Published SDK 1.3.3 installs independently but lacks some current checkout collision
+changes. Clean installation of both published command 0.4.4 and the current command
+checkout with published siblings failed because `command-it:^1.2` has no matching
+stable published release (latest observed: 1.1.1). The local command lockfile resolves
+SDK 1.3.2 and does not satisfy its `^1.3.3` manifest. The Phase 5 gate remains open;
+publication and clean-consumer verification cannot be replaced by path-repository tests.
+
 **Historical progress (2026-12-04):** The SDK preserves escaped generated registry
 values during merges, scopes aliases to matching declarations and uses fully qualified
 registry references. Its scoped factory also applies naming policy and dictionary to

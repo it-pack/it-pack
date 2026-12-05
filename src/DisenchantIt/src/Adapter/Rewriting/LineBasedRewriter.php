@@ -7,6 +7,7 @@ namespace ItPack\DisenchantIt\Adapter\Rewriting;
 use ItPack\DisenchantIt\Adapter\PhpIdentifierPattern;
 use ItPack\DisenchantIt\Contract\Rewriting\RewriterInterface;
 use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
+use ItPack\DisenchantIt\Exception\TypeNameCollisionException;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifactInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\InsertionInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\ReplacementInterface;
@@ -157,23 +158,33 @@ final class LineBasedRewriter implements RewriterInterface
         $insertionsByClass = [];
         foreach ($artifacts as $artifact) {
             foreach ($artifact->insertions as $insertion) {
-                $insertionsByClass[$insertion->className][] = $insertion;
+                $key = ($insertion->topLevel ? 'top:' : 'body:') . $insertion->className;
+                $insertionsByClass[$key][] = $insertion;
             }
         }
 
         $insertionPoints = [];
 
-        foreach ($insertionsByClass as $className => $classInsertions) {
+        $typeNames = $this->existingTypeNames($originalLines);
+        foreach ($insertionsByClass as $classInsertions) {
+            $className = $classInsertions[0]->className;
             if ($classInsertions[0]->topLevel) {
                 $anchorIndex = $this->findClassClosingBraceLine($lines, $className);
                 if ($anchorIndex === null) {
                     continue; // class not found in this file — not this file's insertion to apply
                 }
 
-                // Idempotency: a previously-generated enum of the same name is
-                // left untouched, so a second pass adds nothing.
-                if ($this->enumAlreadyExists($lines, $classInsertions)) {
-                    continue;
+                foreach ($classInsertions as $insertion) {
+                    foreach ($insertion->lines as $line) {
+                        if (preg_match('/\benum\s+(' . PhpIdentifierPattern::IDENTIFIER . ')/', $line, $match) !== 1) {
+                            continue;
+                        }
+                        $name = strtolower($match[1]);
+                        if (isset($typeNames[$name])) {
+                            throw new TypeNameCollisionException($match[1]);
+                        }
+                        $typeNames[$name] = true;
+                    }
                 }
 
                 $declarationLines = $this->flattenLines($classInsertions);
@@ -249,25 +260,25 @@ final class LineBasedRewriter implements RewriterInterface
 
     /**
      * @param list<string> $lines
-     * @param list<InsertionInterface> $insertions
+     * @return array<string, true>
      */
-    private function enumAlreadyExists(array $lines, array $insertions): bool
+    private function existingTypeNames(array $lines): array
     {
-        $name = null;
-        foreach ($insertions as $insertion) {
-            foreach ($insertion->lines as $lineText) {
-                if (preg_match('/\benum\s+([A-Za-z_][A-Za-z0-9_]*)/', $lineText, $m) === 1) {
-                    $name = $m[1];
-                    break 2;
-                }
+        $names = [];
+        $tokens = PhpToken::tokenize(implode("\n", $lines));
+        foreach ($tokens as $index => $token) {
+            if (!in_array($token->id, [T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM], true)) {
+                continue;
+            }
+            do {
+                ++$index;
+            } while (isset($tokens[$index]) && $tokens[$index]->isIgnorable());
+            if (isset($tokens[$index]) && $tokens[$index]->id === T_STRING) {
+                $names[strtolower($tokens[$index]->text)] = true;
             }
         }
 
-        if ($name === null) {
-            return false;
-        }
-        $pattern = '/\benum\s+' . preg_quote($name, '/') . '\b/';
-        return array_any($lines, fn (string $line): bool => preg_match($pattern, $line) === 1);
+        return $names;
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ItPack\DisenchantItCommand\Command\UseCase;
 
 use Closure;
+use InvalidArgumentException;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
 use ItPack\DisenchantItCommand\Command\Report\Change;
@@ -14,6 +15,7 @@ use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Report\VerificationStatus;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
+use ItPack\DisenchantItCommand\Contract\InputLimitException;
 use ItPack\DisenchantItCommand\Contract\PromotionDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ScopeConfigurationFactoryInterface;
@@ -147,7 +149,7 @@ trait SourceUseCaseSupport
             return $this->detectorFactory->buildWithScope($scope);
         }
         if (!$this->detectorFactory instanceof PromotionDisenchanterFactoryInterface) {
-            throw new \InvalidArgumentException('Unsupported promotion configuration.');
+            throw new InvalidArgumentException('Unsupported promotion configuration.');
         }
         return $this->detectorFactory->buildWithPromotion($scope, $flagSets, $backedEnums);
     }
@@ -155,7 +157,7 @@ trait SourceUseCaseSupport
     private function promotionFlag(mixed $flag): bool
     {
         if (!is_bool($flag)) {
-            throw new \InvalidArgumentException('Unsupported promotion configuration.');
+            throw new InvalidArgumentException('Unsupported promotion configuration.');
         }
         return $flag;
     }
@@ -286,7 +288,7 @@ trait SourceUseCaseSupport
             }
             $snapshots = $this->reader->read([$relative], $this->limits->maxFileBytes, $remaining);
             return ['path' => $relative, 'snapshot' => $snapshots[$relative]];
-        } catch (\ItPack\DisenchantItCommand\Contract\InputLimitException) {
+        } catch (InputLimitException) {
             return $this->failure(Status::Failed, DiagnosticCode::InputLimit);
         } catch (Throwable) {
             return $this->failure(Status::Failed, DiagnosticCode::PathInvalid);
