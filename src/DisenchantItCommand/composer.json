@@ -81,7 +81,7 @@
             "options": {
                 "symlink": true,
                 "versions": {
-                    "it-pack/disenchant-it": "1.3.0"
+                    "it-pack/disenchant-it": "1.3.1"
                 }
             }
         }
