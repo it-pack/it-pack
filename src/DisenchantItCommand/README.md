@@ -135,6 +135,8 @@ field it actually supplies; omitted values retain the lower-priority value.
 | `scope.ignoreTests`            | `false`    | boolean          | none                         | none                         |
 | `scope.maxHeredocBodyChars`    | `4096`     | integer          | none                         | none                         |
 | `promotion.fqcn`              | `false`    | boolean          | none                         | none                         |
+| `promotion.flagSets`          | `true`     | boolean          | none                         | none                         |
+| `promotion.backedEnums`       | `true`     | boolean          | none                         | none                         |
 | `output.format`               | `text`     | `text` or `json` | none                         | `--format`                   |
 | `output.includeSourceDetails` | `false`    | boolean          | none                         | none                         |
 | `output.maxFindings`          | `10000`    | integer          | none                         | none                         |
@@ -151,7 +153,8 @@ The schema requires file `version: 1`; this is not a separately overridable sett
 Scope path globs are matched by the SDK against root-relative source paths after
 discovery. They do not change discovery itself. A heredoc limit of zero is
 unlimited; positive limits are capped at 1,000,000 bytes. Scope lists and their
-values are redacted in configuration explanations. Namespace filters are not
+values are redacted in configuration explanations. An empty `scope` object uses
+defaults; explicitly empty scope lists retain their file origin. Namespace filters are not
 available. These semantics were verified against the local SDK checkout; compatibility
 with the released versions permitted by the dependency constraint has not been verified.
 
@@ -160,9 +163,22 @@ with the released versions permitted by the dependency constraint has not been v
 The configuration accepts `semconv.enabled` and `semconv.path`; they default to
 `false` and `null`. A non-null path in a configuration file is resolved relative to
 that file's directory and must satisfy the path and discovery-root restrictions below.
-Configuration validation alone does not establish that a command supports the setting:
-the current detection and source-operation validators reject `semconv.enabled: true`.
-In particular, configuring a path does not itself generate or write a registry.
+When enabled, `semconv.path` must identify a registry destination. `check` and
+`fix` plan a shared registry and source aliases together; `check` and
+`fix --dry-run` do not write them. Detection does not support enabled SemConv.
+The destination's parent directory must already exist. Existing registry files must
+have the restricted generated shape supported by the SDK, not arbitrary PHP content.
+
+Generated aliases reference `\Generated\SemConv`. The consuming project must arrange
+for that interface to be autoloadable at the configured registry path before using the
+rewritten code. The CLI does not modify or validate project autoload configuration.
+New registry files use the process umask; existing file permissions are preserved by
+guarded replacement. Creating a new registry requires hard-link support in its parent
+filesystem. Multi-file application is not atomic; see recovery guidance below.
+The local SDK checkout contains unreleased rewrite fixes. Published SDK 1.3.1 can
+leave an escaped double-quoted literal unchanged during a SemConv fix, even when a
+second run appears clean. Do not rely on SemConv support with the published SDK until
+a release containing the fixes is available and the dependency minimum is updated.
 
 For `check` and `fix`, including dry runs, the standard application factory injects a
 syntax verifier even when `verification.syntax` is `false`, so proposed changes are
@@ -196,14 +212,12 @@ lists; an omitted list leaves the lower-priority value intact. Schema acceptance
 promotion, verification or SemConv settings does not mean all operations support
 those settings.
 
-**Promotion safety limitation:** `check`, dry-run and `fix` currently use the SDK's
-default promotion targets. These include backed-enum promotion, which can replace
-scalar usages with enum case objects and change program behavior. The command does
-not yet provide independent flag-set or backed-enum controls; `promotion.fqcn` only
-controls FQCN conversion. Review proposed changes carefully and do not use `fix`
-where this behavior is unacceptable. The local SDK has independent target switches,
-but published SDK 1.3.0 does not; the command's `^1.3` dependency is not a safe
-release boundary for relying on those switches.
+**Promotion safety limitation:** `promotion.flagSets` and `promotion.backedEnums`
+independently enable SDK targets and default to `true`. Backed-enum promotion can
+replace scalar usages with enum case objects and change program behavior. Disabling
+flag sets alone may still allow the backed-enum target to handle a group; disabling
+both may instead reject mixed-value groups. Review proposed changes and run the
+project's tests. The command requires SDK `^1.3.1` for these controls.
 
 The invocation directory and generated default `src` path are subject to the same
 path validation and byte limit even when an explicit path list replaces the default.

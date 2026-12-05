@@ -7,6 +7,7 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
 use ItPack\DisenchantIt\Core\Disenchanter;
+use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use ItPack\DisenchantIt\ValueObject\Candidate\CandidateInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -83,6 +84,20 @@ final class DisenchanterTest extends Unit
         $this->assertStringContainsString('self::ONLY_ONCE', $this->disenchanter->rewrite($code, 1));
     }
 
+    public function testRewriteRejectsDifferentExistingConstantValue(): void
+    {
+        $code = <<<'PHP'
+            <?php
+            class C {
+                private const string ADMIN_USER = 'other';
+                public function a(): string { return 'admin-user'; }
+            }
+            PHP;
+
+        $this->expectException(ConstantNameCollisionException::class);
+        $this->disenchanter->rewrite($code);
+    }
+
     public function testRewriteIsIdempotent(): void
     {
         $code = <<<'PHP'
@@ -144,5 +159,24 @@ final class DisenchanterTest extends Unit
             $result->code,
         );
         $this->assertStringContainsString('self::ADMIN_USER', $result->code);
+    }
+
+    public function testSemConvRewriteReplacesOriginalStringTokensAndIsIdempotent(): void
+    {
+        $code = <<<'PHP'
+            <?php
+            class C {
+                public function a(): string { return "magic\x5fvalue"; }
+                public function b(): string { return 'magic_value'; }
+            }
+            PHP;
+
+        $first = $this->disenchanter->rewriteWithSemConv($code);
+        $second = $this->disenchanter->rewriteWithSemConv($first->code, existingSemConvSource: $first->semconvSource);
+
+        $this->assertStringContainsString('private const string MAGIC_VALUE = \\Generated\\SemConv::MAGIC_VALUE;', $first->code);
+        $this->assertSame(2, substr_count($first->code, 'return self::MAGIC_VALUE;'));
+        $this->assertSame($first->code, $second->code);
+        $this->assertSame($first->semconvSource, $second->semconvSource);
     }
 }

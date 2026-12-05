@@ -896,13 +896,13 @@ in `FixUseCase` were corrected to match the implemented behavior.
 **Prerequisite:** Shared planning and guarded application pass Phase 4. Multi-file
 SemConv fixes are required for the initial release.
 
-**Work in progress (2026-12-04):** The SDK now preserves escaped generated registry
+**Historical progress (2026-12-04):** The SDK preserves escaped generated registry
 values during merges, scopes aliases to matching declarations and uses fully qualified
 registry references. Its scoped factory also applies naming policy and dictionary to
-detection as well as rewriting. The command still rejects enabled SemConv: its `^1.3`
-SDK constraint can resolve versions without these fixes. A compatible released SDK
-boundary and guarded multi-file planning/application remain to be established before
-enabling it. The command now exposes bounded scope controls for detect, check and
+detection as well as rewriting. The command still rejects enabled SemConv; its `^1.3`
+SDK constraint also permits 1.3.0, which lacks these fixes. The 1.3.1 release and
+guarded multi-file planning/application need verification before enabling it. The
+command now exposes bounded scope controls for detect, check and
 fix; CLI naming, dictionary and independent promotion controls remain incomplete.
 The command README documents scope and checkpoint/recovery guidance. The local SDK
 test suite passed 810 tests before the final duplicate-placement regression was added;
@@ -912,9 +912,9 @@ unit coverage threshold passed at 95.15% after adding scope validation cases.
 
 Release verification on 2026-12-04 found that published SDK 1.3.0 lacks the registry
 escaping, scoped alias and detection naming fixes in the local checkout. The command's
-path repository labels that checkout 1.3.0, but it is not the published 1.3.0 source.
-A future compatible SDK release, a reviewed minimum version and clean-consumer testing
-without path repositories remain necessary for a normal stable release boundary.
+path repository currently labels that checkout 1.3.1. Packagist lists SDK 1.3.1 as
+published on 2026-12-05; a reviewed minimum version and clean-consumer testing without
+path repositories remain necessary to establish the required compatibility boundary.
 
 The local SDK factory now accepts independent `flagSets` and `backedEnums` options,
 both enabled by default to preserve existing composition. These options are not yet
@@ -958,6 +958,32 @@ mutation and clean-consumer checks were not run for this update.
   reporting rules to source and registry destinations.
 
 ### 5.2 Complete The Matrix
+
+Current CLI feature boundary (local path dependency; not clean-consumer verification):
+
+An empty `scope` object is treated like an omitted object, while explicitly empty
+scope lists remain file-origin values. `ConfigurationResolverTest` covers both cases
+and verifies the executable's default explanation.
+
+| Feature | Status | Evidence or remaining work |
+| --- | --- | --- |
+| Scope path and literal exclusions, test filtering, heredoc limit | Supported | `DisenchantItCommand/tests/Integration/ConfiguredDiscoveryConsoleTest.php`; namespace filtering is not implemented. |
+| Naming policies and dictionaries | Not exposed | Collision safety and CLI configuration remain open. |
+| Independent flag-set and backed-enum controls | Configurable | Both default to enabled; backed-enum promotion may change scalar behavior, and disabling one target can select another. |
+| SemConv registry and source aliases | Implemented against local SDK | In-memory planning and guarded registry-first application pass local integration tests. Detection still rejects SemConv; published 1.3.1 lacks a required raw-token fix. |
+| Partial-write recovery | Documented | Registry write failure coverage and accurate partial-application reporting remain open. |
+
+**Verification (2026-12-05):** CLI and SDK test suites pass against the local SDK
+path repository. The CLI's style, static analysis, architecture, complexity and
+line-length checks pass. CLI unit statement coverage is 91.82% (required 95%); SDK
+unit coverage is 94.43% (required 95%). The SDK quality pipeline also encounters
+three unformatted generated Codeception bootstrap files. A clean probe of the
+published 1.3.1 SDK confirms that it leaves an escaped double-quoted literal
+unreplaced during a SemConv rewrite, even though a second pass appears stable. The
+local raw-token and collision fixes are not in that release. A new SDK release,
+minimum-version update and clean-consumer end-to-end verification remain release
+blockers. Naming configuration, complete collision safety and behavior-preserving
+backed-enum promotion also remain open; Phase 5 is not complete.
 
 - [ ] Implement and test supported naming policies, dictionaries, scope controls and
   promotion strategies independently and in meaningful combinations.

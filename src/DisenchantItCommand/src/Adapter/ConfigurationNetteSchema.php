@@ -108,7 +108,11 @@ final readonly class ConfigurationNetteSchema
                     'invalid heredoc limit',
                 ),
             ])->before($rejectNullSection),
-            self::FIELD_PROMOTION => Expect::structure(['fqcn' => Expect::bool()])->before($rejectNullSection),
+            self::FIELD_PROMOTION => Expect::structure([
+                'fqcn' => Expect::bool(),
+                'flagSets' => Expect::bool(),
+                'backedEnums' => Expect::bool(),
+            ])->before($rejectNullSection),
             self::FIELD_OUTPUT => Expect::structure([
                 'format' => Expect::anyOf('text', 'json'),
                 'includeSourceDetails' => Expect::bool(),

@@ -16,7 +16,7 @@ final readonly class ConfigurationDefaults
 {
     /**
      * @return array{version: int, paths: list<string>, exclude: list<string>, minOccurrences: int,
-     *     promotion: array{fqcn: bool}, output: array{format: string, includeSourceDetails: bool,
+     *     promotion: array{fqcn: bool, flagSets: bool, backedEnums: bool}, output: array{format: string, includeSourceDetails: bool,
      *     maxFindings: int, maxReportBytes: int, maxDiagnostics: int, maxRecorderEvents: int},
      *     verification: array{syntax: bool}, semconv: array{enabled: bool, path: null}}
      */
@@ -27,7 +27,7 @@ final readonly class ConfigurationDefaults
             'paths' => ['src'],
             'exclude' => [],
             'minOccurrences' => 1,
-            'promotion' => ['fqcn' => false],
+            'promotion' => ['fqcn' => false, 'flagSets' => true, 'backedEnums' => true],
             'output' => [
                 'format' => 'text',
                 'includeSourceDetails' => false,

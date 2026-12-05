@@ -62,6 +62,16 @@ trait ConfigurationValidationRules
         if (!is_bool($promotion['fqcn'] ?? null) || ($output['includeSourceDetails'] ?? null) !== false) {
             throw new InvalidArgumentException($this->unsupportedConfigurationMessage());
         }
+        $this->validatePromotionSwitch($promotion, 'flagSets');
+        $this->validatePromotionSwitch($promotion, 'backedEnums');
+    }
+
+    /** @param array<mixed> $promotion */
+    private function validatePromotionSwitch(array $promotion, string $key): void
+    {
+        if (array_key_exists($key, $promotion) && !is_bool($promotion[$key])) {
+            throw new InvalidArgumentException($this->unsupportedConfigurationMessage());
+        }
     }
 
     /** @phpstan-assert positive-int $minimum

@@ -34,7 +34,11 @@ final class CheckUseCase implements UseCaseInterface
             return $sources;
         }
 
-        return $this->plan($sources, $scope, $minimum, $verifySyntax);
+        $registry = $this->readRegistry($configuration, $sources);
+        if ($registry instanceof ResultInterface) {
+            return $registry;
+        }
+        return $this->plan($sources, $scope, $minimum, $verifySyntax, $registry, $configuration['values']);
     }
 
     private function validateRequest(RequestInterface $request): void
@@ -46,14 +50,19 @@ final class CheckUseCase implements UseCaseInterface
 
     /**
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array<string, mixed> $values
      */
     private function plan(
         array $sources,
         DisenchantScopeInterface $scope,
         int $minimum,
         mixed $verifySyntax,
+        ?array $registry,
+        array $values,
     ): ResultInterface {
-        $planned = $this->planSources($sources, $scope, $minimum);
+        $promotion = $values['promotion'] ?? [];
+        $planned = $this->planSources($sources, $scope, $minimum, $registry, is_array($promotion) ? $promotion : []);
         if ($planned instanceof ResultInterface) {
             return $planned;
         }

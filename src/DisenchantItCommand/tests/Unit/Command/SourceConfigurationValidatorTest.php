@@ -28,6 +28,14 @@ final class SourceConfigurationValidatorTest extends TestCase
             self::values(promotion: ['fqcn' => true]),
             ['format' => 'text', 'fqcn' => true, 'minimum' => 1, 'extra' => false, 'scope' => []],
         ];
+        yield 'promotion switches disabled' => [
+            self::values(promotion: ['fqcn' => false, 'flagSets' => false, 'backedEnums' => false]),
+            ['format' => 'text', 'fqcn' => false, 'minimum' => 1, 'extra' => false, 'scope' => []],
+        ];
+        yield 'semconv enabled with path' => [
+            self::values(semconv: ['enabled' => true, 'path' => '/project/registry.php']),
+            ['format' => 'text', 'fqcn' => false, 'minimum' => 1, 'extra' => false, 'scope' => []],
+        ];
         yield 'syntax verification enabled' => [self::values(verification: ['syntax' => true]), [
             'format' => 'text', 'fqcn' => false, 'minimum' => 1, 'extra' => true, 'scope' => [],
         ]];
@@ -54,12 +62,18 @@ final class SourceConfigurationValidatorTest extends TestCase
         yield 'output not array' => [self::values(output: 'text')];
         yield 'promotion not array' => [self::values(promotion: true)];
         yield 'fqcn not bool' => [self::values(promotion: ['fqcn' => 'yes'])];
+        yield 'flag sets not bool' => [self::values(promotion: ['fqcn' => false, 'flagSets' => 'false'])];
+        yield 'flag sets null' => [self::values(promotion: ['fqcn' => false, 'flagSets' => null])];
+        yield 'backed enums not bool' => [self::values(promotion: ['fqcn' => false, 'backedEnums' => 0])];
+        yield 'backed enums null' => [self::values(promotion: ['fqcn' => false, 'backedEnums' => null])];
         yield 'source details enabled' => [self::values(output: ['format' => 'text', 'includeSourceDetails' => true])];
         yield 'missing minimum' => [self::values(minOccurrences: null)];
         yield 'zero minimum' => [self::values(minOccurrences: 0)];
         yield 'verification not array' => [self::values(verification: false)];
         yield 'semconv not array' => [self::values(semconv: false)];
         yield 'semconv enabled' => [self::values(semconv: ['enabled' => true, 'path' => null])];
+        yield 'semconv enabled non-string path' => [self::values(semconv: ['enabled' => true, 'path' => 1])];
+        yield 'semconv enabled not bool' => [self::values(semconv: ['enabled' => 'true', 'path' => 'registry.php'])];
         yield 'syntax not bool' => [self::values(verification: ['syntax' => 'true'])];
     }
 

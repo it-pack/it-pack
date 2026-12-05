@@ -157,14 +157,22 @@ SDK. Backed-enum promotion replaces scalar usages with enum cases, so consumers 
 assess compatibility with their code before using it. Disabling these targets does not
 guarantee every candidate can be rewritten: the local class-constant fallback throws
 `MixedConstantGroupException` for groups containing different values or kinds rather
-than replacing them with one value. Identifier validation does not detect name
-collisions; review generated changes and run the target project's tests.
+than replacing them with one value. The local rewriter also rejects conflicting
+constant declarations planned with the same name within a class and rejects reuse of
+an existing declaration unless its scalar token signature matches. Inherited constants
+and other insertion collisions are not fully covered. Review generated changes and run
+the target project's tests.
+
+The local rewriter uses the detected raw string token when replacing a literal, so
+double-quoted and escaped spellings are not reduced to a generated single-quoted
+spelling before matching. This fix and the collision checks are not part of the
+published 1.3.1 release.
 
 The local SemConv collector validates a restricted existing registry shape and
 regenerates its source; it does not promise to preserve comments or arbitrary
 user-authored content. Keep a separate checkpoint of registry files before merging.
-These local changes and the factory options require a compatible future SDK release;
-the CLI still rejects SemConv source operations pending guarded multi-file integration.
+SDK 1.3.1 has been published; verify the installed version and applicable fixes when
+using these features. The CLI's registry integration remains a separate concern.
 
 ## Architecture (direction of travel)
 

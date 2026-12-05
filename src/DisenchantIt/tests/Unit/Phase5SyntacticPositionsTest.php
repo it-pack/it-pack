@@ -6,6 +6,7 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Core\Disenchanter;
+use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 
@@ -61,8 +62,8 @@ final class Phase5SyntacticPositionsTest extends Unit
             class C {
                 public function label(string $key): string {
                     return match ($key) {
-                        'pending' => 'Pending',
-                        'pending' => 'Pending',
+                        'pending' => 'Waiting',
+                        'pending' => 'Waiting',
                         default => 'Unknown',
                     };
                 }
@@ -73,6 +74,25 @@ final class Phase5SyntacticPositionsTest extends Unit
 
         $this->assertStringContainsString("private const string PENDING = 'pending';", $rewritten);
         $this->assertStringContainsString('self::PENDING', $rewritten);
+    }
+
+    public function testCollidingNamesFromDifferentLiteralsAreRejected(): void
+    {
+        $code = <<<'PHP'
+            <?php
+            class C {
+                public function label(string $key): string {
+                    return match ($key) {
+                        'pending' => 'Pending',
+                        'pending' => 'Pending',
+                        default => 'Unknown',
+                    };
+                }
+            }
+            PHP;
+
+        $this->expectException(ConstantNameCollisionException::class);
+        DisenchanterFactory::create()->build()->rewrite($code);
     }
 
     public function testConstantInitializerValueIsNotRepromoted(): void

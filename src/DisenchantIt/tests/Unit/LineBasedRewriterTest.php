@@ -6,6 +6,7 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Rewriting\LineBasedRewriter;
+use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifact;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Insertion;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Replacement;
@@ -144,6 +145,95 @@ final class LineBasedRewriterTest extends Unit
         $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
 
         $this->assertSame(1, substr_count($result, 'private const string FOO'));
+    }
+
+    /** @dataProvider existingCollisions */
+    public function testExistingConstantCollisionIsRejected(string $declaration): void
+    {
+        $code = "<?php\nclass C\n{\n    " . $declaration . "\n    public function f() { return 'new'; }\n}";
+        $artifact = $this->artifact(
+            [new Insertion('C', ["    private const string shared = 'new';"])],
+            [new Replacement(substr_count($code, "\n"), "'new'", 'self::shared')],
+        );
+
+        $this->expectException(ConstantNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact]);
+    }
+
+    public static function existingCollisions(): array
+    {
+        return [
+            ['private const string shared = \'old\';'],
+            ["private const string\n        shared = 'old';"],
+            ["private const string other = 'x', shared = 'old';"],
+            ["private const other = ['x', ['y']], shared = 'old';"],
+            ["private const shared = ('new');"],
+            ['private const string shared = OTHER;'],
+            ["private const shared = 'new';"],
+        ];
+    }
+
+    public function testMatchingExistingConstantIsReusedAndRewriteIsIdempotent(): void
+    {
+        $code = "<?php\nclass C\n{\n    private const string shared = 'new';\n"
+            . "    public function f() { return 'new'; }\n}";
+        $artifact = $this->artifact(
+            [new Insertion('C', ["    private const string shared = 'new';"])],
+            [new Replacement(5, "'new'", 'self::shared')],
+        );
+        $rewriter = new LineBasedRewriter();
+        $result = $rewriter->rewrite($code, [$artifact]);
+
+        $this->assertSame(1, substr_count($result, 'const string shared'));
+        $this->assertStringContainsString('return self::shared;', $result);
+        $this->assertSame($result, $rewriter->rewrite($result, [$artifact]));
+    }
+
+    /** @dataProvider signedScalarDeclarations */
+    public function testMatchingSignedScalarConstantIsReused(string $type, string $value): void
+    {
+        $code = "<?php\nclass C\n{\n    private const $type shared = $value;\n"
+            . "    public function f() { return $value; }\n}";
+        $artifact = $this->artifact(
+            [new Insertion('C', ["    private const $type shared = $value;"])],
+            [new Replacement(5, $value, 'self::shared')],
+        );
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+
+        $this->assertSame(1, substr_count($result, "const $type shared"));
+        $this->assertStringContainsString('return self::shared;', $result);
+    }
+
+    public static function signedScalarDeclarations(): array
+    {
+        return [['int', '-42'], ['float', '+3.5']];
+    }
+
+    public function testConflictingPlannedConstantNamesAreRejected(): void
+    {
+        $code = "<?php\nclass C\n{\n    public function f() { return 'a' . 'b'; }\n}";
+        $artifacts = [
+            $this->artifact([new Insertion('C', ["    private const string shared = 'a';"])], [
+                new Replacement(4, "'a'", 'self::shared'),
+            ]),
+            $this->artifact([new Insertion('C', ["    private const string shared = 'b';"])], [
+                new Replacement(4, "'b'", 'self::shared'),
+            ]),
+        ];
+
+        $this->expectException(ConstantNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, $artifacts);
+    }
+
+    public function testIdenticalPlannedConstantsAreInsertedOnce(): void
+    {
+        $code = "<?php\nclass C\n{\n}";
+        $artifact = $this->artifact([new Insertion('C', ["    private const string shared = 'a';"])]);
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact, $artifact]);
+
+        $this->assertSame(1, substr_count($result, 'const string shared'));
     }
 
     public function testTopLevelEnumInsertion(): void
