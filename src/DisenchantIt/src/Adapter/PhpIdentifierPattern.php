@@ -9,7 +9,7 @@ namespace ItPack\DisenchantIt\Adapter;
  * rewriting and SemConv adapters. Keeping the pattern in one place prevents
  * constant-collision detection and name validation from drifting apart.
  */
-final class PhpIdentifierPattern
+interface PhpIdentifierPattern
 {
     /**
      * Unanchored pattern fragment matching a single PHP identifier, including
