@@ -109,6 +109,7 @@ final class FailSafeArtifactPublisher implements
             );
         } catch (Throwable) {
             // No independent reporting path remains.
+            // @runit-allow-empty-catch
         }
     }
 }

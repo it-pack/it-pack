@@ -323,6 +323,7 @@ final class TelemetryPublisher implements ArtifactPublisherInterface, TelemetryP
             error_log('[runit] publication health: unable to report a redacted artifact drop.');
         } catch (Throwable) {
             // Last-resort diagnostics must not affect publication or business outcomes.
+            // @runit-allow-empty-catch
         } finally {
             $this->writingHealthFallback = false;
         }

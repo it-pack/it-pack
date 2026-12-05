@@ -104,6 +104,7 @@ final class RedactingArtifactPublisher implements
                 );
             } catch (Throwable) {
                 // Contain health reporter failures so the drop path stays fail-open.
+                // @runit-allow-empty-catch
             } finally {
                 $this->publishingHealthReport = false;
             }

@@ -98,6 +98,7 @@ trait DropsWithHealthReport
                 $this->reportFallback($fallbackReporter, $error, 'health reporter failed');
             } catch (Throwable) {
                 // No independent reporting path remains.
+                // @runit-allow-empty-catch
             }
         } finally {
             $this->reporting = false;

@@ -16,6 +16,7 @@
     "require-dev": {
         "cloudevents/sdk-php": "^1.2",
         "infection/codeception-adapter": "^0.4",
+        "it-pack/tools-phpstan": "*@dev",
         "just-bases/php-obs-dev-base": "^0.1.0",
         "just-bases/php-qa-base": "^1.0",
         "just-bases/php-unit-test-base": "^1.0",
@@ -28,6 +29,15 @@
     "suggest": {
         "psr/http-message": "Install to hash PSR-7 streams via ItPack\\HashIt\\Adapter\\PsrStreamHasher"
     },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../tools/phpstan",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
     "autoload": {
         "psr-4": {
             "ItPack\\HashIt\\": "src/"

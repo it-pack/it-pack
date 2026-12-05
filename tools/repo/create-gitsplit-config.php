@@ -55,6 +55,11 @@ foreach ($iterator as $file) {
 
 }
 
+$splits[] = [
+    'prefix' => 'tools/phpstan',
+    'target' => $orgUrl.repoFromComposer($root.'/tools/phpstan/composer.json'),
+];
+
 $template['splits'] = $splits;
 
 yaml_emit_file($gitsplitFile, $template);

@@ -9,6 +9,7 @@ on:
     paths:
       - 'src/**'
       - 'tools/qa/**'
+      - 'tools/phpstan/**'
       - '.github/workflows/quality.yml'
       - 'composer.json'
       - 'Makefile'
@@ -17,6 +18,43 @@ permissions:
   contents: read
 
 jobs:
+  phpstan-tool:
+    name: PHPStan tool (PHP ${{ matrix.php-version }})
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.experimental }}
+    defaults:
+      run:
+        working-directory: tools/phpstan
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php-version: '8.5'
+            composer_args: ''
+            experimental: false
+          - php-version: '8.6'
+            composer_args: '--ignore-platform-reqs'
+            experimental: true
+    steps:
+      - name: Checkout monorepo
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          coverage: pcov
+          tools: composer
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress ${{ matrix.composer_args }}
+
+      - name: Run PHPStan tool quality gate (no mutation)
+        run: composer validate --strict && composer cs:check && composer analyse && composer test
+
+      - name: Run PHPStan tool mutation testing
+        run: composer mutation -- --timeout=120
+
   quality:
     name: ${{ matrix.pkg }} (PHP ${{ matrix.php-version }})
     runs-on: ubuntu-latest
@@ -101,6 +139,10 @@ jobs:
 
       - name: Run test suites
         run: composer test
+
+      - name: Analyze shared PHPStan rule consumers
+        if: matrix.pkg == 'RunIt' || matrix.pkg == 'HashIt'
+        run: composer analyse
 
       - name: Run complete command package quality gate
         if: matrix.pkg == 'DisenchantItCommand'

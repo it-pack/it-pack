@@ -1,0 +1,14 @@
+includes:
+    - extension.neon
+
+parameters:
+    phpVersion: 80400
+    level: max
+    tmpDir: var/cache/phpstan
+    paths:
+        - src
+        - tests
+    parallel:
+        maximumNumberOfProcesses: 1
+    reportUnmatchedIgnoredErrors: false
+    ignoreErrors: []
