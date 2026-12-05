@@ -1,0 +1,158 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Integration;
+
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\TestCase;
+use Tests\Support\ConsoleProcess;
+
+#[CoversNothing]
+final class SemConvParityConsoleTest extends TestCase
+{
+    private string $root;
+
+    protected function setUp(): void
+    {
+        $this->root = sys_get_temp_dir() . '/disenchant-semconv-' . bin2hex(random_bytes(8));
+        mkdir($this->root);
+        mkdir($this->root . '/generated');
+    }
+
+    protected function tearDown(): void
+    {
+        $this->removeTree($this->root);
+    }
+
+    public function testPreviewAndFixPreserveExistingRegistryAndAreIdempotent(): void
+    {
+        $source = <<<'PHP'
+            <?php
+            class Example
+            {
+                public function value(): string
+                {
+                    return "magic\x5fvalue";
+                }
+
+                public function ratio(): float
+                {
+                    $ratio = 1.2345678901234567;
+                    return $ratio;
+                }
+            }
+            PHP;
+        $registry = "<?php\nnamespace Generated;\ninterface SemConv { public const string KEEP = 'preserved'; }\n";
+        file_put_contents($this->root . '/sample.php', $source);
+        file_put_contents($this->root . '/generated/registry.php', $registry);
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"generated/registry.php"}}',
+        );
+
+        [$checkExit, $check, $checkError] = $this->runCommand('check');
+        self::assertSame(1, $checkExit, $checkError);
+        self::assertStringContainsString('changes: 2', $check);
+        self::assertSame($source, file_get_contents($this->root . '/sample.php'));
+        self::assertSame($registry, file_get_contents($this->root . '/generated/registry.php'));
+
+        [$dryExit, $dry, $dryError] = $this->runCommand('fix', '--dry-run');
+        self::assertSame(1, $dryExit, $dryError);
+        self::assertStringContainsString('changes: 2', $dry);
+        self::assertStringContainsString('applied: 0', $dry);
+        self::assertSame($source, file_get_contents($this->root . '/sample.php'));
+        self::assertSame($registry, file_get_contents($this->root . '/generated/registry.php'));
+
+        [$fixExit, $fix, $fixError] = $this->runCommand('fix');
+        self::assertSame(0, $fixExit, $fixError);
+        self::assertStringContainsString('changes: 2', $fix);
+        self::assertStringContainsString('applied: 2', $fix);
+        $fixedSource = file_get_contents($this->root . '/sample.php');
+        $fixedRegistry = file_get_contents($this->root . '/generated/registry.php');
+        self::assertIsString($fixedSource);
+        self::assertIsString($fixedRegistry);
+        self::assertStringNotContainsString('"magic\\x5fvalue"', $fixedSource);
+        self::assertStringContainsString('\\Generated\\SemConv::MAGIC_VALUE', $fixedSource);
+        self::assertStringContainsString('\\Generated\\SemConv::RATIO', $fixedSource);
+        self::assertStringContainsString('return self::MAGIC_VALUE;', $fixedSource);
+        self::assertStringContainsString('$ratio = self::RATIO;', $fixedSource);
+        self::assertStringContainsString("KEEP = 'preserved'", $fixedRegistry);
+        self::assertStringContainsString("MAGIC_VALUE = 'magic_value'", $fixedRegistry);
+        self::assertStringContainsString('1.2345678901234567', $fixedRegistry);
+
+        [$secondExit, $second, $secondError] = $this->runCommand('fix');
+        self::assertSame(0, $secondExit, $secondError);
+        self::assertStringContainsString('changes: 0', $second);
+        [$cleanExit, $clean, $cleanError] = $this->runCommand('check');
+        self::assertSame(0, $cleanExit, $cleanError);
+        self::assertStringContainsString('changes: 0', $clean);
+        self::assertSame($fixedSource, file_get_contents($this->root . '/sample.php'));
+        self::assertSame($fixedRegistry, file_get_contents($this->root . '/generated/registry.php'));
+        self::assertFileDoesNotExist($this->root . '/registry.php');
+    }
+
+    public function testIdenticalExistingEntryIsReusedWhenScanningDirectory(): void
+    {
+        $source = "<?php\nclass Example {\n    public function value(): string {\n"
+            . "        return 'magic_value';\n    }\n}\n";
+        $registry = "<?php\nnamespace Generated;\ninterface SemConv {\n"
+            . "    public const string MAGIC_VALUE = 'magic_value';\n"
+            . "    public const string KEEP = 'preserved';\n}\n";
+        file_put_contents($this->root . '/sample.php', $source);
+        file_put_contents($this->root . '/generated/registry.php', $registry);
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"generated/registry.php"}}',
+        );
+
+        [$exit, $output, $error] = ConsoleProcess::run($this->root, 'fix', '--config=disenchant.json', '.');
+        self::assertSame(0, $exit, $error);
+        self::assertStringContainsString('fix: success', $output);
+        $fixedRegistry = file_get_contents($this->root . '/generated/registry.php');
+        self::assertIsString($fixedRegistry);
+        self::assertSame(1, substr_count($fixedRegistry, 'const string MAGIC_VALUE'));
+        self::assertStringContainsString("KEEP = 'preserved'", $fixedRegistry);
+        self::assertStringContainsString(
+            '\\Generated\\SemConv::MAGIC_VALUE',
+            (string) file_get_contents($this->root . '/sample.php'),
+        );
+        [$exit, $output, $error] = ConsoleProcess::run($this->root, 'check', '--config=disenchant.json', '.');
+        self::assertSame(0, $exit, $error);
+        self::assertStringContainsString('changes: 0', $output);
+        self::assertSame($fixedRegistry, file_get_contents($this->root . '/generated/registry.php'));
+    }
+
+    public function testSourceRegistryDestinationConflictDoesNotWrite(): void
+    {
+        $source = "<?php\nnamespace Generated;\ninterface SemConv {}\n";
+        file_put_contents($this->root . '/sample.php', $source);
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"sample.php"}}',
+        );
+        [$exit] = $this->runCommand('fix');
+        self::assertSame(3, $exit);
+        self::assertSame($source, file_get_contents($this->root . '/sample.php'));
+        self::assertSame([], glob($this->root . '/.disenchant-*'));
+    }
+
+    /** @return array{int, string, string} */
+    private function runCommand(string ...$arguments): array
+    {
+        return ConsoleProcess::run(
+            $this->root,
+            ...[...$arguments, '--config=disenchant.json', 'sample.php'],
+        );
+    }
+
+    private function removeTree(string $path): void
+    {
+        $entries = scandir($path);
+        foreach (array_diff($entries === false ? [] : $entries, ['.', '..']) as $entry) {
+            $child = $path . '/' . $entry;
+            is_dir($child) ? $this->removeTree($child) : unlink($child);
+        }
+        rmdir($path);
+    }
+}

@@ -29,11 +29,10 @@ final class LineBasedRewriterTest extends Unit
 
     public function testDryRunReturnsCodeUnchanged(): void
     {
-        // 'admin' lives on line 6; the replacement WOULD apply without dry-run,
-        // so this guards the early `if ($dryRun) return` branch meaningfully.
+        // The replacement and insertion would both change the source outside dry-run.
         $code = "<?php\nclass C\n{\n    public function f(): void\n    {\n        \$x = 'admin';\n    }\n}";
         $artifact = $this->artifact(
-            [],
+            [new Insertion('C', ["    private const string FOO = 'admin';"])],
             [new Replacement(6, "'admin'", 'self::FOO')],
         );
 
@@ -256,7 +255,7 @@ final class LineBasedRewriterTest extends Unit
     }
 
     /** @dataProvider existingCollisions */
-    public function testExistingConstantCollisionIsRejected(string $declaration): void
+    public function testExistingConstantCollisionIsRejected(string $declaration, bool $dryRun): void
     {
         $code = "<?php\nclass C\n{\n    " . $declaration . "\n    public function f() { return 'new'; }\n}";
         $artifact = $this->artifact(
@@ -265,19 +264,20 @@ final class LineBasedRewriterTest extends Unit
         );
 
         $this->expectException(ConstantNameCollisionException::class);
-        new LineBasedRewriter()->rewrite($code, [$artifact]);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
     }
 
     public static function existingCollisions(): array
     {
         return [
-            ['private const string shared = \'old\';'],
-            ["private const string\n        shared = 'old';"],
-            ["private const string other = 'x', shared = 'old';"],
-            ["private const other = ['x', ['y']], shared = 'old';"],
-            ["private const shared = ('new');"],
-            ['private const string shared = OTHER;'],
-            ["private const shared = 'new';"],
+            ['private const string shared = \'old\';', false],
+            ['private const string shared = \'old\';', true],
+            ["private const string\n        shared = 'old';", false],
+            ["private const string other = 'x', shared = 'old';", false],
+            ["private const other = ['x', ['y']], shared = 'old';", false],
+            ["private const shared = ('new');", false],
+            ['private const string shared = OTHER;', false],
+            ["private const shared = 'new';", false],
         ];
     }
 
@@ -360,7 +360,8 @@ final class LineBasedRewriterTest extends Unit
         ];
     }
 
-    public function testConflictingPlannedConstantNamesAreRejected(): void
+    /** @dataProvider dryRunModes */
+    public function testConflictingPlannedConstantNamesAreRejected(bool $dryRun): void
     {
         $code = "<?php\nclass C\n{\n    public function f() { return 'a' . 'b'; }\n}";
         $artifacts = [
@@ -373,7 +374,37 @@ final class LineBasedRewriterTest extends Unit
         ];
 
         $this->expectException(ConstantNameCollisionException::class);
-        new LineBasedRewriter()->rewrite($code, $artifacts);
+        new LineBasedRewriter()->rewrite($code, $artifacts, $dryRun);
+    }
+
+    public static function dryRunModes(): array
+    {
+        return [[false], [true]];
+    }
+
+    /** @dataProvider dryRunModes */
+    public function testNonAsciiConstantCollisionIsRejected(bool $dryRun): void
+    {
+        $name = "\xc3\xa9";
+        $code = "<?php\nclass C\n{\n    private const string $name = 'old';\n}";
+        $artifact = $this->artifact([new Insertion('C', ["    private const string $name = 'new';"])]);
+
+        $this->expectException(ConstantNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
+    }
+
+    /** @dataProvider dryRunModes */
+    public function testNonAsciiPlannedConstantCollisionIsRejected(bool $dryRun): void
+    {
+        $name = "\xc3\xa9";
+        $code = "<?php\nclass C\n{\n}";
+        $artifacts = [
+            $this->artifact([new Insertion('C', ["    private const string $name = 'a';"])]),
+            $this->artifact([new Insertion('C', ["    private const string $name = 'b';"])]),
+        ];
+
+        $this->expectException(ConstantNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, $artifacts, $dryRun);
     }
 
     public function testIdenticalPlannedConstantsAreInsertedOnce(): void

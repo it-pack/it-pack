@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantIt\Adapter\SemConv;
 
+use ItPack\DisenchantIt\Adapter\PhpIdentifierPattern;
 use ItPack\DisenchantIt\Contract\SemConv\SemConvCollectorInterface;
 use ItPack\DisenchantIt\Contract\SemConv\SemConvStoreInterface;
 use ItPack\DisenchantIt\Exception\InvalidSemConvRegistryException;
@@ -212,7 +213,7 @@ final readonly class SemConvCollector implements SemConvCollectorInterface
 
     private function isValidName(string $name): bool
     {
-        return preg_match('/\A[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*\z/D', $name) === 1
+        return preg_match('/\A' . PhpIdentifierPattern::IDENTIFIER . '\z/D', $name) === 1
             && strcasecmp($name, 'class') !== 0;
     }
 

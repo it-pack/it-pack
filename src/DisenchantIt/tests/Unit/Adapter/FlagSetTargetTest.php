@@ -201,6 +201,26 @@ final class FlagSetTargetTest extends Unit
         $this->assertSame(1, substr_count($source, 'public const int Mode1 = 1;'));
     }
 
+    public function testFlagNameUsesValueAndDeclarationPreservesRawToken(): void
+    {
+        $hex = new NumberLiteral(
+            kind: LiteralKind::Int->value,
+            value: '16',
+            raw: '0x10',
+            line: 5,
+            role: LiteralRole::NumericExpression,
+            className: 'C',
+            methodName: 'f',
+            namingContext: new NamingContext(variableName: 'mode'),
+            subkind: LiteralSubkind::Bitmask,
+        );
+        $artifact = $this->target()->build($this->flagGroup($hex, $this->flagOccurrence(16, 6)));
+
+        $this->assertSame(['    public const int Mode16 = 0x10;'], $artifact->insertions[0]->lines);
+        $this->assertSame('self::Mode16', $artifact->replacements[0]->replacement);
+        $this->assertSame('self::Mode16', $artifact->replacements[1]->replacement);
+    }
+
     public function testEndToEndRewritePromotesFlagsAndIsIdempotent(): void
     {
         $disenchanter = DisenchanterFactory::create()->build();

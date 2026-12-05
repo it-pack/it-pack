@@ -10,7 +10,9 @@ use ItPack\DisenchantIt\Adapter\Rewriting\BackedEnumTarget;
 use ItPack\DisenchantIt\Factory\PromotionTargetFactory;
 use ItPack\DisenchantIt\ValueObject\Candidate\Candidate;
 use ItPack\DisenchantIt\ValueObject\Candidate\GroupedCandidate;
+use ItPack\DisenchantIt\ValueObject\Literal\LiteralKind;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
+use ItPack\DisenchantIt\ValueObject\Literal\NumberLiteral;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use ItPack\DisenchantIt\ValueObject\Rewrite\TargetKind;
 use ItPack\DisenchantIt\ValueObject\Source\NamingContext;
@@ -88,9 +90,9 @@ final class BackedEnumTargetTest extends Unit
         foreach ($artifact->replacements as $r) {
             $byValue[$r->needle] = $r->replacement;
         }
-        $this->assertSame('Status::New', $byValue["'new'"]);
-        $this->assertSame('Status::Active', $byValue["'active'"]);
-        $this->assertSame('Status::Closed', $byValue["'closed'"]);
+        $this->assertSame('Status::New->value', $byValue["'new'"]);
+        $this->assertSame('Status::Active->value', $byValue["'active'"]);
+        $this->assertSame('Status::Closed->value', $byValue["'closed'"]);
     }
 
     public function testCaseNamesArePascalCased(): void
@@ -137,6 +139,24 @@ final class BackedEnumTargetTest extends Unit
 
         $enumSource = implode("\n", $artifact->insertions[0]->lines);
         $this->assertSame(1, substr_count($enumSource, "= 'new';"));
+        $this->assertStringContainsString("case New = 'new';", $enumSource);
+        $this->assertSame('Disenchanted::New->value', $artifact->replacements[0]->replacement);
+        $this->assertSame('Disenchanted::New->value', $artifact->replacements[1]->replacement);
+    }
+
+    public function testFloatClosedSetIsNotSupported(): void
+    {
+        $literal = new NumberLiteral(
+            kind: LiteralKind::Float->value,
+            value: '1.5',
+            raw: '1.5',
+            line: 1,
+            role: LiteralRole::NumericExpression,
+            className: 'C',
+            methodName: 'f',
+        );
+
+        $this->assertFalse($this->target()->supports(new GroupedCandidate(new Candidate('1.5', 'VALUE', [$literal]), true)));
     }
 
     public function testCaseNameCollisionGetsNumericSuffix(): void
