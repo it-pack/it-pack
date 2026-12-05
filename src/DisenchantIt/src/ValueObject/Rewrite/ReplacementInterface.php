@@ -18,6 +18,13 @@ interface ReplacementInterface
     public string $replacement { get; }
 
     /**
+     * Zero-based byte column of the needle within {@see $line}, when known.
+     * The rewriter replaces the token at this column instead of the first
+     * matching substring on the line; `null` falls back to a substring search.
+     */
+    public ?int $column { get; }
+
+    /**
      * Inclusive end line of the literal, when it spans multiple lines (e.g. a
      * heredoc body). `null` (the default) means the edit is confined to a single
      * line at {@see $line}. When set and greater than {@see $line}, the rewriter

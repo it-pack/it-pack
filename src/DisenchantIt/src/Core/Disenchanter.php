@@ -210,6 +210,7 @@ final readonly class Disenchanter implements DisenchanterInterface
                 $replacements[] = [
                     'line' => $replacement->line,
                     'endLine' => $replacement->endLine,
+                    'column' => $replacement->column,
                     'needle' => $replacement->needle,
                     'replacement' => $replacement->replacement,
                 ];

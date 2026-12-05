@@ -22,6 +22,7 @@ final readonly class NumberLiteral implements LiteralInterface
         public LiteralSubkind $subkind = LiteralSubkind::Unknown,
         public int $endLine = 0,
         public bool $isClassnameString = false,
+        public ?int $column = null,
     ) {
     }
 }

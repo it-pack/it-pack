@@ -92,6 +92,17 @@ final class MagicLiteralVisitorTest extends Unit
         $this->assertCount(0, $factory->buildFilter()->filterCandidates($literals));
     }
 
+    public function testVisitorRecordsTokenColumn(): void
+    {
+        $code = '<?php class C { public function f(): int { return 1_000_000; } }';
+
+        $numbers = $this->numbers($this->scan($code));
+
+        $this->assertCount(1, $numbers);
+        // Single-line source: the column equals the absolute byte offset.
+        $this->assertSame(strpos($code, '1_000_000'), $numbers[0]->column);
+    }
+
     public function testVisitorAttachesSubkindFromContentClassifier(): void
     {
         $code = '<?php class C { public function f(): void { $x = "https://example.com"; } }';

@@ -179,4 +179,24 @@ final class DisenchanterTest extends Unit
         $this->assertSame($first->code, $second->code);
         $this->assertSame($first->semconvSource, $second->semconvSource);
     }
+
+    public function testRewriteReplacesSameLineUsagesByRecordedColumn(): void
+    {
+        $code = <<<'PHP'
+            <?php
+            class C {
+                const KEEP = 'admin'; function a(){return "admin";} function b(){return 'admin';}
+                function c(){return 'admin';}
+            }
+            PHP;
+
+        $rewritten = $this->disenchanter->rewrite($code, 3);
+
+        // A constant initializer on the same line is not a usage site: it is preserved.
+        $this->assertStringContainsString("const KEEP = 'admin';", $rewritten);
+        // Double-quoted, single-quoted (same line) and separate-line usages all rewrite.
+        $this->assertSame(3, substr_count($rewritten, 'return self::ADMIN;'));
+        $this->assertStringNotContainsString('return "admin";', $rewritten);
+        $this->assertStringNotContainsString("return 'admin';", $rewritten);
+    }
 }

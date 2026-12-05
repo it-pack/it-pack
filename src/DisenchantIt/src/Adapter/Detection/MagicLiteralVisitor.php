@@ -107,6 +107,7 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
                     methodName: $this->currentMethod ?? '(unknown)',
                     raw: $this->rawOf($node),
                     endLine: $node->getEndLine(),
+                    column: $this->columnOf($node),
                 );
 
                 $this->found[] = new StringLiteral(
@@ -120,6 +121,7 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
                     subkind: $this->contentClassifier->classify($proto, false),
                     endLine: $proto->endLine,
                     isClassnameString: $this->contentClassifier->isClassNameString($proto->value),
+                    column: $proto->column,
                 );
 
                 return null;
@@ -144,6 +146,7 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
                 methodName: $this->currentMethod ?? '(unknown)',
                 raw: $this->rawOf($node),
                 endLine: $node->getEndLine(),
+                column: $this->columnOf($node),
             );
 
             $this->found[] = new StringLiteral(
@@ -157,6 +160,7 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
                 subkind: $this->contentClassifier->classify($proto, $inBitwiseContext),
                 endLine: $proto->endLine,
                 isClassnameString: $this->contentClassifier->isClassNameString($proto->value),
+                column: $proto->column,
             );
 
             return null;
@@ -185,6 +189,7 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
                 methodName: $this->currentMethod ?? '(unknown)',
                 namingContext: $this->extractor->extract($node, $node->getStartLine(), $this->code),
                 endLine: $node->getEndLine(),
+                column: $this->columnOf($node),
             );
 
             $this->found[] = new NumberLiteral(
@@ -198,6 +203,7 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
                 namingContext: $proto->namingContext,
                 subkind: $this->contentClassifier->classify($proto, $inBitwiseContext),
                 endLine: $proto->endLine,
+                column: $proto->column,
             );
 
             return null;
@@ -234,6 +240,29 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
 
         /** @phpstan-ignore-next-line */
         return substr($this->code, $start, $end - $start + 1);
+    }
+
+    /**
+     * Zero-based byte column of the node's first character within its start
+     * line, so the rewriter can replace the exact recorded token rather than
+     * the first matching substring on the line. Returns null when the position
+     * is unavailable.
+     */
+    private function columnOf(Node $node): ?int
+    {
+        $start = $node->getStartFilePos();
+        if ($start < 0 || $start > strlen($this->code)) {
+            return null;
+        }
+
+        $prefix = substr($this->code, 0, $start);
+        if ($prefix === false) {
+            return null;
+        }
+
+        $lineStart = strrpos($prefix, "\n");
+
+        return $start - ($lineStart === false ? 0 : $lineStart + 1);
     }
 
     /**

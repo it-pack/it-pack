@@ -118,6 +118,7 @@ final readonly class FlagSetTarget implements PromotionTargetInterface
                     $lit->line,
                     $lit->needle(),
                     'self::' . $valueToFlag[$lit->value],
+                    column: $lit->column,
                 );
             }
         }

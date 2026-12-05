@@ -147,6 +147,77 @@ final class LineBasedRewriterTest extends Unit
         $this->assertSame(1, substr_count($result, 'private const string FOO'));
     }
 
+    /**
+     * A `{` / `}` that is string content (the literal `}` in `"{x$name}"`) or a
+     * `${` interpolation opener must not corrupt brace-depth tracking, or the
+     * scan for existing constants stops early and a same-named constant already
+     * declared below the method is re-declared.
+     *
+     * @dataProvider interpolatedStringBodies
+     */
+    public function testExistingConstantAfterInterpolatedStringIsNotDuplicated(string $returnExpression): void
+    {
+        $code = "<?php\nclass C\n{\n"
+            . "    public function a(): string { \$name = 'x'; \$x = 'y'; return " . $returnExpression . "; }\n"
+            . "    private const string FOO = 'admin';\n}";
+        $artifact = $this->artifact(
+            [new Insertion('C', ["    private const string FOO = 'admin';"])],
+        );
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+
+        $this->assertSame(1, substr_count($result, 'private const string FOO'));
+    }
+
+    public static function interpolatedStringBodies(): array
+    {
+        return [
+            'curly-with-variable' => ['"{x$name}"'],
+            'dollar-curly' => ['"${x}"'],
+            'curly-open' => ['"{$x}"'],
+        ];
+    }
+
+    /**
+     * When a needle occurs more than once on a line, the recorded column selects
+     * the exact token: an earlier same-text token (e.g. a constant initializer)
+     * must not be rewritten instead of the actual usage.
+     */
+    public function testColumnTargetsLaterOccurrenceOnSameLine(): void
+    {
+        $line = "    private const string X = 'admin'; public function a(): string { return 'admin'; }";
+        $code = "<?php\nclass C\n{\n" . $line . "\n}";
+        $first = strpos($line, "'admin'");
+        $column = strpos($line, "'admin'", $first + 1);
+        $artifact = $this->artifact(
+            [],
+            [new Replacement(4, "'admin'", 'self::ADMIN', column: $column)],
+        );
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+
+        $this->assertStringContainsString("private const string X = 'admin';", $result);
+        $this->assertStringContainsString('return self::ADMIN;', $result);
+    }
+
+    /**
+     * Without a column (e.g. a stale or hand-built replacement) the rewriter
+     * still falls back to the first matching substring.
+     */
+    public function testMissingColumnFallsBackToFirstSubstring(): void
+    {
+        $code = "<?php\nclass C\n{\n    public function f(): void\n    {\n        \$x = 'admin';\n    }\n}";
+        $artifact = $this->artifact(
+            [],
+            [new Replacement(6, "'admin'", 'self::FOO')],
+        );
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+
+        $this->assertStringContainsString('$x = self::FOO;', $result);
+        $this->assertStringNotContainsString("'admin'", $result);
+    }
+
     /** @dataProvider existingCollisions */
     public function testExistingConstantCollisionIsRejected(string $declaration): void
     {

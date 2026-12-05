@@ -8,6 +8,7 @@ use ItPack\DisenchantIt\Contract\Rewriting\RewriterInterface;
 use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifactInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\InsertionInterface;
+use ItPack\DisenchantIt\ValueObject\Rewrite\ReplacementInterface;
 use PhpToken;
 
 /**
@@ -61,7 +62,18 @@ final class LineBasedRewriter implements RewriterInterface
             }
         }
 
-        usort($replacements, static fn ($a, $b): int => $a->line <=> $b->line);
+        // Order by start line, then by column descending within a line: editing
+        // a later token first leaves earlier columns on the same line untouched,
+        // so each recorded column still points at its own token. Replacements
+        // without a column sort last and fall back to a substring search.
+        usort($replacements, static function ($a, $b): int {
+            $byLine = $a->line <=> $b->line;
+            if ($byLine !== 0) {
+                return $byLine;
+            }
+
+            return ($b->column ?? -1) <=> ($a->column ?? -1);
+        });
 
         $delta = 0;
         foreach ($replacements as $replacement) {
@@ -97,7 +109,7 @@ final class LineBasedRewriter implements RewriterInterface
                 continue; // defensive: stale line number, skip rather than corrupt an unrelated line
             }
 
-            $pos = strpos($lines[$index], $replacement->needle);
+            $pos = $this->replacementPosition($lines[$index], $replacement);
             if ($pos !== false) {
                 $lines[$index] = substr_replace(
                     $lines[$index],
@@ -273,9 +285,15 @@ final class LineBasedRewriter implements RewriterInterface
             $constants = [];
             for (++$j; $j < $count && $depth > 0; ++$j) {
                 $token = $tokens[$j];
-                if ($token->text === '{') {
+                // Only structural braces and interpolation openers affect depth.
+                // A `{`/`}` that is string content (T_ENCAPSED_AND_WHITESPACE,
+                // e.g. the literal `}` in `"{x$name}"`) must be ignored, and the
+                // `${` / `{$` openers (T_DOLLAR_OPEN_CURLY_BRACES / T_CURLY_OPEN)
+                // must be counted so their matching `}` stays balanced.
+                $isStringContent = $token->id === T_ENCAPSED_AND_WHITESPACE;
+                if (!$isStringContent && ($token->text === '{' || $token->id === T_DOLLAR_OPEN_CURLY_BRACES)) {
                     ++$depth;
-                } elseif ($token->text === '}') {
+                } elseif (!$isStringContent && $token->text === '}') {
                     --$depth;
                 } elseif ($depth === 1 && $token->id === T_CONST) {
                     $declaration = '';
@@ -308,6 +326,24 @@ final class LineBasedRewriter implements RewriterInterface
         }
 
         return [];
+    }
+
+    /**
+     * Locates the needle within a single line. When the replacement carries a
+     * recorded column and the needle matches there, that exact position wins so
+     * a repeated substring elsewhere on the line is not rewritten by mistake;
+     * otherwise it falls back to the first matching substring.
+     */
+    private function replacementPosition(string $line, ReplacementInterface $replacement): int|false
+    {
+        $column = $replacement->column;
+        $length = strlen($replacement->needle);
+        if ($column !== null && $column >= 0 && $column + $length <= strlen($line)
+            && substr($line, $column, $length) === $replacement->needle) {
+            return $column;
+        }
+
+        return strpos($line, $replacement->needle);
     }
 
     private function scalarConstantSignature(string $declaration): ?string
