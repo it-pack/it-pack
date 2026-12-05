@@ -46,6 +46,11 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
 
     private ?string $currentMethod = null;
 
+    /** @var list<int>|null */
+    private ?array $lineStarts = null;
+
+    private int $lineCursor = 0;
+
     public function __construct(
         private readonly RoleClassifierInterface $classifier,
         private readonly NamingContextExtractorInterface $extractor,
@@ -255,14 +260,34 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
             return null;
         }
 
-        $prefix = substr($this->code, 0, $start);
-        if ($prefix === false) {
-            return null;
+        return $start - $this->lineStartOffset($start);
+    }
+
+    /**
+     * Largest line-start file offset that is <= $start (0 on the first line).
+     * Line starts are computed once and reused, so each column is derived by
+     * subtraction against the applicable line start instead of re-scanning the
+     * whole source prefix for every literal. Nodes are visited in source order,
+     * so the applicable line start only moves forward and a cursor keeps the
+     * lookup O(1) amortized.
+     */
+    private function lineStartOffset(int $start): int
+    {
+        if ($this->lineStarts === null) {
+            $this->lineStarts = [0];
+            $offset = 0;
+            while (($newline = strpos($this->code, "\n", $offset)) !== false) {
+                $offset = $newline + 1;
+                $this->lineStarts[] = $offset;
+            }
         }
 
-        $lineStart = strrpos($prefix, "\n");
+        $count = count($this->lineStarts);
+        while ($this->lineCursor + 1 < $count && $this->lineStarts[$this->lineCursor + 1] <= $start) {
+            ++$this->lineCursor;
+        }
 
-        return $start - ($lineStart === false ? 0 : $lineStart + 1);
+        return $this->lineStarts[$this->lineCursor];
     }
 
     /**

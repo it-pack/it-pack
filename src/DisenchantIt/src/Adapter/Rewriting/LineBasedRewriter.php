@@ -75,8 +75,21 @@ final class LineBasedRewriter implements RewriterInterface
             return ($b->column ?? -1) <=> ($a->column ?? -1);
         });
 
+        // A multi-line span shifts every LATER line, but not the remainder of
+        // its own start line: the span's first line keeps the prefix that
+        // precedes the heredoc, so single-line edits sharing that start line
+        // still address the original index. Hold each span's line-count change
+        // back (pendingDelta) until processing moves to a later start line.
         $delta = 0;
+        $pendingDelta = 0;
+        $currentLine = null;
         foreach ($replacements as $replacement) {
+            if ($replacement->line !== $currentLine) {
+                $delta += $pendingDelta;
+                $pendingDelta = 0;
+                $currentLine = $replacement->line;
+            }
+
             $index = $replacement->line - 1 - $delta; // token lines are 1-based
 
             $isSpan = $replacement->endLine !== null && $replacement->endLine > $replacement->line;
@@ -100,7 +113,7 @@ final class LineBasedRewriter implements RewriterInterface
                 $newLines = explode("\n", $newSpan);
                 $removed = $endIndex - $index + 1;
                 array_splice($lines, $index, $removed, $newLines);
-                $delta += $removed - count($newLines);
+                $pendingDelta += $removed - count($newLines);
 
                 continue;
             }
@@ -303,17 +316,22 @@ final class LineBasedRewriter implements RewriterInterface
                     do {
                         $part = $tokens[$j];
                         $declaration .= $part->text;
-                        if ($part->id === T_STRING) {
-                            $lastName = $part->text;
+                        if ($part->isIgnorable()) {
+                            // whitespace / comments never form the name
                         } elseif ($part->text === '=' && $nesting === 0 && $lastName !== null) {
                             $names[] = $lastName;
                         } elseif (in_array($part->text, ['(', '[', '{'], true)) {
                             ++$nesting;
                         } elseif (in_array($part->text, [')', ']', '}'], true)) {
                             --$nesting;
+                        } elseif ($nesting === 0) {
+                            // The name is the token immediately before `=`; it
+                            // may be a keyword token (e.g. T_MATCH), not only
+                            // T_STRING, so accept any non-ignorable token here.
+                            $lastName = $part->text;
                         }
                         ++$j;
-                    } while ($j < $count && !($part->text === ';' && $nesting === 0));
+                    } while ($j < $count && ($part->text !== ';' || $nesting !== 0));
                     --$j;
                     $signature = count($names) === 1 ? $this->scalarConstantSignature($declaration) : null;
                     foreach ($names as $name) {

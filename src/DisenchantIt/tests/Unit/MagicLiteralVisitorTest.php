@@ -103,6 +103,20 @@ final class MagicLiteralVisitorTest extends Unit
         $this->assertSame(strpos($code, '1_000_000'), $numbers[0]->column);
     }
 
+    public function testVisitorRecordsLineRelativeColumnOnLaterLine(): void
+    {
+        // The literal sits on the third line, so the column must be relative to
+        // that line's start (not the absolute byte offset). Exercises the
+        // precomputed line-start lookup rather than the first-line path.
+        $line = '    public function f(): int { return 1_000_000; }';
+        $code = "<?php\nclass C {\n" . $line . "\n}";
+
+        $numbers = $this->numbers($this->scan($code));
+
+        $this->assertCount(1, $numbers);
+        $this->assertSame(strpos($line, '1_000_000'), $numbers[0]->column);
+    }
+
     public function testVisitorAttachesSubkindFromContentClassifier(): void
     {
         $code = '<?php class C { public function f(): void { $x = "https://example.com"; } }';

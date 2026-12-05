@@ -174,7 +174,10 @@ final class DisenchanterTest extends Unit
         $first = $this->disenchanter->rewriteWithSemConv($code);
         $second = $this->disenchanter->rewriteWithSemConv($first->code, existingSemConvSource: $first->semconvSource);
 
-        $this->assertStringContainsString('private const string MAGIC_VALUE = \\Generated\\SemConv::MAGIC_VALUE;', $first->code);
+        $this->assertStringContainsString(
+            'private const string MAGIC_VALUE = \\Generated\\SemConv::MAGIC_VALUE;',
+            $first->code,
+        );
         $this->assertSame(2, substr_count($first->code, 'return self::MAGIC_VALUE;'));
         $this->assertSame($first->code, $second->code);
         $this->assertSame($first->semconvSource, $second->semconvSource);

@@ -119,6 +119,43 @@ final class LineBasedRewriterTest extends Unit
         $this->assertSame($code, new LineBasedRewriter()->rewrite($code, [$artifact]));
     }
 
+    /**
+     * A single-line replacement that precedes a multi-line span on the SAME
+     * start line must still target the original line. The span (a heredoc body,
+     * which carries a column) sorts first by descending column and shifts the
+     * line count; if that shift were applied immediately, the earlier-column
+     * `'admin'` edit would be sent to a line far above and silently skipped.
+     * The heredoc here is a genuine usage site inside a method, not a const's
+     * own declared value.
+     */
+    public function testSameLineReplacementBeforeSpanUsesOriginalLine(): void
+    {
+        $code = "<?php\nclass C\n{\n    public function f(): void\n    {\n"
+            . "        foo('admin', <<<EOT\n"
+            . "        body1\n"
+            . "        body2\n"
+            . "        body3\n"
+            . "        EOT);\n"
+            . "    }\n}";
+        $line = "        foo('admin', <<<EOT";
+        $adminColumn = strpos($line, "'admin'");
+        $heredocColumn = strpos($line, '<<<EOT');
+        $heredocRaw = "<<<EOT\n        body1\n        body2\n        body3\n        EOT";
+        $artifact = $this->artifact(
+            [],
+            [
+                new Replacement(6, "'admin'", 'self::ADMIN', column: $adminColumn),
+                new Replacement(6, $heredocRaw, 'self::HEREDOC', 10, $heredocColumn),
+            ],
+        );
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+
+        $this->assertStringContainsString('foo(self::ADMIN, self::HEREDOC);', $result);
+        $this->assertStringNotContainsString("'admin'", $result);
+        $this->assertStringNotContainsString('body1', $result);
+    }
+
     public function testClassBodyInsertion(): void
     {
         $code = "<?php\nclass C\n{\n    public function f(): void {}\n}";
@@ -279,6 +316,48 @@ final class LineBasedRewriterTest extends Unit
     public static function signedScalarDeclarations(): array
     {
         return [['int', '-42'], ['float', '+3.5']];
+    }
+
+    /**
+     * A constant whose name is a reserved keyword (e.g. `MATCH`, tokenized as
+     * `T_MATCH` rather than `T_STRING`) must still be recognised as an existing
+     * declaration and reused, not re-declared. The declared type token
+     * (`string`) must not be mistaken for the name.
+     */
+    public function testKeywordNamedConstantIsReused(): void
+    {
+        $code = "<?php\nclass C\n{\n    private const string MATCH = 'new';\n"
+            . "    public function f() { return 'new'; }\n}";
+        $artifact = $this->artifact(
+            [new Insertion('C', ["    private const string MATCH = 'new';"])],
+            [new Replacement(5, "'new'", 'self::MATCH')],
+        );
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+
+        $this->assertSame(1, substr_count($result, 'const string MATCH'));
+        $this->assertStringContainsString('return self::MATCH;', $result);
+    }
+
+    /** @dataProvider keywordNameCollisions */
+    public function testKeywordNamedConstantCollisionIsRejected(string $declaration): void
+    {
+        $code = "<?php\nclass C\n{\n    " . $declaration . "\n    public function f() { return 'new'; }\n}";
+        $artifact = $this->artifact(
+            [new Insertion('C', ["    private const string MATCH = 'new';"])],
+            [new Replacement(substr_count($code, "\n"), "'new'", 'self::MATCH')],
+        );
+
+        $this->expectException(ConstantNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact]);
+    }
+
+    public static function keywordNameCollisions(): array
+    {
+        return [
+            'different-type' => ['private const int MATCH = 1;'],
+            'non-scalar-value' => ['private const string MATCH = OTHER;'],
+        ];
     }
 
     public function testConflictingPlannedConstantNamesAreRejected(): void
