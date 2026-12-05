@@ -39,6 +39,7 @@
         "codeception/module-asserts": "^3.0",
         "codeception/module-phpbrowser": "^3.0",
         "infection/codeception-adapter": "^0.4.7",
+        "it-pack/tools-phpstan": "^1.0",
         "just-bases/php-obs-dev-base": "^0.1.0",
         "just-bases/php-qa-base": "^1.0",
         "just-bases/php-unit-test-base": "^1.0",
