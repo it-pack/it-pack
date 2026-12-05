@@ -104,7 +104,7 @@ final readonly class DisenchanterFactory implements DisenchanterFactoryInterface
                 $backedEnums,
             ),
             new LineBasedRewriter(),
-            new SemConvCollector($semconvConfig, $semconvStore),
+            new SemConvCollector($semconvConfig, $semconvStore, $parser),
             new SemConvAliasRewriter($semconvConfig, $parser),
             new ClosedSetDetector(),
             $recorder,
