@@ -87,10 +87,9 @@ final class CheckFixConsoleTest extends TestCase
     /** @return iterable<string, array{list<string>, bool}> */
     public static function unsupportedRegistryModes(): iterable
     {
-        yield 'check existing' => [['check'], true];
-        yield 'dry run existing' => [['fix', '--dry-run'], true];
-        yield 'fix existing' => [['fix'], true];
-        yield 'fix missing' => [['fix'], false];
+        yield 'check malformed' => [['check'], true];
+        yield 'dry run malformed' => [['fix', '--dry-run'], true];
+        yield 'fix malformed' => [['fix'], true];
     }
 
     /** @param list<string> $arguments */
@@ -114,8 +113,7 @@ final class CheckFixConsoleTest extends TestCase
             ...[...$arguments, '--config=disenchant.json', 'sample.php'],
         );
 
-        self::assertSame(2, $exit);
-        self::assertSame("The configuration is invalid.\n", $error);
+        self::assertSame(3, $exit);
         self::assertStringNotContainsString('secret registry content', $output . $error);
         self::assertSame(self::SOURCE, file_get_contents($this->root . '/sample.php'));
         if ($existing) {
@@ -124,6 +122,151 @@ final class CheckFixConsoleTest extends TestCase
             self::assertFileDoesNotExist($registry);
         }
         self::assertSame([], glob($this->root . '/.disenchant-*'));
+    }
+
+    public function testExistingRegistryIsPlannedAndAppliedWithSources(): void
+    {
+        $this->writeSource();
+        $registry = $this->root . '/registry.php';
+        $original = "<?php\nnamespace Generated;\ninterface SemConv {}\n";
+        file_put_contents($registry, $original);
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"registry.php"}}',
+        );
+
+        [$exit, $output, $error] = ConsoleProcess::run(
+            $this->root,
+            'check',
+            '--config=disenchant.json',
+            'sample.php',
+        );
+        self::assertSame(1, $exit, $error);
+        self::assertStringContainsString('changes: 2', $output);
+        self::assertSame($original, file_get_contents($registry));
+        self::assertSame(self::SOURCE, file_get_contents($this->root . '/sample.php'));
+
+        [$exit, $output, $error] = ConsoleProcess::run(
+            $this->root,
+            'fix',
+            '--config=disenchant.json',
+            'sample.php',
+        );
+        self::assertSame(0, $exit, $error);
+        self::assertStringContainsString('applied: 2', $output);
+        self::assertStringContainsString('MAGIC_VALUE', (string) file_get_contents($registry));
+        self::assertStringContainsString(
+            '\\Generated\\SemConv::MAGIC_VALUE',
+            (string) file_get_contents($this->root . '/sample.php'),
+        );
+
+        [$exit, $output, $error] = ConsoleProcess::run(
+            $this->root,
+            'check',
+            '--config=disenchant.json',
+            'sample.php',
+        );
+        self::assertSame(0, $exit, $error);
+        self::assertStringContainsString('changes: 0', $output);
+    }
+
+    public function testMissingRegistryIsCreatedOnlyByFix(): void
+    {
+        $this->writeSource();
+        $registry = $this->root . '/registry.php';
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"registry.php"}}',
+        );
+        [$exit, $output, $error] = ConsoleProcess::run(
+            $this->root,
+            'fix',
+            '--dry-run',
+            '--config=disenchant.json',
+            'sample.php',
+        );
+        self::assertSame(1, $exit, $error);
+        self::assertStringContainsString('changes: 2', $output);
+        self::assertFileDoesNotExist($registry);
+        self::assertSame(self::SOURCE, file_get_contents($this->root . '/sample.php'));
+
+        [$exit, $output, $error] = ConsoleProcess::run(
+            $this->root,
+            'fix',
+            '--config=disenchant.json',
+            'sample.php',
+        );
+        self::assertSame(0, $exit, $error);
+        self::assertStringContainsString('applied: 2', $output);
+        self::assertStringContainsString('MAGIC_VALUE', (string) file_get_contents($registry));
+        self::assertSame(0o666 & ~umask(), fileperms($registry) & 0o777);
+        [$exit, $output, $error] = ConsoleProcess::run($this->root, 'check', '--config=disenchant.json', '.');
+        self::assertSame(0, $exit, $error);
+        self::assertStringContainsString('changes: 0', $output);
+    }
+
+    public function testRegistryCollisionPreventsEveryWrite(): void
+    {
+        $this->writeSource();
+        $registry = $this->root . '/registry.php';
+        $original = "<?php\nnamespace Generated;\ninterface SemConv { public const string MAGIC_VALUE = 'other'; }\n";
+        file_put_contents($registry, $original);
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"registry.php"}}',
+        );
+        [$exit] = ConsoleProcess::run($this->root, 'fix', '--config=disenchant.json', 'sample.php');
+        self::assertSame(3, $exit);
+        self::assertSame($original, file_get_contents($registry));
+        self::assertSame(self::SOURCE, file_get_contents($this->root . '/sample.php'));
+        self::assertSame([], glob($this->root . '/.disenchant-*'));
+    }
+
+    public function testRegistryAccumulatesAcrossFilesBeforeApplication(): void
+    {
+        $this->writeSource();
+        $second = str_replace(['Example', 'magic_value'], ['Second', 'other_value'], self::SOURCE);
+        file_put_contents($this->root . '/second.php', $second);
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"registry.php"}}',
+        );
+        [$exit, $output, $error] = ConsoleProcess::run(
+            $this->root,
+            'fix',
+            '--config=disenchant.json',
+            'second.php',
+            'sample.php',
+        );
+        self::assertSame(0, $exit, $error);
+        self::assertStringContainsString('applied: 3', $output);
+        $registry = (string) file_get_contents($this->root . '/registry.php');
+        self::assertStringContainsString('MAGIC_VALUE', $registry);
+        self::assertStringContainsString('OTHER_VALUE', $registry);
+        self::assertStringContainsString(
+            '\\Generated\\SemConv::MAGIC_VALUE',
+            (string) file_get_contents($this->root . '/sample.php'),
+        );
+        self::assertStringContainsString(
+            '\\Generated\\SemConv::OTHER_VALUE',
+            (string) file_get_contents($this->root . '/second.php'),
+        );
+    }
+
+    public function testRegistrySymlinkIsRejectedWithoutWriting(): void
+    {
+        $this->writeSource();
+        $target = $this->root . '/target.txt';
+        file_put_contents($target, 'untouched');
+        symlink($target, $this->root . '/registry.php');
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"registry.php"}}',
+        );
+        [$exit] = ConsoleProcess::run($this->root, 'fix', '--config=disenchant.json', 'sample.php');
+        self::assertSame(3, $exit);
+        self::assertSame('untouched', file_get_contents($target));
+        self::assertSame(self::SOURCE, file_get_contents($this->root . '/sample.php'));
     }
 
     public function testSyntaxVerificationFailureBlocksFix(): void

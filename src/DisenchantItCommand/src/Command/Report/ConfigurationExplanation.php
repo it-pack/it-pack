@@ -12,7 +12,8 @@ use ItPack\DisenchantItCommand\Command\Request\OutputFormat;
 final readonly class ConfigurationExplanation implements ConfigurationExplanationInterface
 {
     private const array FIELDS = [
-        'version', 'paths', 'exclude', 'minOccurrences', 'promotion.fqcn',
+        'version', 'paths', 'exclude', 'minOccurrences',
+        'promotion.fqcn', 'promotion.flagSets', 'promotion.backedEnums',
         'scope.includePaths', 'scope.excludePaths', 'scope.excludeLiteralValues',
         'scope.ignoreTests', 'scope.maxHeredocBodyChars',
         'output.format', 'output.includeSourceDetails', 'output.maxFindings', 'output.maxReportBytes',

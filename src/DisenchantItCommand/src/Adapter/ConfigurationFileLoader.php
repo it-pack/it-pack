@@ -55,7 +55,7 @@ final readonly class ConfigurationFileLoader implements ConfigurationLoaderInter
     /** @param array<string, mixed> $data */
     private function removeEmptyObjects(array &$data): void
     {
-        foreach (['promotion', 'output', 'verification', 'semconv'] as $key) {
+        foreach (['scope', 'promotion', 'output', 'verification', 'semconv'] as $key) {
             if (($data[$key] ?? null) === []) {
                 unset($data[$key]);
             }

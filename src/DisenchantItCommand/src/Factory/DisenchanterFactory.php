@@ -9,9 +9,13 @@ use ItPack\DisenchantIt\Contract\DisenchanterInterface;
 use ItPack\DisenchantIt\Contract\Reporting\ExecutionRecorderInterface;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory as SdkDisenchanterFactory;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
+use ItPack\DisenchantItCommand\Contract\PromotionDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
 
-final readonly class DisenchanterFactory implements DisenchanterFactoryInterface, ScopedDisenchanterFactoryInterface
+final readonly class DisenchanterFactory implements
+    DisenchanterFactoryInterface,
+    ScopedDisenchanterFactoryInterface,
+    PromotionDisenchanterFactoryInterface
 {
     public function __construct(private ?ExecutionRecorderInterface $recorder = null)
     {
@@ -26,6 +30,19 @@ final readonly class DisenchanterFactory implements DisenchanterFactoryInterface
 
     public function buildWithScope(DisenchantScopeInterface $scope): DisenchanterInterface
     {
-        return SdkDisenchanterFactory::createWithScope($scope, recorder: $this->recorder)->build();
+        return $this->buildWithPromotion($scope, true, true);
+    }
+
+    public function buildWithPromotion(
+        DisenchantScopeInterface $scope,
+        bool $flagSets,
+        bool $backedEnums,
+    ): DisenchanterInterface {
+        return SdkDisenchanterFactory::createWithScope(
+            $scope,
+            recorder: $this->recorder,
+            flagSets: $flagSets,
+            backedEnums: $backedEnums,
+        )->build();
     }
 }

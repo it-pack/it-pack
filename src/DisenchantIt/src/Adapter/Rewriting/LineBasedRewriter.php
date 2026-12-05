@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace ItPack\DisenchantIt\Adapter\Rewriting;
 
 use ItPack\DisenchantIt\Contract\Rewriting\RewriterInterface;
+use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifactInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\InsertionInterface;
+use ItPack\DisenchantIt\ValueObject\Rewrite\ReplacementInterface;
+use PhpToken;
 
 /**
  * Line-based implementation of RewriterInterface: no AST reprinting, no
@@ -44,6 +47,7 @@ final class LineBasedRewriter implements RewriterInterface
         }
 
         $lines = explode("\n", $code);
+        $originalLines = $lines;
 
         // --- Step 1: literal -> reference ---
 
@@ -58,10 +62,34 @@ final class LineBasedRewriter implements RewriterInterface
             }
         }
 
-        usort($replacements, static fn ($a, $b): int => $a->line <=> $b->line);
+        // Order by start line, then by column descending within a line: editing
+        // a later token first leaves earlier columns on the same line untouched,
+        // so each recorded column still points at its own token. Replacements
+        // without a column sort last and fall back to a substring search.
+        usort($replacements, static function ($a, $b): int {
+            $byLine = $a->line <=> $b->line;
+            if ($byLine !== 0) {
+                return $byLine;
+            }
 
+            return ($b->column ?? -1) <=> ($a->column ?? -1);
+        });
+
+        // A multi-line span shifts every LATER line, but not the remainder of
+        // its own start line: the span's first line keeps the prefix that
+        // precedes the heredoc, so single-line edits sharing that start line
+        // still address the original index. Hold each span's line-count change
+        // back (pendingDelta) until processing moves to a later start line.
         $delta = 0;
+        $pendingDelta = 0;
+        $currentLine = null;
         foreach ($replacements as $replacement) {
+            if ($replacement->line !== $currentLine) {
+                $delta += $pendingDelta;
+                $pendingDelta = 0;
+                $currentLine = $replacement->line;
+            }
+
             $index = $replacement->line - 1 - $delta; // token lines are 1-based
 
             $isSpan = $replacement->endLine !== null && $replacement->endLine > $replacement->line;
@@ -85,7 +113,7 @@ final class LineBasedRewriter implements RewriterInterface
                 $newLines = explode("\n", $newSpan);
                 $removed = $endIndex - $index + 1;
                 array_splice($lines, $index, $removed, $newLines);
-                $delta += $removed - count($newLines);
+                $pendingDelta += $removed - count($newLines);
 
                 continue;
             }
@@ -94,7 +122,7 @@ final class LineBasedRewriter implements RewriterInterface
                 continue; // defensive: stale line number, skip rather than corrupt an unrelated line
             }
 
-            $pos = strpos($lines[$index], $replacement->needle);
+            $pos = $this->replacementPosition($lines[$index], $replacement);
             if ($pos !== false) {
                 $lines[$index] = substr_replace(
                     $lines[$index],
@@ -107,7 +135,7 @@ final class LineBasedRewriter implements RewriterInterface
 
         // --- Step 2: insert declarations, bottom-of-file first ---
 
-        $insertionPoints = $this->planInsertions($lines, $items);
+        $insertionPoints = $this->planInsertions($lines, $items, $originalLines);
 
         krsort($insertionPoints);
 
@@ -122,9 +150,10 @@ final class LineBasedRewriter implements RewriterInterface
     /**
      * @param list<string> $lines
      * @param list<PromotionArtifactInterface> $artifacts
+     * @param list<string> $originalLines
      * @return array<int, list<string>> line-index => lines to insert after it
      */
-    private function planInsertions(array $lines, array $artifacts): array
+    private function planInsertions(array $lines, array $artifacts, array $originalLines): array
     {
         /** @var array<string, list<InsertionInterface>> $insertionsByClass */
         $insertionsByClass = [];
@@ -165,14 +194,29 @@ final class LineBasedRewriter implements RewriterInterface
                 continue;
             }
 
-            $existingConstantNames = $this->findExistingConstantNames($lines, $braceLineIndex);
+            $existingConstants = $this->findExistingConstants($originalLines, $className);
 
             $declarationLines = [];
+            $plannedConstants = [];
             foreach ($classInsertions as $insertion) {
                 foreach ($insertion->lines as $lineText) {
                     $constName = $this->constantNameFromLine($lineText);
-                    if ($constName !== null && in_array($constName, $existingConstantNames, true)) {
-                        // Already declared — never re-declare.
+                    if ($constName !== null && isset($plannedConstants[$constName])) {
+                        if ($plannedConstants[$constName] !== $lineText) {
+                            throw new ConstantNameCollisionException($className, $constName);
+                        }
+
+                        continue;
+                    }
+                    if ($constName !== null) {
+                        $plannedConstants[$constName] = $lineText;
+                    }
+                    if ($constName !== null && array_key_exists($constName, $existingConstants)) {
+                        if ($existingConstants[$constName] === null
+                            || $existingConstants[$constName] !== $this->scalarConstantSignature($lineText)) {
+                            throw new ConstantNameCollisionException($className, $constName);
+                        }
+
                         continue;
                     }
                     $declarationLines[] = $lineText;
@@ -229,47 +273,141 @@ final class LineBasedRewriter implements RewriterInterface
     }
 
     /**
-     * Scans forward from a class's opening-brace line for `const NAME =`
-     * declarations already present, so planInsertions() never emits a
-     * duplicate. Stops at the matching closing brace so it doesn't wander
-     * into a following class in the same file.
-     *
      * @param list<string> $lines
-     * @return list<string>
+     * @return array<string, string|null> A null signature is deliberately not reusable.
      */
-    private function findExistingConstantNames(array $lines, int $braceLineIndex): array
+    private function findExistingConstants(array $lines, string $className): array
     {
-        $names = [];
-        $depth = 0;
-
-        for ($i = $braceLineIndex, $iMax = count($lines); $i < $iMax; $i++) {
-            $depth += substr_count($lines[$i], '{');
-            /** @phpstan-ignore-next-line */
-            $depth -= substr_count($lines[$i], '}');
-
-            $constName = $this->constantNameFromLine($lines[$i]);
-            if ($constName !== null) {
-                $names[] = $constName;
+        $tokens = PhpToken::tokenize(implode("\n", $lines));
+        $count = count($tokens);
+        for ($i = 0; $i < $count; ++$i) {
+            if (!in_array($tokens[$i]->id, [T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM], true)) {
+                continue;
+            }
+            $j = $i + 1;
+            while ($j < $count && $tokens[$j]->isIgnorable()) {
+                ++$j;
+            }
+            if ($j >= $count || $tokens[$j]->id !== T_STRING || $tokens[$j]->text !== $className) {
+                continue;
+            }
+            while ($j < $count && $tokens[$j]->text !== '{') {
+                ++$j;
+            }
+            $depth = 1;
+            $constants = [];
+            for (++$j; $j < $count && $depth > 0; ++$j) {
+                $token = $tokens[$j];
+                // Only structural braces and interpolation openers affect depth.
+                // A `{`/`}` that is string content (T_ENCAPSED_AND_WHITESPACE,
+                // e.g. the literal `}` in `"{x$name}"`) must be ignored, and the
+                // `${` / `{$` openers (T_DOLLAR_OPEN_CURLY_BRACES / T_CURLY_OPEN)
+                // must be counted so their matching `}` stays balanced.
+                $isStringContent = $token->id === T_ENCAPSED_AND_WHITESPACE;
+                if (!$isStringContent && ($token->text === '{' || $token->id === T_DOLLAR_OPEN_CURLY_BRACES)) {
+                    ++$depth;
+                } elseif (!$isStringContent && $token->text === '}') {
+                    --$depth;
+                } elseif ($depth === 1 && $token->id === T_CONST) {
+                    $declaration = '';
+                    $names = [];
+                    $lastName = null;
+                    $nesting = 0;
+                    do {
+                        $part = $tokens[$j];
+                        $declaration .= $part->text;
+                        if ($part->isIgnorable()) {
+                            // whitespace / comments never form the name
+                        } elseif ($part->text === '=' && $nesting === 0 && $lastName !== null) {
+                            $names[] = $lastName;
+                        } elseif (in_array($part->text, ['(', '[', '{'], true)) {
+                            ++$nesting;
+                        } elseif (in_array($part->text, [')', ']', '}'], true)) {
+                            --$nesting;
+                        } elseif ($nesting === 0) {
+                            // The name is the token immediately before `=`; it
+                            // may be a keyword token (e.g. T_MATCH), not only
+                            // T_STRING, so accept any non-ignorable token here.
+                            $lastName = $part->text;
+                        }
+                        ++$j;
+                    } while ($j < $count && ($part->text !== ';' || $nesting !== 0));
+                    --$j;
+                    $signature = count($names) === 1 ? $this->scalarConstantSignature($declaration) : null;
+                    foreach ($names as $name) {
+                        $constants[$name] = $signature;
+                    }
+                }
             }
 
-            if ($depth <= 0 && $i > $braceLineIndex) {
-                break; // reached the class's own closing brace
-            }
+            return $constants;
         }
 
-        return $names;
+        return [];
+    }
+
+    /**
+     * Locates the needle within a single line. When the replacement carries a
+     * recorded column and the needle matches there, that exact position wins so
+     * a repeated substring elsewhere on the line is not rewritten by mistake;
+     * otherwise it falls back to the first matching substring.
+     */
+    private function replacementPosition(string $line, ReplacementInterface $replacement): int|false
+    {
+        $column = $replacement->column;
+        $length = strlen($replacement->needle);
+        if ($column !== null && $column >= 0 && $column + $length <= strlen($line)
+            && substr($line, $column, $length) === $replacement->needle) {
+            return $column;
+        }
+
+        return strpos($line, $replacement->needle);
+    }
+
+    private function scalarConstantSignature(string $declaration): ?string
+    {
+        $tokens = array_values(array_filter(
+            PhpToken::tokenize('<?php ' . $declaration),
+            static fn (PhpToken $token): bool => !$token->isIgnorable() && $token->id !== T_OPEN_TAG,
+        ));
+        $const = null;
+        foreach ($tokens as $index => $token) {
+            if ($token->id === T_CONST) {
+                $const = $index;
+                break;
+            }
+        }
+        if ($const === null) {
+            return null;
+        }
+        $tokens = array_slice($tokens, $const);
+        $equals = array_find_key($tokens, static fn (PhpToken $token): bool => $token->text === '=');
+        if ($equals === null) {
+            return null;
+        }
+        if ($tokens[array_key_last($tokens)]->text !== ';') {
+            return null;
+        }
+        $value = array_slice($tokens, $equals + 1, -1);
+        $scalarIndex = count($value) === 2 && in_array($value[0]->text, ['+', '-'], true) ? 1 : 0;
+        if (count($value) !== $scalarIndex + 1 || !isset($value[$scalarIndex])
+            || !in_array($value[$scalarIndex]->id, [T_CONSTANT_ENCAPSED_STRING, T_LNUMBER, T_DNUMBER], true)) {
+            return null;
+        }
+
+        return implode('|', array_map(static fn (PhpToken $token): string => $token->id . ':' . $token->text, $tokens));
     }
 
     /**
      * Extracts the constant name from a `const [type] NAME =` declaration
      * line, or null when the line is not a const declaration. Single source
      * of truth for both the duplicate guard in planInsertions() and the
-     * existing-name collection in findExistingConstantNames().
+     * planned insertion collision checks.
      */
     private function constantNameFromLine(string $line): ?string
     {
         /** @phpstan-ignore-next-line */
-        if (preg_match('/\bconst\s+(?:[A-Za-z_][A-Za-z0-9_]*\s+)?([A-Z_][A-Z0-9_]*)\s*=/', $line, $m) === 1) {
+        if (preg_match('/\bconst\s+(?:[A-Za-z_][A-Za-z0-9_]*\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/', $line, $m) === 1) {
             return $m[1];
         }
 

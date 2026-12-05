@@ -28,6 +28,14 @@ interface LiteralInterface
 
     public int $line { get; }
 
+    /**
+     * Zero-based byte column of the literal's first character within its
+     * {@see $line}, or null when it could not be recovered. The rewriter uses
+     * it to replace the exact recorded token instead of the first matching
+     * substring on the line.
+     */
+    public ?int $column { get; }
+
     public LiteralRole $role { get; }
 
     /**

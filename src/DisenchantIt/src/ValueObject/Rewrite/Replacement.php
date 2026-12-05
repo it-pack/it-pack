@@ -19,6 +19,7 @@ final readonly class Replacement implements ReplacementInterface
         public string $needle,
         public string $replacement,
         public ?int $endLine = null,
+        public ?int $column = null,
     ) {
     }
 }

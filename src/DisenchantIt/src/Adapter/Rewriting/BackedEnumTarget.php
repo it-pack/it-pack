@@ -76,6 +76,7 @@ final readonly class BackedEnumTarget implements PromotionTargetInterface
                 $lit->line,
                 $lit->needle(),
                 $enumName . '::' . $valueToCase[$lit->value],
+                column: $lit->column,
             );
         }
 

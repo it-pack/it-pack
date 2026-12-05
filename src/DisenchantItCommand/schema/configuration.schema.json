@@ -30,7 +30,7 @@
         "promotion": {
             "type": "object",
             "additionalProperties": false,
-            "properties": {"fqcn": {"type": "boolean"}}
+            "properties": {"fqcn": {"type": "boolean"}, "flagSets": {"type": "boolean"}, "backedEnums": {"type": "boolean"}}
         },
         "output": {
             "type": "object",

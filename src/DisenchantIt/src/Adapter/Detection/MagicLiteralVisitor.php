@@ -46,6 +46,11 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
 
     private ?string $currentMethod = null;
 
+    /** @var list<int>|null */
+    private ?array $lineStarts = null;
+
+    private int $lineCursor = 0;
+
     public function __construct(
         private readonly RoleClassifierInterface $classifier,
         private readonly NamingContextExtractorInterface $extractor,
@@ -107,6 +112,7 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
                     methodName: $this->currentMethod ?? '(unknown)',
                     raw: $this->rawOf($node),
                     endLine: $node->getEndLine(),
+                    column: $this->columnOf($node),
                 );
 
                 $this->found[] = new StringLiteral(
@@ -120,6 +126,7 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
                     subkind: $this->contentClassifier->classify($proto, false),
                     endLine: $proto->endLine,
                     isClassnameString: $this->contentClassifier->isClassNameString($proto->value),
+                    column: $proto->column,
                 );
 
                 return null;
@@ -144,6 +151,7 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
                 methodName: $this->currentMethod ?? '(unknown)',
                 raw: $this->rawOf($node),
                 endLine: $node->getEndLine(),
+                column: $this->columnOf($node),
             );
 
             $this->found[] = new StringLiteral(
@@ -157,6 +165,7 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
                 subkind: $this->contentClassifier->classify($proto, $inBitwiseContext),
                 endLine: $proto->endLine,
                 isClassnameString: $this->contentClassifier->isClassNameString($proto->value),
+                column: $proto->column,
             );
 
             return null;
@@ -185,6 +194,7 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
                 methodName: $this->currentMethod ?? '(unknown)',
                 namingContext: $this->extractor->extract($node, $node->getStartLine(), $this->code),
                 endLine: $node->getEndLine(),
+                column: $this->columnOf($node),
             );
 
             $this->found[] = new NumberLiteral(
@@ -198,6 +208,7 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
                 namingContext: $proto->namingContext,
                 subkind: $this->contentClassifier->classify($proto, $inBitwiseContext),
                 endLine: $proto->endLine,
+                column: $proto->column,
             );
 
             return null;
@@ -234,6 +245,49 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
 
         /** @phpstan-ignore-next-line */
         return substr($this->code, $start, $end - $start + 1);
+    }
+
+    /**
+     * Zero-based byte column of the node's first character within its start
+     * line, so the rewriter can replace the exact recorded token rather than
+     * the first matching substring on the line. Returns null when the position
+     * is unavailable.
+     */
+    private function columnOf(Node $node): ?int
+    {
+        $start = $node->getStartFilePos();
+        if ($start < 0 || $start > strlen($this->code)) {
+            return null;
+        }
+
+        return $start - $this->lineStartOffset($start);
+    }
+
+    /**
+     * Largest line-start file offset that is <= $start (0 on the first line).
+     * Line starts are computed once and reused, so each column is derived by
+     * subtraction against the applicable line start instead of re-scanning the
+     * whole source prefix for every literal. Nodes are visited in source order,
+     * so the applicable line start only moves forward and a cursor keeps the
+     * lookup O(1) amortized.
+     */
+    private function lineStartOffset(int $start): int
+    {
+        if ($this->lineStarts === null) {
+            $this->lineStarts = [0];
+            $offset = 0;
+            while (($newline = strpos($this->code, "\n", $offset)) !== false) {
+                $offset = $newline + 1;
+                $this->lineStarts[] = $offset;
+            }
+        }
+
+        $count = count($this->lineStarts);
+        while ($this->lineCursor + 1 < $count && $this->lineStarts[$this->lineCursor + 1] <= $start) {
+            ++$this->lineCursor;
+        }
+
+        return $this->lineStarts[$this->lineCursor];
     }
 
     /**

@@ -203,7 +203,10 @@ final class ConfigurationResolverTest extends TestCase
             self::assertSame([$root . '/src'], $result['values']['paths']);
             self::assertSame([], $result['values']['exclude']);
             self::assertSame(1, $result['values']['minOccurrences']);
-            self::assertSame(['fqcn' => false], $result['values']['promotion']);
+            self::assertSame(
+                ['fqcn' => false, 'flagSets' => true, 'backedEnums' => true],
+                $result['values']['promotion'],
+            );
             self::assertSame(
                 ['format' => 'text', 'includeSourceDetails' => false, 'maxFindings' => 10000,
                     'maxReportBytes' => 10485760, 'maxDiagnostics' => 1000, 'maxRecorderEvents' => 10000],

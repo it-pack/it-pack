@@ -14,6 +14,7 @@ use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Report\VerificationStatus;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
+use ItPack\DisenchantItCommand\Contract\PromotionDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ScopeConfigurationFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
@@ -60,34 +61,263 @@ trait SourceUseCaseSupport
 
     /**
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array<mixed> $promotion
      * @return array{changes: list<Change>, files: int, proposed: array<string, string>}|ResultInterface
      */
-    private function planSources(array $sources, DisenchantScopeInterface $scope, int $minimum): array|ResultInterface
-    {
+    private function planSources(
+        array $sources,
+        DisenchantScopeInterface $scope,
+        int $minimum,
+        ?array $registry,
+        array $promotion,
+    ): array|ResultInterface {
         try {
-            $disenchanter = $this->detectorFactory->buildWithScope($scope);
-            $changes = [];
-            /** @var array<string, string> $proposed */
-            $proposed = [];
-            $files = 0;
-            ksort($sources, SORT_STRING);
-            foreach ($sources as $relativePath => $source) {
-                $rewritten = $this->rewriteSource($relativePath, $source, $minimum, $disenchanter);
-                if ($rewritten instanceof ResultInterface) {
-                    return $rewritten;
-                }
-                $files++;
-                if ($rewritten[0] === $source['content']) {
-                    continue;
-                }
-                $changes[] = new Change($relativePath, 'rewrite');
-                $proposed[$relativePath] = $rewritten[0];
-            }
-
-            return ['changes' => $changes, 'files' => $files, 'proposed' => $proposed];
+            return $this->planSourcesWithDisenchanter(
+                $sources,
+                $minimum,
+                $registry,
+                $this->buildForPromotion($scope, $promotion),
+            );
         } catch (Throwable) {
             return $this->failure(Status::Failed, DiagnosticCode::PlanFailed);
         }
+    }
+
+    /**
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @return array{changes: list<Change>, files: int, proposed: array<string, string>}|ResultInterface
+     */
+    private function planSourcesWithDisenchanter(
+        array $sources,
+        int $minimum,
+        ?array $registry,
+        DisenchanterInterface $disenchanter,
+    ): array|ResultInterface {
+        $changes = [];
+        /** @var array<string, string> $proposed */
+        $proposed = [];
+        $files = 0;
+        $registrySource = $registry['snapshot']['content'] ?? null;
+        ksort($sources, SORT_STRING);
+        foreach ($sources as $relativePath => $source) {
+            $rewritten = $this->planSource(
+                $relativePath,
+                $source,
+                $minimum,
+                $disenchanter,
+                $registry !== null,
+                $registrySource,
+            );
+            if ($rewritten instanceof ResultInterface) {
+                return $rewritten;
+            }
+            $files++;
+            $this->recordSourceChange($relativePath, $source['content'], $rewritten[0], $changes, $proposed);
+        }
+
+        $planned = $this->includeRegistry($registry, $registrySource, $changes, $files, $proposed);
+        return $this->withinPlanLimits($planned['proposed'])
+            ? $planned : $this->failure(Status::Failed, DiagnosticCode::PlanLimit);
+    }
+
+    /** @param list<Change> $changes
+     *  @param array<string, string> $proposed
+     */
+    private function recordSourceChange(
+        string $path,
+        string $original,
+        string $rewritten,
+        array &$changes,
+        array &$proposed,
+    ): void {
+        if ($rewritten !== $original) {
+            $changes[] = new Change($path, 'rewrite');
+            $proposed[$path] = $rewritten;
+        }
+    }
+
+    /** @param array<mixed> $promotion */
+    private function buildForPromotion(DisenchantScopeInterface $scope, array $promotion): DisenchanterInterface
+    {
+        $flagSets = $this->promotionFlag($promotion['flagSets'] ?? true);
+        $backedEnums = $this->promotionFlag($promotion['backedEnums'] ?? true);
+        if ([$flagSets, $backedEnums] === [true, true]) {
+            return $this->detectorFactory->buildWithScope($scope);
+        }
+        if (!$this->detectorFactory instanceof PromotionDisenchanterFactoryInterface) {
+            throw new \InvalidArgumentException('Unsupported promotion configuration.');
+        }
+        return $this->detectorFactory->buildWithPromotion($scope, $flagSets, $backedEnums);
+    }
+
+    private function promotionFlag(mixed $flag): bool
+    {
+        if (!is_bool($flag)) {
+            throw new \InvalidArgumentException('Unsupported promotion configuration.');
+        }
+        return $flag;
+    }
+
+    /** @param array<string, string> $proposed */
+    private function withinPlanLimits(array $proposed): bool
+    {
+        $total = 0;
+        foreach ($proposed as $content) {
+            $size = strlen($content);
+            if ($size > $this->limits->maxFileBytes) {
+                return false;
+            }
+            $total += $size;
+            if ($total > $this->limits->maxTotalBytes) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** @param array{content: string} $source
+     *  @return array{0: string}|ResultInterface
+     */
+    private function planSource(
+        string $path,
+        array $source,
+        int $minimum,
+        DisenchanterInterface $disenchanter,
+        bool $withRegistry,
+        ?string &$registrySource,
+    ): array|ResultInterface {
+        if (!$withRegistry) {
+            return $this->rewriteSource($path, $source, $minimum, $disenchanter);
+        }
+        if (!$this->validSourcePath($path)) {
+            return $this->failure(Status::Failed, DiagnosticCode::PathInvalid);
+        }
+        $result = $disenchanter->rewriteWithSemConv($source['content'], $minimum, $registrySource, $path);
+        $registrySource = $result->semconvSource;
+        if (strlen($registrySource) > $this->limits->maxFileBytes) {
+            return $this->failure(Status::Failed, DiagnosticCode::InputLimit);
+        }
+        return [$result->code];
+    }
+
+    /** @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     *  @param list<Change> $changes
+     *  @param array<string, string> $proposed
+     *  @return array{changes: list<Change>, files: int, proposed: array<string, string>}
+     */
+    private function includeRegistry(
+        ?array $registry,
+        ?string $content,
+        array $changes,
+        int $files,
+        array $proposed,
+    ): array {
+        if ($registry !== null && $content !== null && $content !== ($registry['snapshot']['content'] ?? null)) {
+            $changes = [new Change($registry['path'], 'registry'), ...$changes];
+            $proposed = [$registry['path'] => $content, ...$proposed];
+        }
+        return ['changes' => $changes, 'files' => $files, 'proposed' => $proposed];
+    }
+
+    /**
+     * @param array{values: array<string, mixed>, origins: array<string, string>} $configuration
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @return array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|ResultInterface|null
+     */
+    private function readRegistry(array $configuration, array $sources): array|ResultInterface|null
+    {
+        $semconv = $configuration['values']['semconv'] ?? null;
+        if (!is_array($semconv) || ($semconv['enabled'] ?? false) !== true) {
+            return null;
+        }
+        return $this->readConfiguredRegistry($semconv, $sources);
+    }
+
+    /** @param array<mixed> $semconv
+     *  @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     *  @return array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|ResultInterface
+     */
+    private function readConfiguredRegistry(array $semconv, array $sources): array|ResultInterface
+    {
+        $relative = $this->registryRelativePath($semconv['path'] ?? null, $sources);
+        if ($relative === null) {
+            return $this->failure(Status::Failed, DiagnosticCode::PathInvalid);
+        }
+        $remaining = $this->remainingSourceBytes($sources);
+        if ($remaining < 1) {
+            return $this->failure(Status::Failed, DiagnosticCode::InputLimit);
+        }
+        return $this->readRegistrySnapshot($relative, $remaining);
+    }
+
+    /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources */
+    private function remainingSourceBytes(array $sources): int
+    {
+        $remaining = $this->limits->maxTotalBytes;
+        foreach ($sources as $source) {
+            $remaining -= strlen($source['content']);
+        }
+        return $remaining;
+    }
+
+    /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources */
+    private function registryRelativePath(mixed $path, array $sources): ?string
+    {
+        $root = rtrim($this->root, '/');
+        $prefix = $root . '/';
+        if (!is_string($path) || !str_starts_with($path, $prefix)) {
+            return null;
+        }
+        $relative = substr($path, strlen($prefix));
+        if (!$this->validSourcePath($relative) || isset($sources[$relative])) {
+            return null;
+        }
+        return $relative;
+    }
+
+    /** @return array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|ResultInterface */
+    private function readRegistrySnapshot(string $relative, int $remaining): array|ResultInterface
+    {
+        try {
+            if ($this->safeMissingRegistry($relative)) {
+                return ['path' => $relative, 'snapshot' => null];
+            }
+            $snapshots = $this->reader->read([$relative], $this->limits->maxFileBytes, $remaining);
+            return ['path' => $relative, 'snapshot' => $snapshots[$relative]];
+        } catch (\ItPack\DisenchantItCommand\Contract\InputLimitException) {
+            return $this->failure(Status::Failed, DiagnosticCode::InputLimit);
+        } catch (Throwable) {
+            return $this->failure(Status::Failed, DiagnosticCode::PathInvalid);
+        }
+    }
+
+    private function safeMissingRegistry(string $relative): bool
+    {
+        $root = realpath($this->root);
+        if ($root === false || is_link($this->root)) {
+            return false;
+        }
+        $parts = explode('/', $relative);
+        $name = array_pop($parts);
+        $parent = rtrim($root, '/');
+        foreach ($parts as $part) {
+            $parent .= '/' . $part;
+            if (!$this->isRealDirectory($parent)) {
+                return false;
+            }
+        }
+        $target = $parent . '/' . $name;
+        clearstatcache(true, $target);
+        return @lstat($target) === false;
+    }
+
+    private function isRealDirectory(string $path): bool
+    {
+        clearstatcache(true, $path);
+        $stat = @lstat($path);
+        return $stat !== false && ($stat['mode'] & 0o170000) === 0o040000;
     }
 
     /**

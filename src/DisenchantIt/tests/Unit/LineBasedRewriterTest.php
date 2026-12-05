@@ -6,6 +6,7 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Rewriting\LineBasedRewriter;
+use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifact;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Insertion;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Replacement;
@@ -118,6 +119,43 @@ final class LineBasedRewriterTest extends Unit
         $this->assertSame($code, new LineBasedRewriter()->rewrite($code, [$artifact]));
     }
 
+    /**
+     * A single-line replacement that precedes a multi-line span on the SAME
+     * start line must still target the original line. The span (a heredoc body,
+     * which carries a column) sorts first by descending column and shifts the
+     * line count; if that shift were applied immediately, the earlier-column
+     * `'admin'` edit would be sent to a line far above and silently skipped.
+     * The heredoc here is a genuine usage site inside a method, not a const's
+     * own declared value.
+     */
+    public function testSameLineReplacementBeforeSpanUsesOriginalLine(): void
+    {
+        $code = "<?php\nclass C\n{\n    public function f(): void\n    {\n"
+            . "        foo('admin', <<<EOT\n"
+            . "        body1\n"
+            . "        body2\n"
+            . "        body3\n"
+            . "        EOT);\n"
+            . "    }\n}";
+        $line = "        foo('admin', <<<EOT";
+        $adminColumn = strpos($line, "'admin'");
+        $heredocColumn = strpos($line, '<<<EOT');
+        $heredocRaw = "<<<EOT\n        body1\n        body2\n        body3\n        EOT";
+        $artifact = $this->artifact(
+            [],
+            [
+                new Replacement(6, "'admin'", 'self::ADMIN', column: $adminColumn),
+                new Replacement(6, $heredocRaw, 'self::HEREDOC', 10, $heredocColumn),
+            ],
+        );
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+
+        $this->assertStringContainsString('foo(self::ADMIN, self::HEREDOC);', $result);
+        $this->assertStringNotContainsString("'admin'", $result);
+        $this->assertStringNotContainsString('body1', $result);
+    }
+
     public function testClassBodyInsertion(): void
     {
         $code = "<?php\nclass C\n{\n    public function f(): void {}\n}";
@@ -144,6 +182,208 @@ final class LineBasedRewriterTest extends Unit
         $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
 
         $this->assertSame(1, substr_count($result, 'private const string FOO'));
+    }
+
+    /**
+     * A `{` / `}` that is string content (the literal `}` in `"{x$name}"`) or a
+     * `${` interpolation opener must not corrupt brace-depth tracking, or the
+     * scan for existing constants stops early and a same-named constant already
+     * declared below the method is re-declared.
+     *
+     * @dataProvider interpolatedStringBodies
+     */
+    public function testExistingConstantAfterInterpolatedStringIsNotDuplicated(string $returnExpression): void
+    {
+        $code = "<?php\nclass C\n{\n"
+            . "    public function a(): string { \$name = 'x'; \$x = 'y'; return " . $returnExpression . "; }\n"
+            . "    private const string FOO = 'admin';\n}";
+        $artifact = $this->artifact(
+            [new Insertion('C', ["    private const string FOO = 'admin';"])],
+        );
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+
+        $this->assertSame(1, substr_count($result, 'private const string FOO'));
+    }
+
+    public static function interpolatedStringBodies(): array
+    {
+        return [
+            'curly-with-variable' => ['"{x$name}"'],
+            'dollar-curly' => ['"${x}"'],
+            'curly-open' => ['"{$x}"'],
+        ];
+    }
+
+    /**
+     * When a needle occurs more than once on a line, the recorded column selects
+     * the exact token: an earlier same-text token (e.g. a constant initializer)
+     * must not be rewritten instead of the actual usage.
+     */
+    public function testColumnTargetsLaterOccurrenceOnSameLine(): void
+    {
+        $line = "    private const string X = 'admin'; public function a(): string { return 'admin'; }";
+        $code = "<?php\nclass C\n{\n" . $line . "\n}";
+        $first = strpos($line, "'admin'");
+        $column = strpos($line, "'admin'", $first + 1);
+        $artifact = $this->artifact(
+            [],
+            [new Replacement(4, "'admin'", 'self::ADMIN', column: $column)],
+        );
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+
+        $this->assertStringContainsString("private const string X = 'admin';", $result);
+        $this->assertStringContainsString('return self::ADMIN;', $result);
+    }
+
+    /**
+     * Without a column (e.g. a stale or hand-built replacement) the rewriter
+     * still falls back to the first matching substring.
+     */
+    public function testMissingColumnFallsBackToFirstSubstring(): void
+    {
+        $code = "<?php\nclass C\n{\n    public function f(): void\n    {\n        \$x = 'admin';\n    }\n}";
+        $artifact = $this->artifact(
+            [],
+            [new Replacement(6, "'admin'", 'self::FOO')],
+        );
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+
+        $this->assertStringContainsString('$x = self::FOO;', $result);
+        $this->assertStringNotContainsString("'admin'", $result);
+    }
+
+    /** @dataProvider existingCollisions */
+    public function testExistingConstantCollisionIsRejected(string $declaration): void
+    {
+        $code = "<?php\nclass C\n{\n    " . $declaration . "\n    public function f() { return 'new'; }\n}";
+        $artifact = $this->artifact(
+            [new Insertion('C', ["    private const string shared = 'new';"])],
+            [new Replacement(substr_count($code, "\n"), "'new'", 'self::shared')],
+        );
+
+        $this->expectException(ConstantNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact]);
+    }
+
+    public static function existingCollisions(): array
+    {
+        return [
+            ['private const string shared = \'old\';'],
+            ["private const string\n        shared = 'old';"],
+            ["private const string other = 'x', shared = 'old';"],
+            ["private const other = ['x', ['y']], shared = 'old';"],
+            ["private const shared = ('new');"],
+            ['private const string shared = OTHER;'],
+            ["private const shared = 'new';"],
+        ];
+    }
+
+    public function testMatchingExistingConstantIsReusedAndRewriteIsIdempotent(): void
+    {
+        $code = "<?php\nclass C\n{\n    private const string shared = 'new';\n"
+            . "    public function f() { return 'new'; }\n}";
+        $artifact = $this->artifact(
+            [new Insertion('C', ["    private const string shared = 'new';"])],
+            [new Replacement(5, "'new'", 'self::shared')],
+        );
+        $rewriter = new LineBasedRewriter();
+        $result = $rewriter->rewrite($code, [$artifact]);
+
+        $this->assertSame(1, substr_count($result, 'const string shared'));
+        $this->assertStringContainsString('return self::shared;', $result);
+        $this->assertSame($result, $rewriter->rewrite($result, [$artifact]));
+    }
+
+    /** @dataProvider signedScalarDeclarations */
+    public function testMatchingSignedScalarConstantIsReused(string $type, string $value): void
+    {
+        $code = "<?php\nclass C\n{\n    private const $type shared = $value;\n"
+            . "    public function f() { return $value; }\n}";
+        $artifact = $this->artifact(
+            [new Insertion('C', ["    private const $type shared = $value;"])],
+            [new Replacement(5, $value, 'self::shared')],
+        );
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+
+        $this->assertSame(1, substr_count($result, "const $type shared"));
+        $this->assertStringContainsString('return self::shared;', $result);
+    }
+
+    public static function signedScalarDeclarations(): array
+    {
+        return [['int', '-42'], ['float', '+3.5']];
+    }
+
+    /**
+     * A constant whose name is a reserved keyword (e.g. `MATCH`, tokenized as
+     * `T_MATCH` rather than `T_STRING`) must still be recognised as an existing
+     * declaration and reused, not re-declared. The declared type token
+     * (`string`) must not be mistaken for the name.
+     */
+    public function testKeywordNamedConstantIsReused(): void
+    {
+        $code = "<?php\nclass C\n{\n    private const string MATCH = 'new';\n"
+            . "    public function f() { return 'new'; }\n}";
+        $artifact = $this->artifact(
+            [new Insertion('C', ["    private const string MATCH = 'new';"])],
+            [new Replacement(5, "'new'", 'self::MATCH')],
+        );
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+
+        $this->assertSame(1, substr_count($result, 'const string MATCH'));
+        $this->assertStringContainsString('return self::MATCH;', $result);
+    }
+
+    /** @dataProvider keywordNameCollisions */
+    public function testKeywordNamedConstantCollisionIsRejected(string $declaration): void
+    {
+        $code = "<?php\nclass C\n{\n    " . $declaration . "\n    public function f() { return 'new'; }\n}";
+        $artifact = $this->artifact(
+            [new Insertion('C', ["    private const string MATCH = 'new';"])],
+            [new Replacement(substr_count($code, "\n"), "'new'", 'self::MATCH')],
+        );
+
+        $this->expectException(ConstantNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact]);
+    }
+
+    public static function keywordNameCollisions(): array
+    {
+        return [
+            'different-type' => ['private const int MATCH = 1;'],
+            'non-scalar-value' => ['private const string MATCH = OTHER;'],
+        ];
+    }
+
+    public function testConflictingPlannedConstantNamesAreRejected(): void
+    {
+        $code = "<?php\nclass C\n{\n    public function f() { return 'a' . 'b'; }\n}";
+        $artifacts = [
+            $this->artifact([new Insertion('C', ["    private const string shared = 'a';"])], [
+                new Replacement(4, "'a'", 'self::shared'),
+            ]),
+            $this->artifact([new Insertion('C', ["    private const string shared = 'b';"])], [
+                new Replacement(4, "'b'", 'self::shared'),
+            ]),
+        ];
+
+        $this->expectException(ConstantNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, $artifacts);
+    }
+
+    public function testIdenticalPlannedConstantsAreInsertedOnce(): void
+    {
+        $code = "<?php\nclass C\n{\n}";
+        $artifact = $this->artifact([new Insertion('C', ["    private const string shared = 'a';"])]);
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact, $artifact]);
+
+        $this->assertSame(1, substr_count($result, 'const string shared'));
     }
 
     public function testTopLevelEnumInsertion(): void

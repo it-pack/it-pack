@@ -29,7 +29,7 @@ final class SourceConfigurationValidator implements SourceConfigurationValidator
         $format = $this->format($output);
         $this->validateOutputAndPromotion($output, $promotion);
         $this->validateMinimumAndArrays($verification, $semconv, $minimum);
-        $this->assertSemconvDisabled($semconv);
+        $this->validateSemconv($semconv);
         $verifySyntax = $this->readVerification($verification);
         if ($verifySyntax === null) {
             throw new InvalidArgumentException($this->unsupportedConfigurationMessage());
@@ -47,6 +47,25 @@ final class SourceConfigurationValidator implements SourceConfigurationValidator
             'extra' => $verifySyntax,
             'scope' => $scope,
         ];
+    }
+
+    /** @param array<mixed> $semconv */
+    private function validateSemconv(array $semconv): void
+    {
+        if (!is_bool($semconv['enabled'] ?? null)) {
+            throw new InvalidArgumentException($this->unsupportedConfigurationMessage());
+        }
+        if ($semconv['enabled']) {
+            $this->validateSemconvPath($semconv);
+        }
+    }
+
+    /** @param array<mixed> $semconv */
+    private function validateSemconvPath(array $semconv): void
+    {
+        if (!is_string($semconv['path'] ?? null)) {
+            throw new InvalidArgumentException($this->unsupportedConfigurationMessage());
+        }
     }
 
     /**

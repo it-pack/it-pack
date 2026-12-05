@@ -33,6 +33,65 @@ final class ConfigurationResolverTest extends TestCase
         self::assertSame(['excludeLiteralValues' => ['private_token']], $result['values']['scope']);
     }
 
+    #[DataProvider('promotionSwitches')]
+    #[\Codeception\Attribute\DataProvider('promotionSwitches')]
+    public function testPromotionSwitchesResolveIndependently(string $field, string $other): void
+    {
+        file_put_contents($this->directory . '/disenchant.json', json_encode([
+            'version' => 1, 'promotion' => [$field => false],
+        ], JSON_THROW_ON_ERROR));
+        $result = $this->resolver()->resolve($this->directory, null);
+        $explanation = new ConfigurationExplanation($result['values'], $result['origins'])->jsonSerialize();
+
+        self::assertIsArray($result['values']['promotion']);
+        self::assertFalse($result['values']['promotion'][$field]);
+        self::assertTrue($result['values']['promotion'][$other]);
+        self::assertSame(['value' => false, 'origin' => 'file'], $explanation['promotion.' . $field]);
+        self::assertSame(['value' => true, 'origin' => 'default'], $explanation['promotion.' . $other]);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function promotionSwitches(): array
+    {
+        return ['flag sets' => ['flagSets', 'backedEnums'], 'backed enums' => ['backedEnums', 'flagSets']];
+    }
+
+    public function testEmptyScopeObjectUsesDefaults(): void
+    {
+        file_put_contents($this->directory . '/disenchant.json', '{"version":1,"scope":{}}');
+        $result = $this->resolver()->resolve($this->directory, null);
+        $explanation = new ConfigurationExplanation($result['values'], $result['origins'])->jsonSerialize();
+
+        self::assertArrayNotHasKey('scope', $result['values']);
+        self::assertSame(['value' => '[redacted]', 'origin' => 'default'], $explanation['scope.includePaths']);
+        self::assertSame(['value' => false, 'origin' => 'default'], $explanation['scope.ignoreTests']);
+    }
+
+    public function testExplicitEmptyScopeListsRetainFileOrigin(): void
+    {
+        file_put_contents(
+            $this->directory . '/disenchant.json',
+            '{"version":1,"scope":{"includePaths":[],"excludeLiteralValues":[]}}',
+        );
+        $result = $this->resolver()->resolve($this->directory, null);
+
+        self::assertSame(['includePaths' => [], 'excludeLiteralValues' => []], $result['values']['scope']);
+        self::assertSame('file', $result['origins']['scope.includePaths']);
+        self::assertSame('file', $result['origins']['scope.excludeLiteralValues']);
+    }
+
+    public function testExecutableExplainsEmptyScopeLikeOmittedScope(): void
+    {
+        file_put_contents($this->directory . '/disenchant.json', '{"version":1}');
+        [$defaultExit, $defaultOutput, $defaultError] = $this->execute('config:explain', ['--format=json']);
+        file_put_contents($this->directory . '/disenchant.json', '{"version":1,"scope":{}}');
+        [$emptyExit, $emptyOutput, $emptyError] = $this->execute('config:explain', ['--format=json']);
+
+        self::assertSame(0, $defaultExit, $defaultError);
+        self::assertSame(0, $emptyExit, $emptyError);
+        self::assertSame($defaultOutput, $emptyOutput);
+    }
+
     protected function setUp(): void
     {
         $this->directory = sys_get_temp_dir() . '/disenchant-config-' . bin2hex(random_bytes(8));

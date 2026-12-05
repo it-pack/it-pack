@@ -36,7 +36,19 @@ final class FixUseCase implements UseCaseInterface
             return $sources;
         }
 
-        return $this->planAndApply($sources, $scope, $minimum, $verifySyntax, $request->dryRun === true);
+        $registry = $this->readRegistry($configuration, $sources);
+        if ($registry instanceof ResultInterface) {
+            return $registry;
+        }
+        return $this->planAndApply(
+            $sources,
+            $scope,
+            $minimum,
+            $verifySyntax,
+            $request->dryRun === true,
+            $registry,
+            $configuration['values'],
+        );
     }
 
     private function validateRequest(RequestInterface $request): void
@@ -53,6 +65,8 @@ final class FixUseCase implements UseCaseInterface
      * partial application; it never rolls back already-written files.
      *
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array<string, mixed> $values
      */
     private function planAndApply(
         array $sources,
@@ -60,15 +74,31 @@ final class FixUseCase implements UseCaseInterface
         int $minimum,
         mixed $verifySyntax,
         bool $dryRun,
+        ?array $registry,
+        array $values,
     ): ResultInterface {
-        $planned = $this->planSources($sources, $scope, $minimum);
+        $promotion = $values['promotion'] ?? [];
+        $planned = $this->planSources($sources, $scope, $minimum, $registry, is_array($promotion) ? $promotion : []);
         if ($planned instanceof ResultInterface) {
             return $planned;
         }
         if ($this->exceedsChangeLimit($planned)) {
             return $this->failure(Status::Failed, DiagnosticCode::PlanLimit);
         }
+        $sources = $this->includeRegistrySnapshot($sources, $registry);
         return $this->verifyAndApply($planned, $verifySyntax, $dryRun, $sources);
+    }
+
+    /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     *  @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     *  @return array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}>
+     */
+    private function includeRegistrySnapshot(array $sources, ?array $registry): array
+    {
+        if ($registry !== null && $registry['snapshot'] !== null) {
+            $sources[$registry['path']] = $registry['snapshot'];
+        }
+        return $sources;
     }
 
     /**
@@ -127,7 +157,9 @@ final class FixUseCase implements UseCaseInterface
             if ($this->interrupted()) {
                 return $this->outcome($applied, DiagnosticCode::Interrupted, true);
             }
-            $failure = $this->applyOne($relativePath, $rewritten, $sources[$relativePath]);
+            $failure = isset($sources[$relativePath])
+                ? $this->applyOne($relativePath, $rewritten, $sources[$relativePath])
+                : $this->createRegistry($relativePath, $rewritten, $sources);
             if ($failure instanceof DiagnosticCode) {
                 return $this->outcome($applied, $failure, false);
             }
@@ -135,6 +167,60 @@ final class FixUseCase implements UseCaseInterface
         }
 
         return $this->outcome($applied, null, false);
+    }
+
+    /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources */
+    private function createRegistry(string $relativePath, string $bytes, array $sources): ?DiagnosticCode
+    {
+        if (!$this->sourceRootUnchanged($sources) || !$this->safeMissingRegistry($relativePath)) {
+            return DiagnosticCode::ApplyCheckFailed;
+        }
+        $target = rtrim($this->root, '/') . '/' . $relativePath;
+        $temporary = @tempnam(dirname($target), '.disenchant-');
+        if ($temporary === false) {
+            return DiagnosticCode::ApplyTempFailed;
+        }
+        try {
+            return $this->writeRegistryTemp($relativePath, $temporary, $target, $bytes);
+        } finally {
+            $this->removeTemporaryFile($temporary);
+        }
+    }
+
+    /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources */
+    private function sourceRootUnchanged(array $sources): bool
+    {
+        foreach ($sources as $path => $snapshot) {
+            try {
+                $this->reader->assertUnchanged($path, $snapshot, $this->limits->maxFileBytes);
+                return true;
+            } catch (Throwable) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private function writeRegistryTemp(string $path, string $temporary, string $target, string $bytes): ?DiagnosticCode
+    {
+        if (realpath(dirname($temporary)) !== realpath(dirname($target))) {
+            return DiagnosticCode::ApplyTempFailed;
+        }
+        if (@file_put_contents($temporary, $bytes) !== strlen($bytes)) {
+            return DiagnosticCode::ApplyWriteFailed;
+        }
+        if (!@chmod($temporary, 0o666 & ~umask())) {
+            return DiagnosticCode::ApplyModeFailed;
+        }
+        return $this->publishRegistry($path, $temporary, $target);
+    }
+
+    private function publishRegistry(string $relativePath, string $temporary, string $target): ?DiagnosticCode
+    {
+        if (!$this->safeMissingRegistry($relativePath)) {
+            return DiagnosticCode::ApplyCheckFailed;
+        }
+        return @link($temporary, $target) ? null : DiagnosticCode::ApplyRenameFailed;
     }
 
     /**

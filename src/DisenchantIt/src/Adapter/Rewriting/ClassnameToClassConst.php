@@ -46,7 +46,7 @@ final readonly class ClassnameToClassConst implements ClassnameToClassConstInter
 
             // The exact source token (quotes + FQCN) is the search needle so the
             // rewriter replaces the literal verbatim, preserving surrounding code.
-            $replacements[] = new Replacement($lit->line, $lit->raw, $short . '::class');
+            $replacements[] = new Replacement($lit->line, $lit->raw, $short . '::class', column: $lit->column);
         }
 
         // No constant declaration: `::class` is provided by PHP itself.

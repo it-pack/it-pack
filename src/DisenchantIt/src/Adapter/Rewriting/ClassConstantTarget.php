@@ -100,7 +100,13 @@ final readonly class ClassConstantTarget implements PromotionTargetInterface
                     ? [$lit->raw, $lit->endLine]
                     : [$lit->needle(), null];
 
-                $replacements[] = new Replacement($lit->line, $needle, 'self::' . $constantName, $endLine);
+                $replacements[] = new Replacement(
+                    $lit->line,
+                    $needle,
+                    'self::' . $constantName,
+                    $endLine,
+                    $lit->column,
+                );
             }
         }
 

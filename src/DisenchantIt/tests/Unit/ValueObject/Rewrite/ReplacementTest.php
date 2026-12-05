@@ -19,6 +19,7 @@ final class ReplacementTest extends Unit
         $this->assertSame("'foo'", $r->needle);
         $this->assertSame('self::FOO', $r->replacement);
         $this->assertNull($r->endLine);
+        $this->assertNull($r->column);
     }
 
     public function testEndLineCanBeSet(): void
@@ -26,5 +27,12 @@ final class ReplacementTest extends Unit
         $r = new Replacement(line: 1, needle: "'foo'", replacement: 'self::FOO', endLine: 3);
 
         $this->assertSame(3, $r->endLine);
+    }
+
+    public function testColumnCanBeSet(): void
+    {
+        $r = new Replacement(line: 1, needle: "'foo'", replacement: 'self::FOO', column: 7);
+
+        $this->assertSame(7, $r->column);
     }
 }

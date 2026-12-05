@@ -8,10 +8,12 @@ use Codeception\Test\Unit;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralKind;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralSubkind;
+use ItPack\DisenchantIt\ValueObject\Literal\LiteralValueObjectTrait;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 #[CoversClass(StringLiteral::class)]
+#[CoversClass(LiteralValueObjectTrait::class)]
 final class StringLiteralTest extends Unit
 {
     public function testConstructorDefaults(): void
@@ -35,6 +37,7 @@ final class StringLiteralTest extends Unit
         $this->assertSame(LiteralSubkind::Unknown, $lit->subkind);
         $this->assertSame(0, $lit->endLine);
         $this->assertFalse($lit->isClassnameString);
+        $this->assertSame("'foo'", $lit->needle());
     }
 
     public function testAllPropertiesCanBeSet(): void
@@ -54,5 +57,19 @@ final class StringLiteralTest extends Unit
         $this->assertSame('bar', $lit->value);
         $this->assertSame(5, $lit->endLine);
         $this->assertTrue($lit->isClassnameString);
+    }
+
+    public function testNeedlePreservesRawStringToken(): void
+    {
+        $lit = new StringLiteral(
+            value: 'foo',
+            line: 1,
+            role: LiteralRole::Unclassified,
+            className: 'C',
+            methodName: 'm',
+            raw: '"f\\x6fo"',
+        );
+
+        $this->assertSame('"f\\x6fo"', $lit->needle());
     }
 }

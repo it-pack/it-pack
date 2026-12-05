@@ -56,7 +56,7 @@ final class InitCommandTest extends TestCase
             'paths' => ['src'],
             'exclude' => [],
             'minOccurrences' => 1,
-            'promotion' => ['fqcn' => false],
+            'promotion' => ['fqcn' => false, 'flagSets' => true, 'backedEnums' => true],
             'output' => ['format' => 'text', 'includeSourceDetails' => false, 'maxFindings' => 10000,
                 'maxReportBytes' => 10485760, 'maxDiagnostics' => 1000, 'maxRecorderEvents' => 10000],
             'verification' => ['syntax' => false],
