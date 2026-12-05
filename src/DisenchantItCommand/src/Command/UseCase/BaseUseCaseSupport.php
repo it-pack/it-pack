@@ -56,9 +56,9 @@ trait BaseUseCaseSupport
             );
             return [$configuration, $scopeConfig, $validated['minimum'], $validated['extra']];
         } catch (InvalidArgumentException | ValueError) {
-            return $this->failure(Status::Invalid, DiagnosticCode::ConfigInvalid);
+            return $this->failure(Status::Invalid, DiagnosticCode::ConfigInvalid, $request->format);
         } catch (RuntimeException) {
-            return $this->failure(Status::Failed, DiagnosticCode::ConfigRead);
+            return $this->failure(Status::Failed, DiagnosticCode::ConfigRead, $request->format);
         } catch (Throwable) {
             return $this->failure(Status::Failed, DiagnosticCode::Internal);
         }

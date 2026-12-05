@@ -7,6 +7,7 @@ namespace ItPack\DisenchantIt\Tests\Unit\Adapter;
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Naming\NameSlugifier;
 use ItPack\DisenchantIt\Adapter\Rewriting\BackedEnumTarget;
+use ItPack\DisenchantIt\Factory\PromotionTargetFactory;
 use ItPack\DisenchantIt\ValueObject\Candidate\Candidate;
 use ItPack\DisenchantIt\ValueObject\Candidate\GroupedCandidate;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
@@ -53,6 +54,15 @@ final class BackedEnumTargetTest extends Unit
 
         $this->assertTrue($target->supports($this->closedGroup(['new', 'active', 'closed'])));
         $this->assertFalse($target->supports(new GroupedCandidate($this->closedCandidate(['lonely']))));
+    }
+
+    public function testCompositeCanDisableBackedEnums(): void
+    {
+        $group = $this->closedGroup(['new', 'active', 'closed']);
+
+        $this->assertSame(TargetKind::Enum, PromotionTargetFactory::create()->build()->build($group)->kind);
+        $this->expectException(\ItPack\DisenchantIt\Exception\MixedConstantGroupException::class);
+        PromotionTargetFactory::create(backedEnums: false)->build()->build($group);
     }
 
     public function testBuildsTopLevelBackedEnumWithCasesAndReferences(): void

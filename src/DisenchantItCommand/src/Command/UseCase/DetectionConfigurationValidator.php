@@ -7,7 +7,7 @@ namespace ItPack\DisenchantItCommand\Command\UseCase;
 use InvalidArgumentException;
 use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 
-final class DetectionConfigurationValidator implements ConfigurationValidatorInterface
+final class DetectionConfigurationValidator implements DetectionConfigurationValidatorInterface
 {
     use ConfigurationValidationRules;
 

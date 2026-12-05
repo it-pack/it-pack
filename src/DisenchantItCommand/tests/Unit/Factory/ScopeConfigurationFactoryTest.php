@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Factory;
 
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
+use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
 use ItPack\DisenchantItCommand\Factory\ScopeConfigurationFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -21,8 +22,15 @@ final class ScopeConfigurationFactoryTest extends TestCase
         self::assertSame([], $scope->getExcludePaths());
         self::assertSame([], $scope->getExcludeLiteralValues());
         self::assertFalse($scope->isIgnoreTests());
-        self::assertSame(0, $scope->getMaxHeredocBodyChars());
+        self::assertSame(DisenchantScopeInterface::DEFAULT_MAX_HEREDOC_BODY_CHARS, $scope->getMaxHeredocBodyChars());
         self::assertFalse($scope->isConvertFqcnToClassConst());
+    }
+
+    public function testExplicitZeroHeredocLimitIsPreserved(): void
+    {
+        $scope = new ScopeConfigurationFactory()->create(['maxHeredocBodyChars' => 0], false);
+
+        self::assertSame(0, $scope->getMaxHeredocBodyChars());
     }
 
     public function testValuesAreMappedAndFqcnFlagPropagates(): void

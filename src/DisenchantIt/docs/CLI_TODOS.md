@@ -901,15 +901,50 @@ values during merges, scopes aliases to matching declarations and uses fully qua
 registry references. Its scoped factory also applies naming policy and dictionary to
 detection as well as rewriting. The command still rejects enabled SemConv: its `^1.3`
 SDK constraint can resolve versions without these fixes. A compatible released SDK
-boundary, registry validation and guarded multi-file planning/application remain to be
-established before enabling it. The SDK collector still assumes generated-format
-registry input. The command now exposes bounded scope controls for detect, check and
+boundary and guarded multi-file planning/application remain to be established before
+enabling it. The command now exposes bounded scope controls for detect, check and
 fix; CLI naming, dictionary and independent promotion controls remain incomplete.
 The command README documents scope and checkpoint/recovery guidance. The local SDK
 test suite passed 810 tests before the final duplicate-placement regression was added;
 the command suite passed 1,218 tests with one skip. Compatibility with a released SDK
 and the complete Phase 5 matrix are not established by those local tests. The command
 unit coverage threshold passed at 95.15% after adding scope validation cases.
+
+Release verification on 2026-12-04 found that published SDK 1.3.0 lacks the registry
+escaping, scoped alias and detection naming fixes in the local checkout. The command's
+path repository labels that checkout 1.3.0, but it is not the published 1.3.0 source.
+A future compatible SDK release, a reviewed minimum version and clean-consumer testing
+without path repositories remain necessary for a normal stable release boundary.
+
+The local SDK factory now accepts independent `flagSets` and `backedEnums` options,
+both enabled by default to preserve existing composition. These options are not yet
+CLI configuration controls and are not present in the published SDK 1.3.0. The local
+resolver rejects invalid final identifiers, and JSON dictionaries reject non-object
+input and non-string values; collision safety remains unresolved. Naming policies and
+dictionaries must not be exposed until their complete safety contract is established.
+Backed-enum promotion also needs a behavior-preserving CLI contract because enum cases
+are objects rather than their scalar backing values. Disabling targets alone is not a
+complete solution: the local class-constant target now throws on heterogeneous groups
+rather than replacing different values with the first value. This guard can prevent a
+rewrite, and does not resolve other naming or insertion collisions.
+
+SemConv remains rejected for source operations. Integration tests assert that check,
+dry-run and fix fail without modifying existing or missing registry destinations. The
+local collector parses and validates a restricted registry shape and scalar expressions,
+rejects type/value collisions and non-finite floats, and regenerates registry source.
+It rejects custom comments, attributes and untyped constants instead of silently
+discarding or changing them; it does not support arbitrary user-authored registries.
+Local float detection uses a
+round-trip representation and alias matching compares float values; end-to-end float
+and registry parity still need verification. Before enabling SemConv, new registry
+creation needs guarded application and the collector's store must not write during
+planning. These tests are not evidence of registry parity.
+
+Current checkout verification: the SDK suite passed 876 tests and the CLI integration
+suite passed 360 tests. PHPStan, PHPArkitect and coding-style checks passed for both
+packages; the SDK line-length check passed. These checks use the local path dependency
+and do not establish compatibility with published SDK 1.3.0. Full quality, coverage,
+mutation and clean-consumer checks were not run for this update.
 
 ### 5.1 Registry Planning
 
@@ -932,7 +967,7 @@ unit coverage threshold passed at 95.15% after adding scope validation cases.
   aliases, second-run idempotency, exclusions, alternate paths and destination conflicts.
 - [ ] Test failures at different write positions and accurately report known applied
   and unapplied paths; do not promise journaling or automatic recovery.
-- [ ] Document manual checkpoint and recovery guidance covering tracked, untracked and
+- [x] Document manual checkpoint and recovery guidance covering tracked, untracked and
   ignored affected files, and warn against overwriting pre-existing work on restore.
 
 **Gate**

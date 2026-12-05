@@ -65,6 +65,8 @@ final readonly class DisenchanterFactory implements DisenchanterFactoryInterface
         ?DictionaryNameResolverInterface $dictionary = null,
         ?SemConvStoreInterface $semconvStore = null,
         ?VerificationObserverInterface $observer = null,
+        bool $flagSets = true,
+        bool $backedEnums = true,
     ): self {
         return self::createWithScope(
             DisenchantScope::default()->withConvertFqcnToClassConst($convertFqcnToClassConst),
@@ -73,6 +75,8 @@ final readonly class DisenchanterFactory implements DisenchanterFactoryInterface
             $dictionary,
             $semconvStore,
             $observer,
+            $flagSets,
+            $backedEnums,
         );
     }
 
@@ -83,6 +87,8 @@ final readonly class DisenchanterFactory implements DisenchanterFactoryInterface
         ?DictionaryNameResolverInterface $dictionary = null,
         ?SemConvStoreInterface $semconvStore = null,
         ?VerificationObserverInterface $observer = null,
+        bool $flagSets = true,
+        bool $backedEnums = true,
     ): self {
         $semconvConfig = new SemConvConfig();
 
@@ -90,7 +96,13 @@ final readonly class DisenchanterFactory implements DisenchanterFactoryInterface
 
         return new self(
             DetectorFactory::createWithScope($scope),
-            PromotionTargetFactory::create($scope->isConvertFqcnToClassConst(), $namePolicy, $dictionary),
+            PromotionTargetFactory::create(
+                $scope->isConvertFqcnToClassConst(),
+                $namePolicy,
+                $dictionary,
+                $flagSets,
+                $backedEnums,
+            ),
             new LineBasedRewriter(),
             new SemConvCollector($semconvConfig, $semconvStore),
             new SemConvAliasRewriter($semconvConfig, $parser),

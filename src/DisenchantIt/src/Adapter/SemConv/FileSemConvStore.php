@@ -37,7 +37,7 @@ final readonly class FileSemConvStore implements SemConvStoreInterface
             throw new RuntimeException("Failed to read SemConv store: {$this->path}");
         }
 
-        return $contents === '' ? null : $contents;
+        return $contents;
     }
 
     public function save(string $source): void

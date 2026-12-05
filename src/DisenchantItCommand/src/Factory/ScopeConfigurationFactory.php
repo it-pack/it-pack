@@ -51,7 +51,11 @@ final class ScopeConfigurationFactory implements ScopeConfigurationFactoryInterf
         /** @var bool $ignoreTests */
         $ignoreTests = $this->value($scopeValues, 'ignoreTests', false);
         /** @var int $maxHeredocBodyChars */
-        $maxHeredocBodyChars = $this->value($scopeValues, 'maxHeredocBodyChars', 0);
+        $maxHeredocBodyChars = $this->value(
+            $scopeValues,
+            'maxHeredocBodyChars',
+            DisenchantScopeInterface::DEFAULT_MAX_HEREDOC_BODY_CHARS,
+        );
 
         return [
             'includePaths' => $includePaths,

@@ -12,6 +12,7 @@ use ItPack\DisenchantIt\ValueObject\SemConv\SemConvConfigInterface;
 use PhpParser\Error;
 use PhpParser\Node;
 use PhpParser\Node\Stmt;
+use PhpParser\NodeFinder;
 use PhpParser\Parser;
 
 /** Replaces only proven matching class-constant literal expressions. */
@@ -37,12 +38,9 @@ final class SemConvAliasRewriter implements SemConvAliasRewriterInterface
         }
 
         $classes = [];
-        foreach ($statements as $statement) {
-            $scope = $statement instanceof Stmt\Namespace_ ? $statement->stmts : [$statement];
-            foreach ($scope as $node) {
-                if ($node instanceof Stmt\ClassLike && $node->name !== null) {
-                    $classes[$node->name->toString()][] = $node;
-                }
+        foreach (new NodeFinder()->findInstanceOf($statements, Stmt\ClassLike::class) as $node) {
+            if ($node->name !== null) {
+                $classes[$node->name->toString()][] = $node;
             }
         }
 
@@ -70,9 +68,7 @@ final class SemConvAliasRewriter implements SemConvAliasRewriterInterface
                     $matches = match ($placement->type) {
                         'string' => $value instanceof Node\Scalar\String_ && $value->value === $placement->value,
                         'int' => $value instanceof Node\Scalar\Int_ && $value->value === (int) $placement->value,
-                        // Detection stores floats via `(string)` (precision-limited), so compare
-                        // against the same canonical string form to survive the lossy round-trip.
-                        'float' => $value instanceof Node\Scalar\Float_ && (string) $value->value === $placement->value,
+                        'float' => $value instanceof Node\Scalar\Float_ && $value->value === (float) $placement->value,
                         default => false,
                     };
                     if ($constant->name->toString() !== $placement->constantName || !$matches) {

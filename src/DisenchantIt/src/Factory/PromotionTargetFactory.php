@@ -31,6 +31,8 @@ final readonly class PromotionTargetFactory implements PromotionTargetFactoryInt
         private ConstantPlacementFactoryInterface $placements,
         private ConstantNameResolverInterface $resolver,
         private bool $convertFqcnToClassConst = false,
+        private bool $flagSets = true,
+        private bool $backedEnums = true,
     ) {
     }
 
@@ -38,11 +40,15 @@ final readonly class PromotionTargetFactory implements PromotionTargetFactoryInt
         bool $convertFqcnToClassConst = false,
         ?NamePolicy $namePolicy = null,
         ?DictionaryNameResolverInterface $dictionary = null,
+        bool $flagSets = true,
+        bool $backedEnums = true,
     ): self {
         return new self(
             ConstantPlacementFactory::create(),
             ConstantNameResolver::create($namePolicy, $dictionary),
             $convertFqcnToClassConst,
+            $flagSets,
+            $backedEnums,
         );
     }
 
@@ -56,8 +62,12 @@ final readonly class PromotionTargetFactory implements PromotionTargetFactoryInt
 
         $slugifier = new NameSlugifier();
 
-        $targets[] = new FlagSetTarget($slugifier);
-        $targets[] = new BackedEnumTarget($slugifier);
+        if ($this->flagSets) {
+            $targets[] = new FlagSetTarget($slugifier);
+        }
+        if ($this->backedEnums) {
+            $targets[] = new BackedEnumTarget($slugifier);
+        }
         $targets[] = new ClassConstantTarget($this->placements, $this->resolver);
 
         return new CompositePromotionTarget($targets);

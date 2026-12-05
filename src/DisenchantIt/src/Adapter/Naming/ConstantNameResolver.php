@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantIt\Adapter\Naming;
 
+use InvalidArgumentException;
 use ItPack\DisenchantIt\Contract\Naming\ConstantNameGeneratorInterface;
 use ItPack\DisenchantIt\Contract\Naming\ConstantNameResolverInterface;
 use ItPack\DisenchantIt\Contract\Naming\DictionaryNameResolverInterface;
@@ -20,6 +21,7 @@ use ItPack\DisenchantIt\ValueObject\Naming\NamePolicy;
  * An optional naming {@see DictionaryNameResolverInterface} overrides the
  * generated name for any literal it knows; an optional {@see NamePolicy}
  * (prefix / suffix / casing) is then applied to whichever name wins.
+ * Invalid final identifiers are rejected; this does not detect name collisions.
  *
  * @see ConstantNameResolverInterface
  */
@@ -57,6 +59,12 @@ final readonly class ConstantNameResolver implements ConstantNameResolverInterfa
             ? $this->generator->generate($lit->value, $lit->role->value)
             : ($this->numericGenerator->generate($lit, $lit->namingContext) ?? $lit->value);
 
-        return $this->policy?->apply($base) ?? $base;
+        $name = $this->policy?->apply($base) ?? $base;
+        if (preg_match('/\A[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*\z/D', $name) !== 1
+            || strcasecmp($name, 'class') === 0) {
+            throw new InvalidArgumentException('Resolved constant name is not a valid PHP identifier.');
+        }
+
+        return $name;
     }
 }

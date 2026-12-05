@@ -7,6 +7,7 @@ namespace ItPack\DisenchantIt\Adapter\Rewriting;
 use ItPack\DisenchantIt\Contract\Grouping\ConstantPlacementFactoryInterface;
 use ItPack\DisenchantIt\Contract\Naming\ConstantNameResolverInterface;
 use ItPack\DisenchantIt\Contract\Rewriting\PromotionTargetInterface;
+use ItPack\DisenchantIt\Exception\MixedConstantGroupException;
 use ItPack\DisenchantIt\ValueObject\Candidate\GroupedCandidateInterface;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralKind;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifact;
@@ -46,6 +47,12 @@ final readonly class ClassConstantTarget implements PromotionTargetInterface
 
         if ($occurrences === []) {
             return new PromotionArtifact([], [], TargetKind::Const);
+        }
+
+        foreach ($occurrences as $literal) {
+            if ($literal->kind !== $occurrences[0]->kind || $literal->value !== $occurrences[0]->value) {
+                throw new MixedConstantGroupException();
+            }
         }
 
         $constantName = $this->resolver->resolve($occurrences[0]);

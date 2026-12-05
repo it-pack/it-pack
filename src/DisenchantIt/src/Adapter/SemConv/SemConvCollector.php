@@ -12,6 +12,10 @@ use ItPack\DisenchantIt\ValueObject\Rewrite\ConstantDeclaration;
 use ItPack\DisenchantIt\ValueObject\Rewrite\ConstantPlacementInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Visibility;
 use ItPack\DisenchantIt\ValueObject\SemConv\SemConvConfigInterface;
+use PhpParser\Error;
+use PhpParser\Node;
+use PhpParser\ParserFactory;
+use RuntimeException;
 
 /**
  * Builds the shared interface file's source text from a set of
@@ -60,9 +64,13 @@ final readonly class SemConvCollector implements SemConvCollectorInterface
 
         foreach ($placements as $placement) {
             $name = $placement->constantName;
+            if (!$this->isValidName($name)) {
+                throw new RuntimeException('Invalid SemConv registry constant.');
+            }
             $canonical = $this->canonicalValue($placement);
 
-            if (isset($entries[$name]) && $entries[$name]['value'] !== $canonical) {
+            if (isset($entries[$name]) && ($entries[$name]['type'] !== $placement->type
+                || $entries[$name]['value'] !== $canonical)) {
                 $collisions[$name][] = $placement;
                 if (!in_array($name, $collisionNames, true)) {
                     $collisionNames[] = $name;
@@ -103,21 +111,11 @@ final readonly class SemConvCollector implements SemConvCollectorInterface
     {
         return match (LiteralKind::fromKind($placement->type)) {
             LiteralKind::Int => var_export((int) $placement->value, true),
-            LiteralKind::Float => var_export((float) $placement->value, true),
+            LiteralKind::Float => $this->renderFloat((float) $placement->value),
             LiteralKind::String => var_export($placement->value, true),
         };
     }
 
-    /**
-     * Parses `public const [type] NAME = <value>;` lines out of a previously
-     * generated SemConv file so collect() can merge into them rather than
-     * starting from nothing. The deliberately simple regex rather than a full
-     * parse — render() below fully controls this file's shape, so it's always
-     * in the exact form this regex expects, as long as nobody hand-edits it
-     * into a different shape.
-     *
-     * @return array<string, array{type: string, value: string}>
-     */
     /** @return array<string, array{type: string, value: string}> */
     private function extractExistingEntries(?string $existingSource): array
     {
@@ -125,45 +123,120 @@ final readonly class SemConvCollector implements SemConvCollectorInterface
             return [];
         }
 
-        $entries = [];
-        $matchCount = preg_match_all(
-            // Matches: public const [type] NAME = 'escaped string with . "\\0" . continuation'; or public const NAME = value;
-            // The string part handles var_export output with concatenation for special chars.
-            '/public const (?:(int|float|string)\s+)?([A-Z_][A-Z0-9_]*) = (\'(?:\.|[^\'\\\\])*\'(?: \. "\\\\0" \. \'(?:\.|[^\'\\\\])*\')*|[^;\r\n]+);/',
-            $existingSource,
-            $matches,
-            PREG_SET_ORDER,
-        );
-        if ($matchCount !== false && $matchCount > 0) {
-            foreach ($matches as $match) {
-                $type = $match[1] !== '' ? $match[1] : 'string';
-                $name = $match[2];
-                $entries[$name] = [
-                    'type' => $type,
-                    'value' => $this->canonicalizeExpr($match[3], $type),
-                ];
+        try {
+            $statements = new ParserFactory()->createForNewestSupportedVersion()->parse($existingSource) ?? [];
+        } catch (Error $exception) {
+            throw new RuntimeException('Invalid SemConv registry source.', 0, $exception);
+        }
+
+        if (isset($statements[0]) && $statements[0] instanceof Node\Stmt\Declare_) {
+            $declare = $statements[0];
+            array_shift($statements);
+            if (count($declare->declares) !== 1
+                || $declare->declares[0]->key->toString() !== 'strict_types'
+                || !$declare->declares[0]->value instanceof Node\Scalar\Int_
+                || $declare->declares[0]->value->value !== 1
+                || $declare->stmts !== null) {
+                throw new RuntimeException('Invalid SemConv registry declaration.');
             }
+        }
+        if ($this->config->namespace !== null) {
+            if (count($statements) !== 1 || !$statements[0] instanceof Node\Stmt\Namespace_
+                || $statements[0]->name?->toString() !== $this->config->namespace) {
+                throw new RuntimeException('Invalid SemConv registry namespace.');
+            }
+            $statements = $statements[0]->stmts;
+        }
+        if (count($statements) !== 1 || !$statements[0] instanceof Node\Stmt\Interface_
+            || $statements[0]->name?->toString() !== $this->config->interfaceName
+            || $statements[0]->extends !== [] || $statements[0]->attrGroups !== []) {
+            throw new RuntimeException('Invalid SemConv registry interface.');
+        }
+
+        // Regeneration retains only its own interface docblock; reject any other comments.
+        $generatedDoc = null;
+        foreach (token_get_all($this->render([])) as $token) {
+            if (is_array($token) && $token[0] === T_DOC_COMMENT) {
+                $generatedDoc = $token[1];
+                break;
+            }
+        }
+        $seenGeneratedDoc = false;
+        foreach (token_get_all($existingSource) as $token) {
+            if (!is_array($token) || !in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true)) {
+                continue;
+            }
+            if ($seenGeneratedDoc || $token[0] !== T_DOC_COMMENT || $token[1] !== $generatedDoc
+                || $statements[0]->getDocComment()?->getText() !== $generatedDoc) {
+                throw new RuntimeException('Unsupported SemConv registry comment.');
+            }
+            $seenGeneratedDoc = true;
+        }
+
+        $entries = [];
+        foreach ($statements[0]->stmts as $declaration) {
+            if (!$declaration instanceof Node\Stmt\ClassConst || !$declaration->isPublic()
+                || $declaration->isFinal() || $declaration->attrGroups !== [] || count($declaration->consts) !== 1) {
+                throw new RuntimeException('Invalid SemConv registry member.');
+            }
+            $constant = $declaration->consts[0];
+            $name = $constant->name->toString();
+            $type = $declaration->type instanceof Node\Identifier ? $declaration->type->toString() : '';
+            if (!$this->isValidName($name) || isset($entries[$name])
+                || !in_array($type, ['string', 'int', 'float'], true)) {
+                throw new RuntimeException('Invalid SemConv registry constant.');
+            }
+            $value = $this->literalValue($constant->value);
+            if (($type === 'string' && !is_string($value)) || ($type === 'int' && !is_int($value))
+                || ($type === 'float' && !is_float($value) && !is_int($value))) {
+                throw new RuntimeException('Invalid SemConv registry value type.');
+            }
+            $entries[$name] = [
+                'type' => $type,
+                'value' => $type === 'float' ? $this->renderFloat((float) $value) : var_export($value, true),
+            ];
         }
 
         return $entries;
     }
 
-    /**
-     * Reduces a previously-rendered value expression to the same canonical
-     * form canonicalValue() produces, so a prior run's `public const int
-     * MASK = 31;` equals a fresh `0x1F` placement (both `'31'`).
-     */
-    private function canonicalizeExpr(string $expr, string $type): string
+    private function isValidName(string $name): bool
     {
-        $expr = trim($expr);
+        return preg_match('/\A[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*\z/D', $name) === 1
+            && strcasecmp($name, 'class') !== 0;
+    }
 
-        return match ($type) {
-            'int' => var_export((int) $expr, true),
-            'float' => var_export((float) $expr, true),
-            // String expressions generated by var_export are already canonical.
-            // Retaining them avoids interpreting PHP escapes as C-style escapes.
-            default => $expr,
-        };
+    private function literalValue(Node\Expr $expr): string|int|float
+    {
+        if ($expr instanceof Node\Scalar\String_ || $expr instanceof Node\Scalar\Int_
+            || $expr instanceof Node\Scalar\Float_) {
+            return $expr->value;
+        }
+        if ($expr instanceof Node\Expr\BinaryOp\Concat) {
+            $left = $this->literalValue($expr->left);
+            $right = $this->literalValue($expr->right);
+            if (is_string($left) && is_string($right)) {
+                return $left . $right;
+            }
+        }
+        if ($expr instanceof Node\Expr\UnaryMinus || $expr instanceof Node\Expr\UnaryPlus) {
+            $value = $this->literalValue($expr->expr);
+            if (is_int($value) || is_float($value)) {
+                return $expr instanceof Node\Expr\UnaryMinus ? -$value : $value;
+            }
+        }
+        throw new RuntimeException('Unsupported SemConv registry expression.');
+    }
+
+    private function renderFloat(float $value): string
+    {
+        if (!is_finite($value)) {
+            throw new RuntimeException('Non-finite SemConv float value.');
+        }
+        $rendered = sprintf('%.17h', $value);
+
+        return !str_contains($rendered, '.') && !str_contains($rendered, 'e') && !str_contains($rendered, 'E')
+            ? $rendered . '.0' : $rendered;
     }
 
     /**
@@ -176,8 +249,7 @@ final readonly class SemConvCollector implements SemConvCollectorInterface
             '',
             'declare(strict_types=1);',
             '',
-            "namespace {$this->config->namespace};",
-            '',
+            ...($this->config->namespace === null ? [] : ["namespace {$this->config->namespace};", '']),
             '/**',
             ' * Generated by DisenchantIt (SemConvCollector) — a shared, dependency-free',
             ' * registry of constants collected from across the codebase, modeled after',

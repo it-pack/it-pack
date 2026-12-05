@@ -77,6 +77,18 @@ final class SemConvAliasRewriterTest extends Unit
         $this->assertSame($expected, $this->rewriter()->rewrite($code, [$this->placement('FOO')]));
     }
 
+    public function testConditionalClassDeclarationIsRewritten(): void
+    {
+        $code = "<?php\nif (true) {\n    class C {\n        private const string FOO = 'x';\n    }\n}\n";
+        $expected = str_replace(
+            "private const string FOO = 'x'",
+            'private const string FOO = ' . '\\Generated\\SemConv::FOO',
+            $code,
+        );
+
+        $this->assertSame($expected, $this->rewriter()->rewrite($code, [$this->placement('FOO')]));
+    }
+
     public function testDifferentValueAndAmbiguousClassNamesAreUntouched(): void
     {
         $different = "<?php\nclass C {\n    private const string FOO = 'other';\n}\n";
@@ -99,14 +111,14 @@ final class SemConvAliasRewriterTest extends Unit
         ));
     }
 
-    public function testHighPrecisionFloatIsRewrittenUsingDetectionStringForm(): void
+    public function testHighPrecisionFloatIsRewrittenUsingExactDetectionValue(): void
     {
         $literal = '0.12345678901234567';
         $code = "<?php\nclass C {\n    private const float RATIO = $literal;\n}\n";
         $placement = new ConstantPlacement(
             'C',
             'RATIO',
-            (string) (float) $literal,
+            sprintf('%.17h', (float) $literal),
             LiteralKind::Float->value,
             [],
         );
@@ -115,6 +127,9 @@ final class SemConvAliasRewriterTest extends Unit
             "<?php\nclass C {\n    private const float RATIO = \\Generated\\SemConv::RATIO;\n}\n",
             $this->rewriter()->rewrite($code, [$placement]),
         );
+
+        $different = str_replace($literal, '0.12345678901234568', $code);
+        $this->assertSame($different, $this->rewriter()->rewrite($different, [$placement]));
     }
 
     public function testInvalidSourceIsUntouched(): void

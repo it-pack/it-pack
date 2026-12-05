@@ -177,7 +177,7 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
 
             $proto = new NumberLiteral(
                 kind: $node instanceof LNumber ? LiteralKind::Int->value : LiteralKind::Float->value,
-                value: (string) $node->value,
+                value: $node instanceof DNumber ? sprintf('%.17h', $node->value) : (string) $node->value,
                 raw: $this->rawOf($node),
                 line: $node->getStartLine(),
                 role: $role,

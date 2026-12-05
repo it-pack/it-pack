@@ -15,7 +15,7 @@ use InvalidArgumentException;
  * SemConv rules come from ConfigurationValidationRules so they cannot drift from
  * detection.
  */
-final class SourceConfigurationValidator implements ConfigurationValidatorInterface
+final class SourceConfigurationValidator implements SourceConfigurationValidatorInterface
 {
     use ConfigurationValidationRules;
 

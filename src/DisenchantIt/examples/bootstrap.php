@@ -77,7 +77,7 @@ function buildCustom(
 
         return new Disenchanter(
             $detectors->build(),
-            $detectors->buildFilter(),
+            $filter ?? $detectors->buildFilter(),
             $detectors->buildGrouper(),
             new ConstantNameResolver(
                 ConstantNameGenerator::create(),

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Command\UseCase;
 
-interface SourceConfigurationValidatorInterface
+interface SourceConfigurationValidatorInterface extends ConfigurationValidatorInterface
 {
     /**
      * Validate the resolved configuration values for the source-mutating commands

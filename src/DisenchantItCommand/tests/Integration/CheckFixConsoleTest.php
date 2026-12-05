@@ -84,6 +84,48 @@ final class CheckFixConsoleTest extends TestCase
         self::assertStringContainsString('changes: 0', $checkOut);
     }
 
+    /** @return iterable<string, array{list<string>, bool}> */
+    public static function unsupportedRegistryModes(): iterable
+    {
+        yield 'check existing' => [['check'], true];
+        yield 'dry run existing' => [['fix', '--dry-run'], true];
+        yield 'fix existing' => [['fix'], true];
+        yield 'fix missing' => [['fix'], false];
+    }
+
+    /** @param list<string> $arguments */
+    #[DataProvider('unsupportedRegistryModes')]
+    #[CodeceptionDataProvider('unsupportedRegistryModes')]
+    public function testEnabledRegistryFailsClosedWithoutWriting(array $arguments, bool $existing): void
+    {
+        $this->writeSource();
+        $registry = $this->root . '/registry.php';
+        $original = "<?php\n// secret registry content\n";
+        if ($existing) {
+            file_put_contents($registry, $original);
+        }
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"registry.php"}}',
+        );
+
+        [$exit, $output, $error] = ConsoleProcess::run(
+            $this->root,
+            ...[...$arguments, '--config=disenchant.json', 'sample.php'],
+        );
+
+        self::assertSame(2, $exit);
+        self::assertSame("The configuration is invalid.\n", $error);
+        self::assertStringNotContainsString('secret registry content', $output . $error);
+        self::assertSame(self::SOURCE, file_get_contents($this->root . '/sample.php'));
+        if ($existing) {
+            self::assertSame($original, file_get_contents($registry));
+        } else {
+            self::assertFileDoesNotExist($registry);
+        }
+        self::assertSame([], glob($this->root . '/.disenchant-*'));
+    }
+
     public function testSyntaxVerificationFailureBlocksFix(): void
     {
         file_put_contents($this->root . '/disenchant.json', '{"version":1,"verification":{"syntax":true}}');

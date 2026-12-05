@@ -195,6 +195,16 @@ characters, backslashes and colons are rejected. Empty lists replace lower-prior
 lists; an omitted list leaves the lower-priority value intact. Schema acceptance of
 promotion, verification or SemConv settings does not mean all operations support
 those settings.
+
+**Promotion safety limitation:** `check`, dry-run and `fix` currently use the SDK's
+default promotion targets. These include backed-enum promotion, which can replace
+scalar usages with enum case objects and change program behavior. The command does
+not yet provide independent flag-set or backed-enum controls; `promotion.fqcn` only
+controls FQCN conversion. Review proposed changes carefully and do not use `fix`
+where this behavior is unacceptable. The local SDK has independent target switches,
+but published SDK 1.3.0 does not; the command's `^1.3` dependency is not a safe
+release boundary for relying on those switches.
+
 The invocation directory and generated default `src` path are subject to the same
 path validation and byte limit even when an explicit path list replaces the default.
 
@@ -312,12 +322,25 @@ The command API is organized under `Command\Request`, `Command\Report`,
 `Command\UseCase`, and `Command\Dispatch`; earlier flat `Command` class names
 are no longer provided. Console command names and options are unchanged.
 `ResultFactory` requires an output format at construction, and its result-building
-methods use that format rather than accepting one per result. Direct use-case
-consumers must inject a preconfigured `ResultFactoryInterface`; the SDK application
-factory handles format selection for its own command invocations. These constructor
-and factory-method changes are incompatible with earlier programmatic callers.
-The SDK factory accepts an optional execution recorder; without one the SDK supplies
-its no-op recorder. Full optional RunIt integration is not yet implemented.
+methods `build()` and `withDiagnosticCodes()` accept an optional per-result format.
+A supplied format overrides the constructor format on the normal path, and the
+constructor format is the fallback when none is supplied; the diagnostic-overflow
+branch of `build()` honors the same per-result format. Direct use-case consumers
+must inject a preconfigured `ResultFactoryInterface`; the SDK application factory
+handles format selection for its own command invocations. These constructor and
+factory-method changes are incompatible with earlier programmatic callers: callers
+that need a per-result format should pass it to `build()` or `withDiagnosticCodes()`
+instead of constructing a separate factory, while callers that relied on the
+constructor format alone continue to work unchanged. The SDK factory accepts an
+optional execution recorder; without one the SDK supplies its no-op recorder. Full
+optional RunIt integration is not yet implemented.
+
+An omitted `scope.maxHeredocBodyChars` now falls back to the documented default of
+`4096` (the SDK's `DisenchantScopeInterface::DEFAULT_MAX_HEREDOC_BODY_CHARS`),
+matching the configuration reference and `config:explain` output. Earlier programmatic
+builds that omitted the field silently collected heredoc bodies of any size (`0`,
+unlimited); rely on the default cap or set the field explicitly. An explicitly
+supplied value, including `0` for unlimited, is preserved.
 
 `composer lint:complexity` checks every function, method, closure and arrow function
 under `src/Command/`, recursively, with a maximum cyclomatic complexity of 5. Each

@@ -55,6 +55,7 @@ final readonly class ResultFactory implements ResultFactoryInterface
                 application: $application,
                 changes: $changes,
                 appliedPaths: $appliedPaths,
+                format: $format,
             );
         }
 
