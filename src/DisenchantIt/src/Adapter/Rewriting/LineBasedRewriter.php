@@ -186,8 +186,8 @@ final class LineBasedRewriter implements RewriterInterface
                 throw new AmbiguousClassNameException($className);
             }
             if ($classInsertions[0]->topLevel) {
-                $anchorIndex = $this->findClassClosingBraceLine($lines, $className);
-                if ($anchorIndex === null) {
+                $braces = $this->findClassBodyBraces($lines, $className);
+                if ($braces === null || $braces['closing'] === null) {
                     continue; // class not found in this file — not this file's insertion to apply
                 }
 
@@ -216,6 +216,10 @@ final class LineBasedRewriter implements RewriterInterface
                     continue;
                 }
 
+                if (!$braces['safeClosing']) {
+                    throw new UnsafeInsertionException($className);
+                }
+                $anchorIndex = $braces['closing'];
                 $insertionPoints[$anchorIndex] = array_merge($insertionPoints[$anchorIndex] ?? [], $declarationLines);
 
                 continue;
@@ -464,7 +468,7 @@ final class LineBasedRewriter implements RewriterInterface
      * comments and strings while accounting for interpolated-string braces.
      *
      * @param list<string> $lines
-     * @return array{opening: int|null, closing: int|null, safeOpening: bool}|null null when no
+     * @return array{opening: int|null, closing: int|null, safeOpening: bool, safeClosing: bool}|null null when no
      *         declaration with that name exists in this file
      */
     private function findClassBodyBraces(array $lines, string $className): ?array
@@ -476,7 +480,6 @@ final class LineBasedRewriter implements RewriterInterface
             if (!in_array($token->id, [T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM], true)) {
                 continue;
             }
-            $declarationLine = $token->line - 1;
             do {
                 ++$index;
             } while (isset($tokens[$index]) && $tokens[$index]->isIgnorable());
@@ -504,15 +507,21 @@ final class LineBasedRewriter implements RewriterInterface
                 } elseif ($part->id === ord('}') && $opening !== null) {
                     --$depth;
                     if ($depth === 0) {
-                        $closing = $part->line - 1;
+                        $safeClosing = false;
+                        if ($part->pos >= 0) {
+                            $lineEnd = strpos($code, "\n", $part->pos);
+                            $suffixLength = $lineEnd === false ? null : $lineEnd - $part->pos - 1;
+                            $suffix = substr($code, $part->pos + 1, $suffixLength);
+                            $safeClosing = $suffix !== false && trim($suffix) === '';
+                        }
 
-                        return ['opening' => $opening, 'closing' => $closing > $declarationLine ? $closing : null,
-                            'safeOpening' => $safeOpening];
+                        return ['opening' => $opening, 'closing' => $part->line - 1,
+                            'safeOpening' => $safeOpening, 'safeClosing' => $safeClosing];
                     }
                 }
             }
 
-            return ['opening' => $opening, 'closing' => null, 'safeOpening' => $safeOpening];
+            return ['opening' => $opening, 'closing' => null, 'safeOpening' => $safeOpening, 'safeClosing' => false];
         }
 
         return null;
@@ -528,19 +537,5 @@ final class LineBasedRewriter implements RewriterInterface
         $braces = $this->findClassBodyBraces($lines, $className);
 
         return $braces === null ? null : $braces['opening'];
-    }
-
-    /**
-     * Finds the line index of the `}` that closes the given class/enum body,
-     * tracking brace depth from the declaration. Used to insert a top-level enum
-     * after the class (enums cannot be nested inside a class).
-     *
-     * @param list<string> $lines
-     */
-    private function findClassClosingBraceLine(array $lines, string $className): ?int
-    {
-        $braces = $this->findClassBodyBraces($lines, $className);
-
-        return $braces === null ? null : $braces['closing'];
     }
 }

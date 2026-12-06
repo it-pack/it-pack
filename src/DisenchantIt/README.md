@@ -174,8 +174,8 @@ reserved generated type names and for groups spanning different class names. The
 latter restriction is conservative, including for classes in the same namespace;
 the target does not have enough namespace identity to safely share the generated
 enum. Imports and types in other files remain outside these checks.
-An enum inserted after a class sharing a line with a braced namespace's closing
-brace may be placed outside that namespace; review such output before applying it.
+Top-level insertion is rejected when non-whitespace follows the class closing brace
+on the same line, including a namespace closing brace or a trailing comment.
 
 The local rewriter uses the detected raw string token when replacing a literal, so
 double-quoted and escaped spellings are not reduced to a generated single-quoted

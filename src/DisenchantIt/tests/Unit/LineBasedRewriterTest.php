@@ -504,6 +504,59 @@ final class LineBasedRewriterTest extends Unit
         $this->assertGreaterThan(strpos($result, 'class C'), strpos($result, 'enum Status'));
     }
 
+    public function testTopLevelEnumInsertionAfterSingleLineClass(): void
+    {
+        $code = "<?php\nclass C {}\nclass Other {}";
+        $artifact = $this->artifact([new Insertion('C', ['enum Status: string {}'], true)]);
+
+        $this->assertSame(
+            "<?php\nclass C {}\nenum Status: string {}\nclass Other {}",
+            new LineBasedRewriter()->rewrite($code, [$artifact]),
+        );
+        $this->assertSame($code, new LineBasedRewriter()->rewrite($code, [$artifact], true));
+    }
+
+    /** @dataProvider unsafeTopLevelClosingLines */
+    public function testTopLevelInsertionRejectsTrailingTokens(string $code, bool $dryRun): void
+    {
+        $artifact = $this->artifact([new Insertion('C', ['enum Status: string {}'], true)]);
+
+        $this->expectException(UnsafeInsertionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
+    }
+
+    public static function unsafeTopLevelClosingLines(): array
+    {
+        return [
+            ["<?php\nnamespace N { class C {} }", false],
+            ["<?php\nnamespace N { class C {} }", true],
+            ["<?php\nclass C {} class Other {}", false],
+            ["<?php\nclass C {} class Other {}", true],
+            ["<?php\nnamespace N {\nclass C\n{\n} }", false],
+            ["<?php\nnamespace N {\nclass C\n{\n} }", true],
+        ];
+    }
+
+    /** @dataProvider dryRunModes */
+    public function testSingleLineClassTopLevelEnumCollisionIsRejected(bool $dryRun): void
+    {
+        $code = "<?php\nclass C {}\nenum Status: string {}";
+        $artifact = $this->artifact([new Insertion('C', ['enum Status: string {}'], true)]);
+
+        $this->expectException(TypeNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
+    }
+
+    /** @dataProvider dryRunModes */
+    public function testEmptySingleLineClassBodyInsertionIsRejected(bool $dryRun): void
+    {
+        $code = "<?php\nclass C {}";
+        $artifact = $this->artifact([new Insertion('C', ["    private const string VALUE = 'value';"])]);
+
+        $this->expectException(UnsafeInsertionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
+    }
+
     public function testAmbiguousClassInsertionIsRejectedInNormalAndDryRuns(): void
     {
         $code = "<?php\nnamespace One;\nclass C\n{\n}\nnamespace Two;\nclass C\n{\n}";

@@ -7,6 +7,7 @@ namespace ItPack\DisenchantItCommand\Command\UseCase;
 use Closure;
 use InvalidArgumentException;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
+use ItPack\DisenchantIt\Exception\ParseFailureException;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
 use ItPack\DisenchantItCommand\Command\Report\Change;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
@@ -348,7 +349,7 @@ trait SourceUseCaseSupport
         }
         try {
             return [$disenchanter->rewrite($source['content'], $minimum, $relativePath)];
-        } catch (Throwable) {
+        } catch (ParseFailureException) {
             return $this->failure(Status::Failed, DiagnosticCode::ParseFailed);
         }
     }

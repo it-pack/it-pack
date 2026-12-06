@@ -281,7 +281,7 @@ final class CheckFixConsoleTest extends TestCase
         self::assertSame(3, $exit, $error);
         self::assertStringContainsString('fix: failed', $output);
         self::assertSame(self::UNSAFE_INSERTION_SOURCE, file_get_contents($this->root . '/sample.php'));
-        self::assertSame("A source file could not be parsed.\n", $error);
+        self::assertSame("The changes could not be planned.\n", $error);
     }
 
     public function testFixDefaultModeRejectsUnsafeInsertion(): void
@@ -342,9 +342,30 @@ final class CheckFixConsoleTest extends TestCase
 
         self::assertSame(3, $exit, $error);
         self::assertStringContainsString('failed', $output);
-        self::assertSame("A source file could not be parsed.\n", $error);
+        self::assertSame("The changes could not be planned.\n", $error);
         self::assertSame(self::SOURCE, file_get_contents($this->root . '/a.php'));
         self::assertSame(self::UNSAFE_INSERTION_SOURCE, file_get_contents($this->root . '/b.php'));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function sourceCommands(): iterable
+    {
+        yield 'check' => ['check'];
+        yield 'fix' => ['fix'];
+    }
+
+    #[DataProvider('sourceCommands')]
+    #[CodeceptionDataProvider('sourceCommands')]
+    public function testMalformedSourceReportsParseFailure(string $command): void
+    {
+        $source = '<?php class Broken { function x( {';
+        file_put_contents($this->root . '/sample.php', $source);
+        [$exit, $output, $error] = ConsoleProcess::run($this->root, $command, 'sample.php');
+
+        self::assertSame(3, $exit);
+        self::assertStringContainsString($command . ': failed', $output);
+        self::assertSame("A source file could not be parsed.\n", $error);
+        self::assertSame($source, file_get_contents($this->root . '/sample.php'));
     }
 
     private function writeSource(): void

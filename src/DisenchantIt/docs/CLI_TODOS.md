@@ -907,11 +907,11 @@ changes, with `ReplacementMismatchException`, `UnsafeInsertionException`, and
 single-line needles without columns remain skippable for existing cross-file and
 same-artifact idempotency behavior. Imported types, inherited and trait constants,
 and types in other files are not fully resolved. Naming and dictionary controls
-remain unexposed; the Phase 5 gate is not complete. The CLI currently reports an
-unsafe insertion as a parse failure even when the source parses; the failure remains
-non-writing, but its diagnostic classification needs correction. Generated enums
-also need guards for conflicting namespace imports and for an insertion after a
-class closing on the same line as its braced namespace.
+remain unexposed; the Phase 5 gate is not complete. Unsafe rewrites report a
+planning failure, while input parsing failures retain their parse diagnostic.
+Generated enums still need guards for conflicting namespace imports. Top-level
+insertion now rejects non-whitespace after the class closing brace on the same
+line, including a braced namespace close.
 
 `SemConvParityConsoleTest` now verifies that backed-enum and flag-set artifacts are
 not collected in the registry while ordinary entries and existing entries are retained.
