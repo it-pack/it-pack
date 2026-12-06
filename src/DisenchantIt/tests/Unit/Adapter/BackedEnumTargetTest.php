@@ -224,6 +224,42 @@ final class BackedEnumTargetTest extends Unit
         $this->target()->build($group);
     }
 
+    public function testEnumRewritePreservesRuntimeValuesInSeparateProcesses(): void
+    {
+        $source = <<<'PHP'
+            <?php
+            namespace PromotionRuntime;
+            class Machine {
+                public function values(): array {
+                    $status = 'new';
+                    $values[] = $status;
+                    $status = 'active';
+                    $values[] = $status;
+                    return $values;
+                }
+            }
+            echo json_encode((new Machine())->values(), JSON_THROW_ON_ERROR);
+            PHP;
+        $rewritten = DisenchanterFactory::create()->build()->rewrite($source);
+        $this->assertStringContainsString('enum Status:', $rewritten);
+
+        $results = [];
+        foreach ([$source, $rewritten] as $program) {
+            $process = proc_open([PHP_BINARY], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            self::assertIsResource($process);
+            fwrite($pipes[0], $program);
+            fclose($pipes[0]);
+            $results[] = stream_get_contents($pipes[1]);
+            fclose($pipes[1]);
+            $error = stream_get_contents($pipes[2]);
+            fclose($pipes[2]);
+            self::assertSame(0, proc_close($process), $error);
+        }
+
+        self::assertSame('["new","active"]', $results[0]);
+        self::assertSame($results[0], $results[1]);
+    }
+
     /** @dataProvider unsafeSources */
     public function testRewriteRejectsUnsafeEnumInBothModes(string $source, bool $dryRun): void
     {

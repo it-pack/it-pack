@@ -16,7 +16,7 @@ named code. The *shape* of the promotion is not uniform:
   signal) should become a backed enum case, not N unrelated constants.
 - A repeated integer bitmask (power-of-two, sitting in `|`/`&`) should become a
   set of flag constants — not an equally-valid-but-less-intentional enum.
-- An FQCN string can (opt-in) become `<Short>::class` with no declaration.
+- An FQCN string can (opt-in) become a root-qualified `\App\Foo\Bar::class` with no declaration.
 - A value collected into the shared SemConv registry should stay a constant but
   be *aliased through* to the shared name.
 
@@ -120,7 +120,7 @@ Each target is idempotent by construction:
 - `ClassConstantTarget`: re-declaration is prevented (the constant already
   exists on the class → no new insertion; surviving raw occurrences are still
   replaced).
-- `ClassnameToClassConst`: already-rewritten `<Short>::class` is not a string
+- `ClassnameToClassConst`: an already-rewritten root-qualified `::class` is not a string
   literal and is not re-matched.
 
 No target mutates shared/analyzed files in place; the rewriter applies the

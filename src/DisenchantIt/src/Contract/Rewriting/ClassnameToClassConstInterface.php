@@ -9,7 +9,7 @@ use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifactInterface;
 
 /**
  * Promotion target that rewrites a fully-qualified class-name string
- * (`'App\Foo\Bar'`) to a `<Short>::class` reference. Opt-in only: active solely
+ * (`'App\Foo\Bar'`) to a `\App\Foo\Bar::class` reference. Opt-in only: active solely
  * when the scope enables `convertFqcnToClassConst`; it emits no constant
  * declaration (a `::class` constant is already provided by the engine).
  *

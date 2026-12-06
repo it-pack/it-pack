@@ -58,7 +58,7 @@ interface DisenchantScopeInterface
     /**
      * When true, fully-qualified class-name strings (`App\Foo\Bar`) are eligible
      * for the opt-in `ClassnameToClassConst` converter (rewritten to
-     * `Bar::class`) instead of being excluded entirely.
+     * `\App\Foo\Bar::class`) instead of being excluded entirely.
      */
     public function isConvertFqcnToClassConst(): bool;
 

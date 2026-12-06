@@ -14,6 +14,10 @@ use ItPack\DisenchantIt\Exception\UnsafeInsertionException;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifactInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\InsertionInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\ReplacementInterface;
+use PhpParser\Node\Stmt\GroupUse;
+use PhpParser\Node\Stmt\Namespace_;
+use PhpParser\Node\Stmt\Use_;
+use PhpParser\ParserFactory;
 use PhpToken;
 
 /**
@@ -180,6 +184,7 @@ final class LineBasedRewriter implements RewriterInterface
         $insertionPoints = [];
 
         $typeNames = $this->existingTypeNames($originalLines);
+        $importedNames = null;
         foreach ($insertionsByClass as $classInsertions) {
             $className = $classInsertions[0]->className;
             if (($typeNames[strtolower($className)] ?? 0) > 1) {
@@ -190,6 +195,7 @@ final class LineBasedRewriter implements RewriterInterface
                 if ($braces === null || $braces['closing'] === null) {
                     continue; // class not found in this file — not this file's insertion to apply
                 }
+                $importedNames ??= $this->importedTypeNames($originalLines);
 
                 foreach ($classInsertions as $insertion) {
                     $tokens = PhpToken::tokenize("<?php\n" . implode("\n", $insertion->lines));
@@ -204,7 +210,7 @@ final class LineBasedRewriter implements RewriterInterface
                             continue;
                         }
                         $name = strtolower($tokens[$index]->text);
-                        if (isset($typeNames[$name])) {
+                        if (isset($typeNames[$name]) || isset($importedNames[$name])) {
                             throw new TypeNameCollisionException($tokens[$index]->text);
                         }
                         $typeNames[$name] = 1;
@@ -310,6 +316,36 @@ final class LineBasedRewriter implements RewriterInterface
             if (isset($tokens[$index]) && $tokens[$index]->id === T_STRING) {
                 $name = strtolower($tokens[$index]->text);
                 $names[$name] = ($names[$name] ?? 0) + 1;
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * Imports are checked across the whole file, conservatively including other
+     * namespace blocks, because insertion anchors only carry short class names.
+     *
+     * @param list<string> $lines
+     * @return array<string, true>
+     */
+    private function importedTypeNames(array $lines): array
+    {
+        $parser = new ParserFactory()->createForNewestSupportedVersion();
+        $statements = $parser->parse(implode("\n", $lines)) ?? [];
+        $names = [];
+        foreach ($statements as $statement) {
+            $scope = $statement instanceof Namespace_ ? $statement->stmts : [$statement];
+            foreach ($scope as $import) {
+                if (!$import instanceof Use_ && !$import instanceof GroupUse) {
+                    continue;
+                }
+                foreach ($import->uses as $use) {
+                    $type = $use->type === Use_::TYPE_UNKNOWN ? $import->type : $use->type;
+                    if ($type === Use_::TYPE_NORMAL) {
+                        $names[strtolower($use->getAlias()->toString())] = true;
+                    }
+                }
             }
         }
 

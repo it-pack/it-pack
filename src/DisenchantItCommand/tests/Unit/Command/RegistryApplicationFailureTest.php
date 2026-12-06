@@ -36,6 +36,123 @@ final class RegistryApplicationFailureTest extends TestCase
 
     private const string REGISTRY = "<?php\nnamespace Generated;\ninterface SemConv {}\n";
 
+    /** @return iterable<string, array{string, int, list<string>}> */
+    public static function fingerprintFailures(): iterable
+    {
+        yield 'registry before staging' => ['generated/registry.php', 1, []];
+        yield 'registry after staging' => ['generated/registry.php', 2, []];
+        yield 'first source before staging' => ['a.php', 1, ['generated/registry.php']];
+        yield 'first source after staging' => ['a.php', 2, ['generated/registry.php']];
+        yield 'later source before staging' => ['b.php', 1, ['generated/registry.php', 'a.php']];
+        yield 'later source after staging' => ['b.php', 2, ['generated/registry.php', 'a.php']];
+    }
+
+    /** @param list<string> $applied */
+    #[DataProvider('fingerprintFailures')]
+    #[CodeceptionDataProvider('fingerprintFailures')]
+    public function testRealFingerprintGuardRejectsChangedDestination(
+        string $changedPath,
+        int $failureCheck,
+        array $applied,
+    ): void {
+        $root = sys_get_temp_dir() . '/disenchant-fingerprint-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        mkdir($root . '/generated');
+        $second = str_replace(['Example', 'magic_value'], ['Second', 'other_value'], self::SOURCE);
+        file_put_contents($root . '/a.php', self::SOURCE);
+        file_put_contents($root . '/b.php', $second);
+        file_put_contents($root . '/generated/registry.php', self::REGISTRY);
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willReturn(['values' => [
+            'output' => ['format' => 'text', 'includeSourceDetails' => false],
+            'promotion' => ['fqcn' => false],
+            'verification' => ['syntax' => false],
+            'semconv' => ['enabled' => true, 'path' => $root . '/generated/registry.php'],
+            'minOccurrences' => 1,
+        ], 'origins' => []]);
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['a.php', 'b.php']);
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $actualReader = new SourceReader($root);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturnCallback($actualReader->read(...));
+        $checks = 0;
+        $check = static function (string $path, array $snapshot, int $limit) use (
+            $root,
+            $changedPath,
+            $failureCheck,
+            $actualReader,
+            &$checks,
+        ): void {
+            if ($path === $changedPath && ++$checks === $failureCheck) {
+                file_put_contents($root . '/' . $path, 'concurrent change');
+            }
+            self::assertIsString($snapshot['content']);
+            self::assertIsString($snapshot['fingerprint']);
+            self::assertIsInt($snapshot['device']);
+            self::assertIsInt($snapshot['inode']);
+            self::assertIsInt($snapshot['mode']);
+            $actualReader->assertUnchanged($path, $snapshot, $limit);
+        };
+        $reader->method('assertUnchanged')->willReturnCallback($check);
+
+        try {
+            $result = new FixUseCase(
+                $resolver,
+                $factory,
+                $reader,
+                new DisenchanterFactory(),
+                $root,
+                $root,
+                new ResultFactory('text'),
+                new ScopeConfigurationFactory(),
+            )(new Request(CommandName::Fix));
+
+            self::assertSame(Status::Failed, $result->status);
+            self::assertFalse($result->complete);
+            self::assertSame(
+                $applied === [] ? ApplicationStatus::NotAttempted : ApplicationStatus::Partial,
+                $result->application,
+            );
+            self::assertSame(count($applied), $result->counts['applied']);
+            self::assertInstanceOf(AppliedPathsInterface::class, $result);
+            self::assertSame($applied, $result->appliedPaths);
+            self::assertSame([DiagnosticCode::ApplyFailed, DiagnosticCode::ApplyCheckFailed], array_map(
+                static fn (DiagnosticInterface $diagnostic): DiagnosticCode => $diagnostic->code,
+                $result->diagnostics,
+            ));
+            self::assertSame('concurrent change', file_get_contents($root . '/' . $changedPath));
+            $plannedPaths = array_map(static function (ChangeInterface $change): string {
+                self::assertInstanceOf(Change::class, $change);
+
+                return $change->path;
+            }, $result->changes);
+            sort($plannedPaths);
+            self::assertSame(['a.php', 'b.php', 'generated/registry.php'], $plannedPaths);
+            if (in_array('generated/registry.php', $applied, true)) {
+                self::assertStringContainsString(
+                    'MAGIC_VALUE',
+                    (string) file_get_contents($root . '/generated/registry.php'),
+                );
+            }
+            if ($changedPath !== 'a.php' && !in_array('a.php', $applied, true)) {
+                self::assertSame(self::SOURCE, file_get_contents($root . '/a.php'));
+            }
+            if ($changedPath !== 'b.php') {
+                self::assertSame($second, file_get_contents($root . '/b.php'));
+            }
+            self::assertSame([], glob($root . '/.disenchant-*'));
+            self::assertSame([], glob($root . '/generated/.disenchant-*'));
+        } finally {
+            @unlink($root . '/a.php');
+            @unlink($root . '/b.php');
+            @unlink($root . '/generated/registry.php');
+            @rmdir($root . '/generated');
+            @rmdir($root);
+        }
+    }
+
     /** @return iterable<string, array{string, DiagnosticCode, list<string>}> */
     public static function failurePositions(): iterable
     {

@@ -896,6 +896,28 @@ in `FixUseCase` were corrected to match the implemented behavior.
 **Prerequisite:** Shared planning and guarded application pass Phase 4. Multi-file
 SemConv fixes are required for the initial release.
 
+**Increment (2026-12-06):** Generated top-level types now fail closed when their
+names collide with class imports or aliases, including grouped imports. The check is
+conservative across namespace blocks and does not resolve declarations in other files.
+FQCN promotion now emits a root-qualified `::class` reference instead of a short name,
+avoiding resolution through an unrelated namespace or import. This changes generated
+source and corrects previously incorrect values in such cases. Multiline FQCN tokens
+also retain their ending line when constructing a replacement.
+Additional registry tests exercise verification and fingerprint failures at several
+application positions, existing-registry collisions, and exact preview/fix bytes for
+a new registry. SDK naming tests exercise factory parity, scoped exclusions,
+idempotency and local collisions; naming and dictionaries remain unavailable in the
+CLI because inheritance, traits and cross-file symbols cannot be resolved safely by
+the single-source SDK interface. Establishing a complete symbol inventory requires
+a separate API and architecture decision.
+
+An isolated consumer of the command checkout resolved published SDK 1.3.5 and passed
+platform and configuration smoke checks. A constructed rewriter regression confirmed
+that 1.3.5 lacks the new import-collision guard. A release containing that guard and
+subsequent clean-consumer verification remain necessary; no publication is implied.
+See [CLI_PHASE_5_SUMMARY.md](CLI_PHASE_5_SUMMARY.md) for this increment's detailed
+changes, verification and outstanding work. The Phase 5 gate remains open.
+
 **Increment (2026-12-06):** The SDK now rejects out-of-range replacement spans and
 class-body constant insertions when the opening line has trailing content or shares
 the closing brace, in both dry runs and rewrites. This conservatively rejects even

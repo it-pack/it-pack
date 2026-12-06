@@ -15,6 +15,7 @@ use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
 use ItPack\DisenchantIt\ValueObject\Naming\NameCasing;
 use ItPack\DisenchantIt\ValueObject\Naming\NamePolicy;
+use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 #[CoversClass(NamePolicy::class)]
@@ -136,5 +137,27 @@ final class Phase5NamingPolicyTest extends Unit
 
         $this->expectException(InvalidArgumentException::class);
         $resolver->resolve($this->stringLiteral('admin'));
+    }
+
+    /** @dataProvider rewriteModes */
+    public function testPolicyCasingCollisionIsRejectedDuringRewrite(bool $dryRun): void
+    {
+        $disenchanter = DisenchanterFactory::createWithScope(
+            DisenchantScope::default(),
+            namePolicy: new NamePolicy(casing: NameCasing::UpperSnake),
+            dictionary: DictionaryNameResolver::create(['alpha' => 'same', 'beta' => 'SAME']),
+            flagSets: false,
+            backedEnums: false,
+        )->build();
+        $code = <<<'PHP'
+            <?php
+            class C {
+                public function a(): string { return 'alpha'; }
+                public function b(): string { return 'beta'; }
+            }
+            PHP;
+
+        $this->expectException(ConstantNameCollisionException::class);
+        $disenchanter->rewrite($code, dryRun: $dryRun);
     }
 }

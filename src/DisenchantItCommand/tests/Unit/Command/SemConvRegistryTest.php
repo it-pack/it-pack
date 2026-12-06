@@ -41,6 +41,17 @@ final class SemConvRegistryTest extends TestCase
         yield 'fix' => [CommandName::Fix, false];
     }
 
+    /** @return iterable<string, array{CommandName, ?bool, bool}> */
+    public static function verificationFailures(): iterable
+    {
+        yield 'check registry' => [CommandName::Check, null, true];
+        yield 'check source' => [CommandName::Check, null, false];
+        yield 'dry run registry' => [CommandName::Fix, true, true];
+        yield 'dry run source' => [CommandName::Fix, true, false];
+        yield 'fix registry' => [CommandName::Fix, false, true];
+        yield 'fix source' => [CommandName::Fix, false, false];
+    }
+
     public function testCheckAndDryRunVerifyTheSameBytesThatFixApplies(): void
     {
         $root = $this->makeRoot();
@@ -117,10 +128,13 @@ final class SemConvRegistryTest extends TestCase
         }
     }
 
-    #[DataProvider('registryCommands')]
-    #[CodeceptionDataProvider('registryCommands')]
-    public function testRegistryVerificationFailurePreventsAllWrites(CommandName $command, ?bool $dryRun): void
-    {
+    #[DataProvider('verificationFailures')]
+    #[CodeceptionDataProvider('verificationFailures')]
+    public function testVerificationFailurePreventsAllWrites(
+        CommandName $command,
+        ?bool $dryRun,
+        bool $failRegistry,
+    ): void {
         $root = $this->makeRoot();
         $content = $this->sourceWithToken();
         $registry = "<?php\nnamespace Generated;\ninterface SemConv { public const string KEEP = 'keep'; }\n";
@@ -128,12 +142,12 @@ final class SemConvRegistryTest extends TestCase
         file_put_contents($root . '/registry.php', $registry);
         $sources = ['a.php' => ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644]];
         $snapshots = ['registry.php' => ['content' => $registry, 'fingerprint' => 'old', 'mode' => 0o100644]];
-        $verifiedRegistry = false;
+        $verifiedTarget = false;
         $verifier = self::createStub(SyntaxVerifierInterface::class);
         $verifier->method('isSyntaxValid')->willReturnCallback(
-            static function (string $proposed) use (&$verifiedRegistry): bool {
-                if (str_contains($proposed, 'interface SemConv')) {
-                    $verifiedRegistry = true;
+            static function (string $proposed) use (&$verifiedTarget, $failRegistry): bool {
+                if (str_contains($proposed, 'interface SemConv') === $failRegistry) {
+                    $verifiedTarget = true;
 
                     return false;
                 }
@@ -152,7 +166,7 @@ final class SemConvRegistryTest extends TestCase
                 registrySnapshots: $snapshots,
             )(new Request($command, ['a.php'], dryRun: $dryRun));
 
-            self::assertTrue($verifiedRegistry);
+            self::assertTrue($verifiedTarget);
             self::assertSame(Status::Failed, $result->status);
             self::assertSame(DiagnosticCode::VerifyFailed, $result->diagnostics[0]->code);
             self::assertSame($content, file_get_contents($root . '/a.php'));

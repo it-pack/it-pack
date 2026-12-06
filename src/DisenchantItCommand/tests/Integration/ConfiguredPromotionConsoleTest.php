@@ -44,6 +44,14 @@ final class ConfiguredPromotionConsoleTest extends TestCase
             $expected = $sdk->rewrite($source, relativePath: 'source.php');
             self::assertNotSame($source, $expected);
             self::assertStringContainsString("'private_token'", $expected);
+            if ($flagSets) {
+                self::assertStringContainsString('public const int Mode2 = 2;', $expected);
+                self::assertStringContainsString('self::Mode2', $expected);
+                self::assertStringNotContainsString('enum Mode:', $expected);
+            } else {
+                self::assertStringContainsString('enum Mode: int', $expected);
+                self::assertStringContainsString('Mode::', $expected);
+            }
             self::assertSame($excluded, $sdk->rewrite($excluded, relativePath: 'excluded.php'));
 
             [$checkExit, , $checkError] = ConsoleProcess::run($root, 'check');
@@ -87,6 +95,7 @@ final class ConfiguredPromotionConsoleTest extends TestCase
         string $source,
         array $promotion,
         int $expectedExit,
+        ?string $expectedTarget = null,
     ): void {
         $root = sys_get_temp_dir() . '/promotion-config-' . bin2hex(random_bytes(8));
         mkdir($root);
@@ -104,7 +113,16 @@ final class ConfiguredPromotionConsoleTest extends TestCase
             [$fixExit] = ConsoleProcess::run($root, 'fix');
             self::assertSame($expectedExit === 1 ? 0 : $expectedExit, $fixExit);
             if ($expectedExit === 1) {
-                self::assertNotSame($source, file_get_contents($root . '/source.php'));
+                $rewritten = file_get_contents($root . '/source.php');
+                self::assertIsString($rewritten);
+                self::assertNotSame($source, $rewritten);
+                if ($expectedTarget !== null) {
+                    self::assertStringContainsString($expectedTarget, $rewritten);
+                    self::assertStringNotContainsString('enum ', $rewritten);
+                    [$secondExit, , $secondError] = ConsoleProcess::run($root, 'fix');
+                    self::assertSame(0, $secondExit, $secondError);
+                    self::assertSame($rewritten, file_get_contents($root . '/source.php'));
+                }
             } else {
                 self::assertSame($source, file_get_contents($root . '/source.php'));
             }
@@ -115,13 +133,15 @@ final class ConfiguredPromotionConsoleTest extends TestCase
         }
     }
 
-    /** @return array<string, array{string, array<string, bool>, int}> */
+    /** @return array<string, array{string, array<string, bool>, int, 3?: string}> */
     public static function promotionCases(): array
     {
         $flags = "<?php\nclass Widget {\n public function permissions(): int {\n"
             . "  \$mode = 2 | 4 | 8;\n  return \$mode;\n }\n}\n";
         $enums = "<?php\nclass Order {\n public function status(bool \$open): string {\n"
             . "  \$status = 'new';\n  if (!\$open) { \$status = 'closed'; }\n  return \$status;\n }\n}\n";
+        $constant = "<?php\nclass Order {\n public function token(): string {\n"
+            . "  return 'order_token';\n }\n}\n";
 
         return [
             'flags default' => [$flags, [], 1],
@@ -131,6 +151,9 @@ final class ConfiguredPromotionConsoleTest extends TestCase
             'enums default' => [$enums, [], 1],
             'enums enabled while flags disabled' => [$enums, ['flagSets' => false], 1],
             'enums disabled' => [$enums, ['backedEnums' => false], 3],
+            'safe constant with both targets disabled' => [
+                $constant, ['flagSets' => false, 'backedEnums' => false], 1, 'private const',
+            ],
         ];
     }
 }

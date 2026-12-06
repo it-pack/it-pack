@@ -158,6 +158,8 @@ final class Phase4StringCoverageTest extends Unit
         $code = <<<'PHP'
             <?php
             declare(strict_types=1);
+            namespace Consumer;
+            use Other\Bar;
             final class C {
                 public function f(): void {
                     $x = 'App\Foo\Bar';
@@ -168,13 +170,49 @@ final class Phase4StringCoverageTest extends Unit
 
         $rewritten = $disenchanter->rewrite($code);
 
-        $this->assertStringContainsString('$x = Bar::class;', $rewritten);
-        $this->assertStringContainsString('$y = Bar::class;', $rewritten);
+        $this->assertStringContainsString('$x = \App\Foo\Bar::class;', $rewritten);
+        $this->assertStringContainsString('$y = \App\Foo\Bar::class;', $rewritten);
         $this->assertStringNotContainsString("'App\\Foo\\Bar'", $rewritten);
 
         // No constant declaration: `::class` is engine-provided.
         $this->assertStringNotContainsString('const', $rewritten);
 
+        $this->assertSame($rewritten, $disenchanter->rewrite($rewritten));
+    }
+
+    public function testMultilineFqcnTokensAreConvertedAndIdempotent(): void
+    {
+        $disenchanter = DisenchanterFactory::create(convertFqcnToClassConst: true)->build();
+        $code = <<<'PHP'
+            <?php
+            namespace Consumer;
+            final class C {
+                public function f(): void {
+                    $x = <<<'NAME'
+            App\Foo\Bar
+            NAME;
+                    $y = <<<NAME
+            App\\Foo\\Bar
+            NAME;
+                    $z = 'App\Foo\Bar';
+                }
+            }
+            PHP;
+        $expected = <<<'PHP'
+            <?php
+            namespace Consumer;
+            final class C {
+                public function f(): void {
+                    $x = \App\Foo\Bar::class;
+                    $y = \App\Foo\Bar::class;
+                    $z = \App\Foo\Bar::class;
+                }
+            }
+            PHP;
+
+        $rewritten = $disenchanter->rewrite($code);
+
+        $this->assertSame($expected, $rewritten);
         $this->assertSame($rewritten, $disenchanter->rewrite($rewritten));
     }
 

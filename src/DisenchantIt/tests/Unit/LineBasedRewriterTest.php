@@ -773,6 +773,37 @@ final class LineBasedRewriterTest extends Unit
         new LineBasedRewriter()->rewrite($code, [$artifact]);
     }
 
+    /** @dataProvider importedTypeCollisions */
+    public function testGeneratedEnumCannotCollideWithImportedType(string $import, bool $dryRun): void
+    {
+        $code = "<?php\nnamespace Example;\n" . $import . "\nclass A {}";
+        $artifact = $this->artifact([new Insertion('A', ['enum Status: string {}'], true)]);
+
+        $this->expectException(TypeNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
+    }
+
+    public static function importedTypeCollisions(): array
+    {
+        return [
+            ['use Other\\Status;', false],
+            ['use Other\\Different as STATUS;', true],
+            ['use Other\\{Different as Status, Another};', false],
+            ['use Other\\{function helper, Status};', true],
+        ];
+    }
+
+    public function testFunctionAndConstantImportsDoNotCollideWithGeneratedEnum(): void
+    {
+        $code = "<?php\nnamespace Example;\nuse function Other\\status;\nuse const Other\\Status;\nclass A {}";
+        $artifact = $this->artifact([new Insertion('A', ['enum Status: string {}'], true)]);
+
+        $this->assertStringContainsString(
+            'enum Status: string {}',
+            new LineBasedRewriter()->rewrite($code, [$artifact]),
+        );
+    }
+
     public function testEnumAndConstantForSameClassAreBothInserted(): void
     {
         $code = "<?php\nclass A\n{\n}";
