@@ -1467,8 +1467,9 @@ final class TelemetryPublisherTest extends Unit
         self::assertSame('items', $metrics[0]->name);
         self::assertInstanceOf(Sum::class, $metrics[0]->data);
         $points = iterator_to_array($metrics[0]->data->dataPoints);
-        // The test reader uses delta temporality, so the first collection consumed the control value.
-        self::assertCount(0, $points);
+        // The test reader uses cumulative temporality, so the control value persists across collections.
+        self::assertCount(1, $points);
+        self::assertSame(7, array_values($points)[0]->value);
         self::assertFalse($publisher->capability()->any());
     }
 

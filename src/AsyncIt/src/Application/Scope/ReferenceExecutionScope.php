@@ -32,70 +32,70 @@ final readonly class ReferenceExecutionScope implements ExecutionScopeInterface
 
     public function execution(): never
     {
-        self::throwException();
+        $this->throwException();
     }
 
     public function context(): never
     {
-        self::throwException();
+        $this->throwException();
     }
 
     public function activities(): never
     {
-        self::throwException();
+        $this->throwException();
     }
 
     public function measurements(): never
     {
-        self::throwException();
+        $this->throwException();
     }
 
     public function observations(): never
     {
-        self::throwException();
+        $this->throwException();
     }
 
     public function occurrences(): never
     {
-        self::throwException();
+        $this->throwException();
     }
 
     public function snapshots(): never
     {
-        self::throwException();
+        $this->throwException();
     }
 
     public function currentActivityId(): ?ActivityIdInterface
     {
-        self::throwException();
+        $this->throwException();
     }
 
     public function setCurrentActivityId(?ActivityIdInterface $currentActivityId): void
     {
-        self::throwException();
+        $this->throwException();
     }
 
     public function trackOpenActivity(ActivityInterface $activity): void
     {
-        self::throwException();
+        $this->throwException();
     }
 
     public function clearOpenActivity(ActivityIdInterface $activityId): void
     {
-        self::throwException();
+        $this->throwException();
     }
 
     public function openActivities(): array
     {
-        self::throwException();
+        $this->throwException();
     }
 
     public function runWithoutActivityContext(callable $operation): mixed
     {
-        self::throwException();
+        $this->throwException();
     }
 
-    private static function throwException(): void
+    private function throwException(): never
     {
         throw new BadMethodCallException(self::MESSAGE);
     }

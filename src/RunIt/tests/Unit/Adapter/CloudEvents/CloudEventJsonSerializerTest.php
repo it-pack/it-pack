@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Adapter\CloudEvents;
 
 use Codeception\Test\Unit;
+use DateTimeImmutable;
 use ItPack\RunIt\Adapter\CloudEvents\CloudEvent;
 use ItPack\RunIt\Adapter\CloudEvents\Contract\CloudEventSerializerInterface;
 use ItPack\RunIt\Adapter\CloudEvents\Mapping\CloudEventMappingPolicy;
@@ -82,13 +83,13 @@ final class CloudEventJsonSerializerTest extends Unit
     public function testRoundTripAbsentDataAndNullDataAreEquivalent(): void
     {
         $absent = $this->serializer->serialize(
-            CloudEvent::create('id', '/source', 'example', null, null, null, null, null),
+            CloudEvent::create('id', '/source', 'example'),
         );
         $absentDecoded = $this->serializer->deserialize($absent);
         self::assertNull($absentDecoded->data);
 
         $explicitNull = $this->serializer->serialize(
-            CloudEvent::create('id', '/source', 'example', null, 'subject', '2026-08-20T14:05:47Z', null, null),
+            CloudEvent::create('id', '/source', 'example', null, 'subject', '2026-08-20T14:05:47Z'),
         );
         $explicitNullDecoded = $this->serializer->deserialize($explicitNull);
         self::assertNull($explicitNullDecoded->data);
@@ -108,20 +109,18 @@ final class CloudEventJsonSerializerTest extends Unit
                 ['ok' => true],
                 null,
                 '2026-08-20T14:05:47+05:30',
-                null,
-                null,
             ),
         );
         $decoded = $this->serializer->deserialize($json);
         // The SDK may normalize the offset to UTC; the instant must be preserved.
         assert(is_string($decoded->time));
         self::assertSame(
-            new \DateTimeImmutable('2026-08-20T14:05:47+05:30')->getTimestamp(),
-            new \DateTimeImmutable($decoded->time)->getTimestamp()
+            new DateTimeImmutable('2026-08-20T14:05:47+05:30')->getTimestamp(),
+            new DateTimeImmutable($decoded->time)->getTimestamp()
         );
 
         $withZ = $this->serializer->serialize(
-            CloudEvent::create('id', '/source', 'example', null, null, '2026-08-20T14:05:47Z', null, null),
+            CloudEvent::create('id', '/source', 'example', null, null, '2026-08-20T14:05:47Z'),
         );
         $decodedZ = $this->serializer->deserialize($withZ);
         self::assertSame('2026-08-20T14:05:47Z', $decodedZ->time);
