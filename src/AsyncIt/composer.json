@@ -76,13 +76,13 @@
         "mutation": "vendor/bin/infection --configuration=infection.json5 --only-covering-test-cases --no-interaction",
         "quality": [
             "@composer validate --strict",
-            "@assumptions",
             "@refactor:check",
             "@cs:check",
             "@analyse",
             "@architecture",
             "@lint:length",
             "@lint:types",
+            "@assumptions",
             "@test",
             "@benchmark",
             "@security:audit"
