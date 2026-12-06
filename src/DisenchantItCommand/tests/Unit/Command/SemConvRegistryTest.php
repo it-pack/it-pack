@@ -45,10 +45,15 @@ final class SemConvRegistryTest extends TestCase
     {
         $root = $this->makeRoot();
         $content = $this->sourceWithToken();
+        $second = str_replace(['Example', 'private_token'], ['Second', 'other_token'], $content);
         $registry = "<?php\nnamespace Generated;\ninterface SemConv { public const string KEEP = 'keep'; }\n";
         file_put_contents($root . '/a.php', $content);
+        file_put_contents($root . '/b.php', $second);
         file_put_contents($root . '/registry.php', $registry);
-        $sources = ['a.php' => ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644]];
+        $sources = [
+            'a.php' => ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644],
+            'b.php' => ['content' => $second, 'fingerprint' => 'def', 'mode' => 0o100644],
+        ];
         $snapshots = ['registry.php' => ['content' => $registry, 'fingerprint' => 'old', 'mode' => 0o100644]];
         $verified = [];
         $verifier = self::createStub(SyntaxVerifierInterface::class);
@@ -68,7 +73,7 @@ final class SemConvRegistryTest extends TestCase
                 verifySyntax: true,
                 verifier: $verifier,
                 registrySnapshots: $snapshots,
-            )(new Request(CommandName::Check, ['a.php']));
+            )(new Request(CommandName::Check, ['a.php', 'b.php']));
             $checkBytes = $verified;
             $verified = [];
             $dry = $this->useCase(
@@ -79,9 +84,10 @@ final class SemConvRegistryTest extends TestCase
                 verifySyntax: true,
                 verifier: $verifier,
                 registrySnapshots: $snapshots,
-            )(new Request(CommandName::Fix, ['a.php'], dryRun: true));
+            )(new Request(CommandName::Fix, ['a.php', 'b.php'], dryRun: true));
             self::assertSame($checkBytes, $verified);
             self::assertSame($content, file_get_contents($root . '/a.php'));
+            self::assertSame($second, file_get_contents($root . '/b.php'));
             self::assertSame($registry, file_get_contents($root . '/registry.php'));
             $verified = [];
             $fix = $this->useCase(
@@ -92,15 +98,20 @@ final class SemConvRegistryTest extends TestCase
                 verifySyntax: true,
                 verifier: $verifier,
                 registrySnapshots: $snapshots,
-            )(new Request(CommandName::Fix, ['a.php']));
+            )(new Request(CommandName::Fix, ['a.php', 'b.php']));
 
             self::assertSame(Status::Success, $check->status);
             self::assertSame(Status::Success, $dry->status);
             self::assertSame(Status::Success, $fix->status);
             self::assertSame($checkBytes, $verified);
-            self::assertCount(2, $checkBytes);
+            self::assertCount(3, $checkBytes);
             self::assertContains(file_get_contents($root . '/a.php'), $checkBytes);
+            self::assertContains(file_get_contents($root . '/b.php'), $checkBytes);
             self::assertContains(file_get_contents($root . '/registry.php'), $checkBytes);
+            $fixedRegistry = (string) file_get_contents($root . '/registry.php');
+            self::assertStringContainsString("KEEP = 'keep'", $fixedRegistry);
+            self::assertStringContainsString('PRIVATE_TOKEN', $fixedRegistry);
+            self::assertStringContainsString('OTHER_TOKEN', $fixedRegistry);
         } finally {
             $this->removeRoot($root);
         }

@@ -6,6 +6,7 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Rewriting\LineBasedRewriter;
+use ItPack\DisenchantIt\Exception\AmbiguousClassNameException;
 use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
 use ItPack\DisenchantIt\Exception\ReplacementMismatchException;
 use ItPack\DisenchantIt\Exception\TypeNameCollisionException;
@@ -307,8 +308,8 @@ final class LineBasedRewriterTest extends Unit
     public static function existingCollisions(): array
     {
         return [
-            ['private const string shared = \'old\';', false],
-            ['private const string shared = \'old\';', true],
+            ["private const string shared = 'old';", false],
+            ["private const string shared = 'old';", true],
             ["private const string\n        shared = 'old';", false],
             ["private const string other = 'x', shared = 'old';", false],
             ["private const other = ['x', ['y']], shared = 'old';", false],
@@ -470,6 +471,69 @@ final class LineBasedRewriterTest extends Unit
 
         $this->assertStringContainsString('enum Status : string', $result);
         $this->assertGreaterThan(strpos($result, 'class C'), strpos($result, 'enum Status'));
+    }
+
+    public function testAmbiguousClassInsertionIsRejectedInNormalAndDryRuns(): void
+    {
+        $code = "<?php\nnamespace One;\nclass C\n{\n}\nnamespace Two;\nclass C\n{\n}";
+        foreach ([false, true] as $dryRun) {
+            foreach ([false, true] as $topLevel) {
+                $artifact = $this->artifact([new Insertion('C', [
+                    $topLevel ? 'enum Status: string {}' : "    private const string VALUE = 'value';",
+                ], $topLevel)]);
+                try {
+                    new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
+                    $this->fail('Ambiguous insertion must be rejected.');
+                } catch (AmbiguousClassNameException $exception) {
+                    $this->assertStringContainsString('C', $exception->getMessage());
+                }
+            }
+        }
+    }
+
+    public function testClassNamesInStringsAndCommentsDoNotMakeInsertionAmbiguous(): void
+    {
+        $code = "<?php\nclass C\n{\n    // class C\n    private string \$s = 'class C';\n}";
+        $artifact = $this->artifact([new Insertion('C', ["    private const string VALUE = 'value';"])]);
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+        $this->assertStringContainsString('private const string VALUE', $result);
+    }
+
+    public function testInsertionAnchorsIgnoreCommentsStringsAndInterpolatedBraces(): void
+    {
+        $code = <<<'PHP'
+            <?php
+            // class C { }
+            $text = 'class C { }';
+            class /* declaration comment { */ C
+            {
+                public function value(string $name): string
+                {
+                    // }
+                    return "{$name} }";
+                }
+            }
+            class Other
+            {
+            }
+            PHP;
+        $artifact = $this->artifact([
+            new Insertion('C', ["    private const string VALUE = 'value';"]),
+            new Insertion('C', ['enum Status: string {', "    case Active = 'active';", '}'], true),
+        ]);
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+
+        $this->assertStringContainsString(
+            "class /* declaration comment { */ C\n{\n    private const string VALUE",
+            $result,
+        );
+        $this->assertStringContainsString(
+            "    }\n}\nenum Status: string {\n    case Active = 'active';\n}\nclass Other",
+            $result,
+        );
+        $this->assertSame($code, new LineBasedRewriter()->rewrite($code, [$artifact], true));
     }
 
     public function testExistingTopLevelEnumIsRejected(): void

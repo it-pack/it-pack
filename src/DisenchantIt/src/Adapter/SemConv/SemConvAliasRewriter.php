@@ -10,13 +10,16 @@ use ItPack\DisenchantIt\ValueObject\Execution\DisenchantOccurrence;
 use ItPack\DisenchantIt\ValueObject\Rewrite\ConstantPlacementInterface;
 use ItPack\DisenchantIt\ValueObject\SemConv\SemConvConfigInterface;
 use PhpParser\Error;
-use PhpParser\Node;
-use PhpParser\Node\Stmt;
+use PhpParser\Node\Scalar\Float_;
+use PhpParser\Node\Scalar\Int_;
+use PhpParser\Node\Scalar\String_;
+use PhpParser\Node\Stmt\ClassConst;
+use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\NodeFinder;
 use PhpParser\Parser;
 
 /** Replaces only proven matching class-constant literal expressions. */
-final class SemConvAliasRewriter implements SemConvAliasRewriterInterface
+final readonly class SemConvAliasRewriter implements SemConvAliasRewriterInterface
 {
     public function __construct(
         private SemConvConfigInterface $config,
@@ -38,7 +41,7 @@ final class SemConvAliasRewriter implements SemConvAliasRewriterInterface
         }
 
         $classes = [];
-        foreach (new NodeFinder()->findInstanceOf($statements, Stmt\ClassLike::class) as $node) {
+        foreach (new NodeFinder()->findInstanceOf($statements, ClassLike::class) as $node) {
             if ($node->name !== null) {
                 $classes[$node->name->toString()][] = $node;
             }
@@ -50,7 +53,7 @@ final class SemConvAliasRewriter implements SemConvAliasRewriterInterface
         foreach ($placements as $placement) {
             $targets = $classes[$placement->className] ?? [];
             if (count($targets) !== 1) {
-                if (count($targets) > 1 && $recorder !== null) {
+                if (count($targets) > 1 && $recorder instanceof ExecutionRecorderInterface) {
                     $recorder->record(new DisenchantOccurrence(
                         'disenchant.it.semconv.ambiguous_class.v1',
                         ['className' => $placement->className, 'matches' => count($targets)],
@@ -60,15 +63,15 @@ final class SemConvAliasRewriter implements SemConvAliasRewriterInterface
             }
 
             foreach ($targets[0]->stmts as $statement) {
-                if (!$statement instanceof Stmt\ClassConst) {
+                if (!$statement instanceof ClassConst) {
                     continue;
                 }
                 foreach ($statement->consts as $constant) {
                     $value = $constant->value;
                     $matches = match ($placement->type) {
-                        'string' => $value instanceof Node\Scalar\String_ && $value->value === $placement->value,
-                        'int' => $value instanceof Node\Scalar\Int_ && $value->value === (int) $placement->value,
-                        'float' => $value instanceof Node\Scalar\Float_ && $value->value === (float) $placement->value,
+                        'string' => $value instanceof String_ && $value->value === $placement->value,
+                        'int' => $value instanceof Int_ && $value->value === (int) $placement->value,
+                        'float' => $value instanceof Float_ && $value->value === (float) $placement->value,
                         default => false,
                     };
                     if ($constant->name->toString() !== $placement->constantName || !$matches) {

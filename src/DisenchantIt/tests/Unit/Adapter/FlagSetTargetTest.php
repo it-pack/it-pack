@@ -7,6 +7,7 @@ namespace ItPack\DisenchantIt\Tests\Unit\Adapter;
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Naming\NameSlugifier;
 use ItPack\DisenchantIt\Adapter\Rewriting\FlagSetTarget;
+use ItPack\DisenchantIt\Exception\MixedConstantGroupException;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use ItPack\DisenchantIt\Factory\PromotionTargetFactory;
 use ItPack\DisenchantIt\ValueObject\Candidate\Candidate;
@@ -170,7 +171,7 @@ final class FlagSetTargetTest extends Unit
             $this->flagOccurrence(2, 6),
         );
 
-        $this->expectException(\ItPack\DisenchantIt\Exception\MixedConstantGroupException::class);
+        $this->expectException(MixedConstantGroupException::class);
         $composite->build($group);
     }
 
@@ -267,7 +268,7 @@ final class FlagSetTargetTest extends Unit
             }
             PHP;
 
-        $this->expectException(\ItPack\DisenchantIt\Exception\MixedConstantGroupException::class);
+        $this->expectException(MixedConstantGroupException::class);
         DisenchanterFactory::create(flagSets: false, backedEnums: false)->build()->rewrite($code);
     }
 }

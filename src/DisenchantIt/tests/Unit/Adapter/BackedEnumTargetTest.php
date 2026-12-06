@@ -7,6 +7,7 @@ namespace ItPack\DisenchantIt\Tests\Unit\Adapter;
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Naming\NameSlugifier;
 use ItPack\DisenchantIt\Adapter\Rewriting\BackedEnumTarget;
+use ItPack\DisenchantIt\Exception\MixedConstantGroupException;
 use ItPack\DisenchantIt\Factory\PromotionTargetFactory;
 use ItPack\DisenchantIt\ValueObject\Candidate\Candidate;
 use ItPack\DisenchantIt\ValueObject\Candidate\GroupedCandidate;
@@ -63,7 +64,7 @@ final class BackedEnumTargetTest extends Unit
         $group = $this->closedGroup(['new', 'active', 'closed']);
 
         $this->assertSame(TargetKind::Enum, PromotionTargetFactory::create()->build()->build($group)->kind);
-        $this->expectException(\ItPack\DisenchantIt\Exception\MixedConstantGroupException::class);
+        $this->expectException(MixedConstantGroupException::class);
         PromotionTargetFactory::create(backedEnums: false)->build()->build($group);
     }
 
@@ -156,7 +157,15 @@ final class BackedEnumTargetTest extends Unit
             methodName: 'f',
         );
 
-        $this->assertFalse($this->target()->supports(new GroupedCandidate(new Candidate('1.5', 'VALUE', [$literal]), true)));
+        $this->assertFalse(
+            $this->target()
+                ->supports(
+                    new GroupedCandidate(
+                        new Candidate('1.5', 'VALUE', [$literal]),
+                        true,
+                    ),
+                ),
+        );
     }
 
     public function testCaseNameCollisionGetsNumericSuffix(): void

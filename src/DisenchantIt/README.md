@@ -164,6 +164,9 @@ an existing declaration unless its scalar token signature matches. It also throw
 `TypeNameCollisionException` in dry runs and rewrites when a generated enum name
 matches a type in the same source or another planned enum, case-insensitively. This
 check is conservative across namespaces and does not inspect imports or other files.
+Because insertion targets carry only a short class name, the local rewriter throws
+`AmbiguousClassNameException` in dry runs and rewrites when multiple class-like
+declarations in the source share that name, even across different namespaces.
 Inherited and trait constants and other insertion collisions are not fully covered.
 Review generated changes and run the target project's tests.
 

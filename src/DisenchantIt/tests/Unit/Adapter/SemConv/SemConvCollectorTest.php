@@ -71,6 +71,24 @@ final class SemConvCollectorTest extends Unit
         $collector->collect([$placement1, $placement2]);
     }
 
+    public function testCollisionsReportEachNameOnceWithoutSaving(): void
+    {
+        $store = $this->createMock(SemConvStoreInterface::class);
+        $store->method('load')->willReturn(null);
+        $store->expects($this->never())->method('save');
+        $collector = new SemConvCollector(new SemConvConfig('SemConv', 'App'), $store);
+
+        $this->expectException(SemConvCollisionException::class);
+        $this->expectExceptionMessage('FOO, BAR.');
+        $collector->collect([
+            new ConstantPlacement('C', 'FOO', 'one', 'string', []),
+            new ConstantPlacement('C', 'BAR', 'one', 'string', []),
+            new ConstantPlacement('D', 'FOO', 'two', 'string', []),
+            new ConstantPlacement('E', 'FOO', 'three', 'string', []),
+            new ConstantPlacement('D', 'BAR', 'two', 'string', []),
+        ]);
+    }
+
     public function testImplementsInterface(): void
     {
         $config = new SemConvConfig(interfaceName: 'SemConv', namespace: 'App');
@@ -225,12 +243,19 @@ final class SemConvCollectorTest extends Unit
         ini_set('serialize_precision', '3');
         try {
             $collector = new SemConvCollector(new SemConvConfig(interfaceName: 'SemConv', namespace: 'App'));
-            $placement = new ConstantPlacement('C', 'VALUE', '1.2345678901234567', 'float', []);
+            $placement = new ConstantPlacement(
+                'C',
+                'VALUE',
+                '1.2345678901234567',
+                'float',
+                [],
+            );
             $source = $collector->collect([$placement]);
             $this->assertStringContainsString('1.2345678901234567', $source);
             $this->assertSame($source, $collector->collect([$placement], $source));
+            $different = new ConstantPlacement('C', 'VALUE', '1.2345678901234569', 'float', []);
             $this->expectException(SemConvCollisionException::class);
-            $collector->collect([new ConstantPlacement('C', 'VALUE', '1.2345678901234569', 'float', [])], $source);
+            $collector->collect([$different], $source);
         } finally {
             if ($previous !== false) {
                 ini_set('serialize_precision', $previous);

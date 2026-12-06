@@ -15,7 +15,18 @@ use ItPack\DisenchantIt\ValueObject\Rewrite\ConstantPlacementInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Visibility;
 use ItPack\DisenchantIt\ValueObject\SemConv\SemConvConfigInterface;
 use PhpParser\Error;
-use PhpParser\Node;
+use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\BinaryOp\Concat;
+use PhpParser\Node\Expr\UnaryMinus;
+use PhpParser\Node\Expr\UnaryPlus;
+use PhpParser\Node\Identifier;
+use PhpParser\Node\Scalar\Float_;
+use PhpParser\Node\Scalar\Int_;
+use PhpParser\Node\Scalar\String_;
+use PhpParser\Node\Stmt\ClassConst;
+use PhpParser\Node\Stmt\Declare_;
+use PhpParser\Node\Stmt\Interface_;
+use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Parser;
 use PhpParser\ParserFactory;
 
@@ -34,16 +45,13 @@ final readonly class SemConvCollector implements SemConvCollectorInterface
 {
     private const int MAX_LITERAL_DEPTH = 64;
 
-    private ?SemConvStoreInterface $store;
-
     private Parser $parser;
 
     public function __construct(
         private SemConvConfigInterface $config,
-        ?SemConvStoreInterface $store = null,
+        private ?SemConvStoreInterface $store = null,
         ?Parser $parser = null,
     ) {
-        $this->store = $store;
         $this->parser = $parser ?? new ParserFactory()->createForNewestSupportedVersion();
     }
 
@@ -70,7 +78,6 @@ final readonly class SemConvCollector implements SemConvCollectorInterface
 
         /** @var array<string, array{type: string, value: string}> $entries */
         $entries = $this->extractExistingEntries($existingSource);
-        $collisions = [];
         $collisionNames = [];
 
         foreach ($placements as $placement) {
@@ -82,7 +89,6 @@ final readonly class SemConvCollector implements SemConvCollectorInterface
 
             if (isset($entries[$name]) && ($entries[$name]['type'] !== $placement->type
                 || $entries[$name]['value'] !== $canonical)) {
-                $collisions[$name][] = $placement;
                 if (!in_array($name, $collisionNames, true)) {
                     $collisionNames[] = $name;
                 }
@@ -136,31 +142,37 @@ final readonly class SemConvCollector implements SemConvCollectorInterface
 
         try {
             $statements = $this->parser->parse($existingSource) ?? [];
-        } catch (Error $exception) {
-            throw new InvalidSemConvRegistryException('Invalid SemConv registry source.', 0, $exception);
+        } catch (Error $error) {
+            throw new InvalidSemConvRegistryException('Invalid SemConv registry source.', 0, $error);
         }
 
-        if (isset($statements[0]) && $statements[0] instanceof Node\Stmt\Declare_) {
+        if (isset($statements[0]) && $statements[0] instanceof Declare_) {
             $declare = $statements[0];
             array_shift($statements);
-            if (count($declare->declares) !== 1
-                || $declare->declares[0]->key->toString() !== 'strict_types'
-                || !$declare->declares[0]->value instanceof Node\Scalar\Int_
+            if (
+                count($declare->declares) !== 1
+                || !$declare->declares[0]->value instanceof Int_
                 || $declare->declares[0]->value->value !== 1
-                || $declare->stmts !== null) {
+                || $declare->stmts !== null
+                || $declare->declares[0]->key->toString() !== 'strict_types'
+            ) {
                 throw new InvalidSemConvRegistryException('Invalid SemConv registry declaration.');
             }
         }
         if ($this->config->namespace !== null) {
-            if (count($statements) !== 1 || !$statements[0] instanceof Node\Stmt\Namespace_
+            if (count($statements) !== 1 || !$statements[0] instanceof Namespace_
                 || $statements[0]->name?->toString() !== $this->config->namespace) {
                 throw new InvalidSemConvRegistryException('Invalid SemConv registry namespace.');
             }
             $statements = $statements[0]->stmts;
         }
-        if (count($statements) !== 1 || !$statements[0] instanceof Node\Stmt\Interface_
+        if (
+            count($statements) !== 1
+            || !$statements[0] instanceof Interface_
+            || $statements[0]->extends !== []
+            || $statements[0]->attrGroups !== []
             || $statements[0]->name?->toString() !== $this->config->interfaceName
-            || $statements[0]->extends !== [] || $statements[0]->attrGroups !== []) {
+        ) {
             throw new InvalidSemConvRegistryException('Invalid SemConv registry interface.');
         }
 
@@ -186,20 +198,35 @@ final readonly class SemConvCollector implements SemConvCollectorInterface
 
         $entries = [];
         foreach ($statements[0]->stmts as $declaration) {
-            if (!$declaration instanceof Node\Stmt\ClassConst || !$declaration->isPublic()
-                || $declaration->isFinal() || $declaration->attrGroups !== [] || count($declaration->consts) !== 1) {
+            if (
+                !$declaration instanceof ClassConst
+                || $declaration->attrGroups !== []
+                || !$declaration->isPublic()
+                || $declaration->isFinal()
+                || count($declaration->consts) !== 1
+            ) {
                 throw new InvalidSemConvRegistryException('Invalid SemConv registry member.');
             }
             $constant = $declaration->consts[0];
             $name = $constant->name->toString();
-            $type = $declaration->type instanceof Node\Identifier ? $declaration->type->toString() : '';
-            if (!$this->isValidName($name) || isset($entries[$name])
-                || !in_array($type, ['string', 'int', 'float'], true)) {
+            $type = $declaration->type instanceof Identifier ? $declaration->type->toString() : '';
+            if (
+                isset($entries[$name])
+                || !$this->isValidName($name)
+                || !in_array($type, ['string', 'int', 'float'], true)
+            ) {
                 throw new InvalidSemConvRegistryException('Invalid SemConv registry constant.');
             }
             $value = $this->literalValue($constant->value);
-            if (($type === 'string' && !is_string($value)) || ($type === 'int' && !is_int($value))
-                || ($type === 'float' && !is_float($value) && !is_int($value))) {
+            if (
+                ($type === 'string' && !is_string($value))
+                || ($type === 'int' && !is_int($value))
+                || (
+                    $type === 'float'
+                    && !is_float($value)
+                    && !is_int($value)
+                )
+            ) {
                 throw new InvalidSemConvRegistryException('Invalid SemConv registry value type.');
             }
             $entries[$name] = [
@@ -217,26 +244,26 @@ final readonly class SemConvCollector implements SemConvCollectorInterface
             && strcasecmp($name, 'class') !== 0;
     }
 
-    private function literalValue(Node\Expr $expr, int $depth = 0): string|int|float
+    private function literalValue(Expr $expr, int $depth = 0): string|int|float
     {
         if ($depth > self::MAX_LITERAL_DEPTH) {
             throw new InvalidSemConvRegistryException('SemConv registry expression exceeds the depth budget.');
         }
-        if ($expr instanceof Node\Scalar\String_ || $expr instanceof Node\Scalar\Int_
-            || $expr instanceof Node\Scalar\Float_) {
+        if ($expr instanceof String_ || $expr instanceof Int_
+            || $expr instanceof Float_) {
             return $expr->value;
         }
-        if ($expr instanceof Node\Expr\BinaryOp\Concat) {
+        if ($expr instanceof Concat) {
             $left = $this->literalValue($expr->left, $depth + 1);
             $right = $this->literalValue($expr->right, $depth + 1);
             if (is_string($left) && is_string($right)) {
                 return $left . $right;
             }
         }
-        if ($expr instanceof Node\Expr\UnaryMinus || $expr instanceof Node\Expr\UnaryPlus) {
+        if ($expr instanceof UnaryMinus || $expr instanceof UnaryPlus) {
             $value = $this->literalValue($expr->expr, $depth + 1);
             if (is_int($value) || is_float($value)) {
-                return $expr instanceof Node\Expr\UnaryMinus ? -$value : $value;
+                return $expr instanceof UnaryMinus ? -$value : $value;
             }
         }
         throw new InvalidSemConvRegistryException('Unsupported SemConv registry expression.');
@@ -247,6 +274,7 @@ final readonly class SemConvCollector implements SemConvCollectorInterface
         if (!is_finite($value)) {
             throw new InvalidSemConvRegistryException('Non-finite SemConv float value.');
         }
+        /** @noinspection PrintfScanfArgumentsInspection */
         $rendered = sprintf('%.17h', $value);
 
         return !str_contains($rendered, '.') && !str_contains($rendered, 'e') && !str_contains($rendered, 'E')
@@ -254,7 +282,8 @@ final readonly class SemConvCollector implements SemConvCollectorInterface
     }
 
     /**
-     * @param array<mixed, mixed> $entries
+     * @param array $entries
+     * @return string
      */
     private function render(array $entries): string
     {
