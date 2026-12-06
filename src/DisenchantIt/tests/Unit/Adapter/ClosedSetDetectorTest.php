@@ -84,6 +84,54 @@ final class ClosedSetDetectorTest extends Unit
         $this->assertArrayNotHasKey('active', $groups);
     }
 
+    public function testPreservesClosedAndOrdinaryGroupsWhenKeysCollide(): void
+    {
+        $statusNew = $this->candidate('status', ['new'])->occurrences[0];
+        $statusActive = $this->candidate('status', ['active'])->occurrences[0];
+        $other = $this->candidate('other', ['ctx:status'])->occurrences[0];
+        $another = $this->candidate('another', ['other'])->occurrences[0];
+        $groups = $this->detector->detect([
+            'new' => new Candidate('new', 'NEW_VALUE', [$statusNew]),
+            'active' => new Candidate('active', 'ACTIVE_VALUE', [$statusActive]),
+            'ctx:status' => new Candidate('ctx:status', 'OTHER_VALUE', [$other]),
+            'ctx:status:residual' => new Candidate('other', 'ANOTHER_VALUE', [$another]),
+        ]);
+
+        $this->assertTrue($groups['ctx:status']->isClosedSet);
+        $this->assertSame([$statusNew, $statusActive], $groups['ctx:status']->candidate->occurrences);
+        $this->assertSame([$another], $groups['ctx:status:residual']->candidate->occurrences);
+        $this->assertFalse($groups['ctx:status:residual:residual']->isClosedSet);
+        $this->assertSame([$other], $groups['ctx:status:residual:residual']->candidate->occurrences);
+    }
+
+    public function testConsumedCandidateKeyDoesNotRenameClosedGroup(): void
+    {
+        $candidate = $this->candidate('status', ['new', 'active']);
+        $groups = $this->detector->detect(['ctx:status' => $candidate]);
+
+        $this->assertCount(1, $groups);
+        $this->assertTrue($groups['ctx:status']->isClosedSet);
+        $this->assertSame($candidate->occurrences, $groups['ctx:status']->candidate->occurrences);
+    }
+
+    public function testResidualFallbackDoesNotOverwriteAnotherClosedGroup(): void
+    {
+        $status = $this->candidate('status', ['new', 'active']);
+        $otherStatus = $this->candidate('status:residual', ['open', 'closed']);
+        $other = $this->candidate('other', ['value']);
+        $groups = $this->detector->detect([
+            'status' => $status,
+            'other-status' => $otherStatus,
+            'ctx:status' => $other,
+        ]);
+
+        $this->assertSame($status->occurrences, $groups['ctx:status']->candidate->occurrences);
+        $this->assertTrue($groups['ctx:status:residual']->isClosedSet);
+        $this->assertSame($otherStatus->occurrences, $groups['ctx:status:residual']->candidate->occurrences);
+        $this->assertSame($other->occurrences, $groups['ctx:status:residual:residual']->candidate->occurrences);
+        $this->assertFalse($groups['ctx:status:residual:residual']->isClosedSet);
+    }
+
     public function testSameVariableSingleDistinctValueIsNotClosed(): void
     {
         // Repeated identical value (one distinct value) is not a stable enum set.

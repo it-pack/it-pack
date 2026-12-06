@@ -175,6 +175,23 @@ final class LineBasedRewriterTest extends Unit
         $this->assertStringNotContainsString('body1', $result);
     }
 
+    public function testHeredocClosingLineColumnsSurviveChainedSpans(): void
+    {
+        $code = "<?php\nfoo(<<<ONE\nfirst\nONE, <<<TWO\nsecond\nTWO, 'suffix', 'suffix');";
+        $artifact = $this->artifact([], [
+            new Replacement(2, "<<<ONE\nfirst\nONE", 'self::ONE', 4, 4),
+            new Replacement(4, "<<<TWO\nsecond\nTWO", 'self::TWO', 6, 5),
+            new Replacement(6, "'suffix'", 'self::FIRST', column: 5),
+            new Replacement(6, "'suffix'", 'self::SECOND', column: 15),
+        ]);
+
+        $this->assertSame(
+            "<?php\nfoo(self::ONE, self::TWO, self::FIRST, self::SECOND);",
+            new LineBasedRewriter()->rewrite($code, [$artifact]),
+        );
+        $this->assertSame($code, new LineBasedRewriter()->rewrite($code, [$artifact], true));
+    }
+
     public function testClassBodyInsertion(): void
     {
         $code = "<?php\nclass C\n{\n    public function f(): void {}\n}";
@@ -574,6 +591,32 @@ final class LineBasedRewriterTest extends Unit
             new Insertion('A', ['enum Status: string {', '}'], true),
             new Insertion('B', ['enum STATUS: string {', '}'], true),
         ]);
+
+        $this->expectException(TypeNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact]);
+    }
+
+    public function testEnumTextInGeneratedValuesAndCommentsDoesNotDeclareTypes(): void
+    {
+        $code = "<?php\nclass A\n{\n}\nclass Status\n{\n}";
+        $artifact = $this->artifact([new Insertion('A', [
+            'enum Result: string {',
+            "    case Value = 'enum Status';",
+            '    // enum Status',
+            '    /* enum Status */',
+            '}',
+        ], true)]);
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+
+        $this->assertStringContainsString("case Value = 'enum Status';", $result);
+        $this->assertSame($code, new LineBasedRewriter()->rewrite($code, [$artifact], true));
+    }
+
+    public function testGeneratedEnumDeclarationWithCommentStillCollides(): void
+    {
+        $code = "<?php\nclass A\n{\n}\nclass Status\n{\n}";
+        $artifact = $this->artifact([new Insertion('A', ['enum /* comment */ Status: string {', '}'], true)]);
 
         $this->expectException(TypeNameCollisionException::class);
         new LineBasedRewriter()->rewrite($code, [$artifact]);

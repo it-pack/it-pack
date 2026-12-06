@@ -79,6 +79,7 @@ final class LineBasedRewriter implements RewriterInterface
         $delta = 0;
         $pendingDelta = 0;
         $currentLine = null;
+        $columnShifts = [];
         foreach ($replacements as $replacement) {
             if ($replacement->line !== $currentLine) {
                 $delta += $pendingDelta;
@@ -99,11 +100,22 @@ final class LineBasedRewriter implements RewriterInterface
 
                 /** @phpstan-ignore-next-line */
                 $span = implode("\n", array_slice($lines, $index, $endIndex - $index + 1));
-                $pos = $this->replacementPosition($span, $replacement);
+                $pos = $this->replacementPosition($span, $replacement, $columnShifts[$replacement->line] ?? 0);
                 if ($pos === false) {
                     throw new ReplacementMismatchException($replacement->line);
                 }
                 $newSpan = substr_replace($span, $replacement->replacement, $pos, strlen($replacement->needle));
+
+                // Preserve original closing-line columns for later suffix replacements.
+                $oldPrefixLength = $pos + strlen($replacement->needle);
+                $newPrefix = substr($span, 0, $pos) . $replacement->replacement;
+                $endLineStart = strrpos($span, "\n");
+                if ($endLineStart !== false && $oldPrefixLength > $endLineStart) {
+                    $oldLastLine = $oldPrefixLength - $endLineStart - 1;
+                    $newLastBreak = strrpos($newPrefix, "\n");
+                    $newLastLine = strlen($newPrefix) - ($newLastBreak === false ? 0 : $newLastBreak + 1);
+                    $columnShifts[$replacement->endLine] = $newLastLine - $oldLastLine;
+                }
 
                 $newLines = explode("\n", $newSpan);
                 $removed = $endIndex - $index + 1;
@@ -117,7 +129,7 @@ final class LineBasedRewriter implements RewriterInterface
                 continue; // defensive: stale line number, skip rather than corrupt an unrelated line
             }
 
-            $pos = $this->replacementPosition($lines[$index], $replacement);
+            $pos = $this->replacementPosition($lines[$index], $replacement, $columnShifts[$replacement->line] ?? 0);
             if ($pos !== false) {
                 $lines[$index] = substr_replace(
                     $lines[$index],
@@ -175,13 +187,20 @@ final class LineBasedRewriter implements RewriterInterface
                 }
 
                 foreach ($classInsertions as $insertion) {
-                    foreach ($insertion->lines as $line) {
-                        if (preg_match('/\benum\s+(' . PhpIdentifierPattern::IDENTIFIER . ')/', $line, $match) !== 1) {
+                    $tokens = PhpToken::tokenize("<?php\n" . implode("\n", $insertion->lines));
+                    foreach ($tokens as $index => $token) {
+                        if ($token->id !== T_ENUM) {
                             continue;
                         }
-                        $name = strtolower($match[1]);
+                        do {
+                            ++$index;
+                        } while (isset($tokens[$index]) && $tokens[$index]->isIgnorable());
+                        if (!isset($tokens[$index]) || $tokens[$index]->id !== T_STRING) {
+                            continue;
+                        }
+                        $name = strtolower($tokens[$index]->text);
                         if (isset($typeNames[$name])) {
-                            throw new TypeNameCollisionException($match[1]);
+                            throw new TypeNameCollisionException($tokens[$index]->text);
                         }
                         $typeNames[$name] = true;
                     }
@@ -360,11 +379,12 @@ final class LineBasedRewriter implements RewriterInterface
      * recorded column it must match exactly, so a repeated substring elsewhere
      * is not rewritten by mistake. Without a column, use the first match.
      */
-    private function replacementPosition(string $line, ReplacementInterface $replacement): int|false
+    private function replacementPosition(string $line, ReplacementInterface $replacement, int $columnShift): int|false
     {
         $column = $replacement->column;
         $length = strlen($replacement->needle);
         if ($column !== null) {
+            $column += $columnShift;
             if ($column < 0 || $column + $length > strlen($line)
                 || substr($line, $column, $length) !== $replacement->needle) {
                 throw new ReplacementMismatchException($replacement->line);

@@ -89,7 +89,11 @@ final readonly class ClosedSetDetector implements ClosedSetDetectorInterface
             if ($remaining === []) {
                 continue;
             }
-            $groups[$valueKey] = new GroupedCandidate(
+            $groupKey = $valueKey;
+            while (isset($groups[$groupKey]) || ($groupKey !== $valueKey && isset($candidates[$groupKey]))) {
+                $groupKey .= ':residual';
+            }
+            $groups[$groupKey] = new GroupedCandidate(
                 count($remaining) === count($candidate->occurrences)
                     ? $candidate
                     : new Candidate($candidate->value, $candidate->constantName, $remaining),
