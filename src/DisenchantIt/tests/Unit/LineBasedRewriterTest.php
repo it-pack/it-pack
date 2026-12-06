@@ -7,6 +7,8 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Rewriting\LineBasedRewriter;
 use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
+use ItPack\DisenchantIt\Exception\ReplacementMismatchException;
+use ItPack\DisenchantIt\Exception\TypeNameCollisionException;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifact;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Insertion;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Replacement;
@@ -91,7 +93,8 @@ final class LineBasedRewriterTest extends Unit
         $this->assertStringNotContainsString("'aaa'", $result);
     }
 
-    public function testMultiLineSpanNeedleNotFoundFallsBackToReplacement(): void
+    /** @dataProvider dryRunModes */
+    public function testMultiLineSpanNeedleNotFoundIsRejected(bool $dryRun): void
     {
         $code = "<?php\nclass C\n{\n    public function f(): void\n    {\n        // start\n"
             . "        \$x = 'aaa'\n        . 'bbb';\n        // end\n    }\n}";
@@ -100,11 +103,28 @@ final class LineBasedRewriterTest extends Unit
             [new Replacement(7, "'zzz'", 'self::FOO', 8)],
         );
 
-        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+        $this->expectException(ReplacementMismatchException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
+    }
 
-        $this->assertStringContainsString('self::FOO', $result);
-        $this->assertStringNotContainsString("'aaa'", $result);
-        $this->assertStringNotContainsString(". 'bbb';", $result);
+    /** @dataProvider dryRunModes */
+    public function testIncorrectRecordedColumnIsRejected(bool $dryRun): void
+    {
+        $code = "<?php\n\$a = 'same'; \$b = 'same';";
+        $artifact = $this->artifact([], [new Replacement(2, "'same'", 'self::FOO', column: 0)]);
+
+        $this->expectException(ReplacementMismatchException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
+    }
+
+    /** @dataProvider dryRunModes */
+    public function testIncorrectMultilineColumnIsRejected(bool $dryRun): void
+    {
+        $code = "<?php\n\$x = <<<END\nbody\nEND;";
+        $artifact = $this->artifact([], [new Replacement(2, "<<<END\nbody\nEND", 'self::FOO', 4, 0)]);
+
+        $this->expectException(ReplacementMismatchException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
     }
 
     public function testStaleSpanIsSkipped(): void
@@ -153,6 +173,23 @@ final class LineBasedRewriterTest extends Unit
         $this->assertStringContainsString('foo(self::ADMIN, self::HEREDOC);', $result);
         $this->assertStringNotContainsString("'admin'", $result);
         $this->assertStringNotContainsString('body1', $result);
+    }
+
+    public function testHeredocClosingLineColumnsSurviveChainedSpans(): void
+    {
+        $code = "<?php\nfoo(<<<ONE\nfirst\nONE, <<<TWO\nsecond\nTWO, 'suffix', 'suffix');";
+        $artifact = $this->artifact([], [
+            new Replacement(2, "<<<ONE\nfirst\nONE", 'self::ONE', 4, 4),
+            new Replacement(4, "<<<TWO\nsecond\nTWO", 'self::TWO', 6, 5),
+            new Replacement(6, "'suffix'", 'self::FIRST', column: 5),
+            new Replacement(6, "'suffix'", 'self::SECOND', column: 15),
+        ]);
+
+        $this->assertSame(
+            "<?php\nfoo(self::ONE, self::TWO, self::FIRST, self::SECOND);",
+            new LineBasedRewriter()->rewrite($code, [$artifact]),
+        );
+        $this->assertSame($code, new LineBasedRewriter()->rewrite($code, [$artifact], true));
     }
 
     public function testClassBodyInsertion(): void
@@ -435,7 +472,7 @@ final class LineBasedRewriterTest extends Unit
         $this->assertGreaterThan(strpos($result, 'class C'), strpos($result, 'enum Status'));
     }
 
-    public function testExistingTopLevelEnumIsNotDuplicated(): void
+    public function testExistingTopLevelEnumIsRejected(): void
     {
         $code = "<?php\nclass C\n{\n}\nenum Status : string\n{\n    case ACTIVE = 'active';\n}";
         $artifact = $this->artifact(
@@ -447,9 +484,8 @@ final class LineBasedRewriterTest extends Unit
             ], true)],
         );
 
-        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
-
-        $this->assertSame(1, substr_count($result, 'enum Status : string'));
+        $this->expectException(TypeNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact]);
     }
 
     public function testMultiClassInsertionIsBottomUp(): void
@@ -536,27 +572,77 @@ final class LineBasedRewriterTest extends Unit
         $this->assertStringNotContainsString('enum Ghost', $result);
     }
 
-    /**
-     * A top-level enum that already exists must be skipped (the `continue` at
-     * the enum-already-exists guard) WITHOUT aborting insertion of a different
-     * enum for the same class. A `break` mutant would drop the second enum.
-     */
-    public function testExistingTopLevelEnumDoesNotAbortOtherEnum(): void
+    public function testExistingTopLevelEnumIsRejectedDuringDryRun(): void
     {
-        // Two classes so each enum lives in its own `$insertionsByClass` group:
-        // A's enum already exists (continue @ the enum-already-exists guard),
-        // B's enum is new and must still be emitted. A `break` mutant would drop
-        // B's enum.
         $code = "<?php\nclass A\n{\n}\nclass B\n{\n}\nenum Status : string\n{\n    case ACTIVE = 'active';\n}";
         $artifact = $this->artifact([
             new Insertion('A', ['enum Status : string', '{', "    case ACTIVE = 'active';", '}'], true),
             new Insertion('B', ['enum Other : string', '{', "    case ON = 'on';", '}'], true),
         ]);
 
+        $this->expectException(TypeNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], true);
+    }
+
+    public function testGeneratedEnumNamesCannotCollideCaseInsensitively(): void
+    {
+        $code = "<?php\nclass A\n{\n}\nclass B\n{\n}";
+        $artifact = $this->artifact([
+            new Insertion('A', ['enum Status: string {', '}'], true),
+            new Insertion('B', ['enum STATUS: string {', '}'], true),
+        ]);
+
+        $this->expectException(TypeNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact]);
+    }
+
+    public function testEnumTextInGeneratedValuesAndCommentsDoesNotDeclareTypes(): void
+    {
+        $code = "<?php\nclass A\n{\n}\nclass Status\n{\n}";
+        $artifact = $this->artifact([new Insertion('A', [
+            'enum Result: string {',
+            "    case Value = 'enum Status';",
+            '    // enum Status',
+            '    /* enum Status */',
+            '}',
+        ], true)]);
+
         $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
 
-        $this->assertStringContainsString('enum Other : string', $result);
-        $this->assertSame(1, substr_count($result, 'enum Status : string'));
+        $this->assertStringContainsString("case Value = 'enum Status';", $result);
+        $this->assertSame($code, new LineBasedRewriter()->rewrite($code, [$artifact], true));
+    }
+
+    public function testGeneratedEnumDeclarationWithCommentStillCollides(): void
+    {
+        $code = "<?php\nclass A\n{\n}\nclass Status\n{\n}";
+        $artifact = $this->artifact([new Insertion('A', ['enum /* comment */ Status: string {', '}'], true)]);
+
+        $this->expectException(TypeNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact]);
+    }
+
+    public function testGeneratedEnumCannotCollideWithClass(): void
+    {
+        $code = "<?php\nclass A\n{\n}\nclass STATUS\n{\n}";
+        $artifact = $this->artifact([new Insertion('A', ['enum Status: string {', '}'], true)]);
+
+        $this->expectException(TypeNameCollisionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact]);
+    }
+
+    public function testEnumAndConstantForSameClassAreBothInserted(): void
+    {
+        $code = "<?php\nclass A\n{\n}";
+        $artifact = $this->artifact([
+            new Insertion('A', ['enum Status: string {', "    case Active = 'active';", '}'], true),
+            new Insertion('A', ["    private const string VALUE = 'value';"]),
+        ]);
+
+        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+
+        $this->assertStringContainsString("class A\n{\n    private const string VALUE = 'value';\n}", $result);
+        $this->assertStringContainsString("}\nenum Status: string {", $result);
     }
 
     /**

@@ -160,14 +160,21 @@ guarantee every candidate can be rewritten: the local class-constant fallback th
 `MixedConstantGroupException` for groups containing different values or kinds rather
 than replacing them with one value. The local rewriter also rejects conflicting
 constant declarations planned with the same name within a class and rejects reuse of
-an existing declaration unless its scalar token signature matches. Inherited constants
-and other insertion collisions are not fully covered. Review generated changes and run
-the target project's tests.
+an existing declaration unless its scalar token signature matches. It also throws
+`TypeNameCollisionException` in dry runs and rewrites when a generated enum name
+matches a type in the same source or another planned enum, case-insensitively. This
+check is conservative across namespaces and does not inspect imports or other files.
+Inherited and trait constants and other insertion collisions are not fully covered.
+Review generated changes and run the target project's tests.
 
 The local rewriter uses the detected raw string token when replacing a literal, so
 double-quoted and escaped spellings are not reduced to a generated single-quoted
 spelling before matching. This fix and the collision checks are not part of the
-published 1.3.1 release.
+published 1.3.1 release. The local rewriter throws `ReplacementMismatchException`
+when a multiline needle is absent or a recorded column does not match, including
+in dry runs. Out-of-range positions and missing single-line needles without a column
+can still be skipped. Closed-set detection also retains occurrences outside a closed
+context when the same value appears both inside and outside that context.
 
 The local SemConv collector validates a restricted existing registry shape and
 regenerates its source; it does not promise to preserve comments or arbitrary

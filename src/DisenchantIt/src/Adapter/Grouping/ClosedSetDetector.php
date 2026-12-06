@@ -80,20 +80,25 @@ final readonly class ClosedSetDetector implements ClosedSetDetectorInterface
             );
         }
 
-        // Pass through the original per-value candidates that are not wholly
-        // consumed by a closed context (so they keep being promoted as constants).
+        // Preserve occurrences outside closed contexts as ordinary candidates.
         foreach ($candidates as $valueKey => $candidate) {
-            $insideClosed = false;
-            foreach ($candidate->occurrences as $lit) {
-                if (isset($closed[$this->contextKey($lit)])) {
-                    $insideClosed = true;
-                    break;
-                }
-            }
-            if ($insideClosed) {
+            $remaining = array_values(array_filter(
+                $candidate->occurrences,
+                fn (LiteralInterface $lit): bool => !isset($closed[$this->contextKey($lit)]),
+            ));
+            if ($remaining === []) {
                 continue;
             }
-            $groups[$valueKey] = new GroupedCandidate($candidate, false);
+            $groupKey = $valueKey;
+            while (isset($groups[$groupKey]) || ($groupKey !== $valueKey && isset($candidates[$groupKey]))) {
+                $groupKey .= ':residual';
+            }
+            $groups[$groupKey] = new GroupedCandidate(
+                count($remaining) === count($candidate->occurrences)
+                    ? $candidate
+                    : new Candidate($candidate->value, $candidate->constantName, $remaining),
+                false,
+            );
         }
 
         return $groups;

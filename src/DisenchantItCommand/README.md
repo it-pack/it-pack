@@ -177,11 +177,13 @@ guarded replacement. Creating a new registry requires hard-link support in its p
 filesystem. Multi-file application is not atomic; see recovery guidance below.
 The local SDK checkout contains additional rewrite fixes. Published SDK 1.3.1 can
 leave an escaped double-quoted literal unchanged during a SemConv fix, even when a
-second run appears clean. The command now requires SDK `^1.3.2`; an isolated test
+second run appears clean. The command now requires SDK `^1.3.3`; an isolated test
 with published 1.3.2 passed the escaped-literal regression, but that SDK does not
-include all subsequent local promotion and collision fixes. The unmodified command
-manifest could not be resolved entirely from published packages because its
-`command-it:^1.2` dependency was not available as a stable release at verification.
+include all subsequent local promotion and collision fixes. Published SDK 1.3.3
+also predates some current checkout collision fixes. Published command 0.4.4 requires
+`command-it:^1.2`, which was not available as a stable release on 2026-12-05; the
+current checkout instead requires `^1.1`, which admits published 1.1.1. A local path
+dependency does not establish compatibility with the published SDK or command package.
 
 For `check` and `fix`, including dry runs, the standard application factory injects a
 syntax verifier even when `verification.syntax` is `false`, so proposed changes are
@@ -220,7 +222,7 @@ independently enable SDK targets and default to `true`. Backed-enum promotion ca
 replace scalar usages with enum case objects and change program behavior. Disabling
 flag sets alone may still allow the backed-enum target to handle a group; disabling
 both may instead reject mixed-value groups. Review proposed changes and run the
-project's tests. The command requires SDK `^1.3.2` for these controls.
+project's tests. The command requires SDK `^1.3.3` for these controls.
 The local SDK checkout changes backed-enum replacements to access the scalar `value`
 and rejects float or mixed-kind enum groups, but generated type and inherited constant
 collisions are not yet fully guarded. These local changes are not evidence that the

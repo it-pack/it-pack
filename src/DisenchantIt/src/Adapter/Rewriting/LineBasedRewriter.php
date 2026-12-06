@@ -7,6 +7,8 @@ namespace ItPack\DisenchantIt\Adapter\Rewriting;
 use ItPack\DisenchantIt\Adapter\PhpIdentifierPattern;
 use ItPack\DisenchantIt\Contract\Rewriting\RewriterInterface;
 use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
+use ItPack\DisenchantIt\Exception\ReplacementMismatchException;
+use ItPack\DisenchantIt\Exception\TypeNameCollisionException;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifactInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\InsertionInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\ReplacementInterface;
@@ -77,6 +79,7 @@ final class LineBasedRewriter implements RewriterInterface
         $delta = 0;
         $pendingDelta = 0;
         $currentLine = null;
+        $columnShifts = [];
         foreach ($replacements as $replacement) {
             if ($replacement->line !== $currentLine) {
                 $delta += $pendingDelta;
@@ -97,12 +100,22 @@ final class LineBasedRewriter implements RewriterInterface
 
                 /** @phpstan-ignore-next-line */
                 $span = implode("\n", array_slice($lines, $index, $endIndex - $index + 1));
-                /** @phpstan-ignore-next-line */
-                $pos = strpos($span, $replacement->needle);
-                /** @phpstan-ignore-next-line */
-                $newSpan = $pos !== false
-                    ? substr_replace($span, $replacement->replacement, $pos, strlen($replacement->needle))
-                    : $replacement->replacement;
+                $pos = $this->replacementPosition($span, $replacement, $columnShifts[$replacement->line] ?? 0);
+                if ($pos === false) {
+                    throw new ReplacementMismatchException($replacement->line);
+                }
+                $newSpan = substr_replace($span, $replacement->replacement, $pos, strlen($replacement->needle));
+
+                // Preserve original closing-line columns for later suffix replacements.
+                $oldPrefixLength = $pos + strlen($replacement->needle);
+                $newPrefix = substr($span, 0, $pos) . $replacement->replacement;
+                $endLineStart = strrpos($span, "\n");
+                if ($endLineStart !== false && $oldPrefixLength > $endLineStart) {
+                    $oldLastLine = $oldPrefixLength - $endLineStart - 1;
+                    $newLastBreak = strrpos($newPrefix, "\n");
+                    $newLastLine = strlen($newPrefix) - ($newLastBreak === false ? 0 : $newLastBreak + 1);
+                    $columnShifts[$replacement->endLine] = $newLastLine - $oldLastLine;
+                }
 
                 $newLines = explode("\n", $newSpan);
                 $removed = $endIndex - $index + 1;
@@ -116,7 +129,7 @@ final class LineBasedRewriter implements RewriterInterface
                 continue; // defensive: stale line number, skip rather than corrupt an unrelated line
             }
 
-            $pos = $this->replacementPosition($lines[$index], $replacement);
+            $pos = $this->replacementPosition($lines[$index], $replacement, $columnShifts[$replacement->line] ?? 0);
             if ($pos !== false) {
                 $lines[$index] = substr_replace(
                     $lines[$index],
@@ -157,23 +170,40 @@ final class LineBasedRewriter implements RewriterInterface
         $insertionsByClass = [];
         foreach ($artifacts as $artifact) {
             foreach ($artifact->insertions as $insertion) {
-                $insertionsByClass[$insertion->className][] = $insertion;
+                $key = ($insertion->topLevel ? 'top:' : 'body:') . $insertion->className;
+                $insertionsByClass[$key][] = $insertion;
             }
         }
 
         $insertionPoints = [];
 
-        foreach ($insertionsByClass as $className => $classInsertions) {
+        $typeNames = $this->existingTypeNames($originalLines);
+        foreach ($insertionsByClass as $classInsertions) {
+            $className = $classInsertions[0]->className;
             if ($classInsertions[0]->topLevel) {
                 $anchorIndex = $this->findClassClosingBraceLine($lines, $className);
                 if ($anchorIndex === null) {
                     continue; // class not found in this file — not this file's insertion to apply
                 }
 
-                // Idempotency: a previously-generated enum of the same name is
-                // left untouched, so a second pass adds nothing.
-                if ($this->enumAlreadyExists($lines, $classInsertions)) {
-                    continue;
+                foreach ($classInsertions as $insertion) {
+                    $tokens = PhpToken::tokenize("<?php\n" . implode("\n", $insertion->lines));
+                    foreach ($tokens as $index => $token) {
+                        if ($token->id !== T_ENUM) {
+                            continue;
+                        }
+                        do {
+                            ++$index;
+                        } while (isset($tokens[$index]) && $tokens[$index]->isIgnorable());
+                        if (!isset($tokens[$index]) || $tokens[$index]->id !== T_STRING) {
+                            continue;
+                        }
+                        $name = strtolower($tokens[$index]->text);
+                        if (isset($typeNames[$name])) {
+                            throw new TypeNameCollisionException($tokens[$index]->text);
+                        }
+                        $typeNames[$name] = true;
+                    }
                 }
 
                 $declarationLines = $this->flattenLines($classInsertions);
@@ -249,25 +279,25 @@ final class LineBasedRewriter implements RewriterInterface
 
     /**
      * @param list<string> $lines
-     * @param list<InsertionInterface> $insertions
+     * @return array<string, true>
      */
-    private function enumAlreadyExists(array $lines, array $insertions): bool
+    private function existingTypeNames(array $lines): array
     {
-        $name = null;
-        foreach ($insertions as $insertion) {
-            foreach ($insertion->lines as $lineText) {
-                if (preg_match('/\benum\s+([A-Za-z_][A-Za-z0-9_]*)/', $lineText, $m) === 1) {
-                    $name = $m[1];
-                    break 2;
-                }
+        $names = [];
+        $tokens = PhpToken::tokenize(implode("\n", $lines));
+        foreach ($tokens as $index => $token) {
+            if (!in_array($token->id, [T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM], true)) {
+                continue;
+            }
+            do {
+                ++$index;
+            } while (isset($tokens[$index]) && $tokens[$index]->isIgnorable());
+            if (isset($tokens[$index]) && $tokens[$index]->id === T_STRING) {
+                $names[strtolower($tokens[$index]->text)] = true;
             }
         }
 
-        if ($name === null) {
-            return false;
-        }
-        $pattern = '/\benum\s+' . preg_quote($name, '/') . '\b/';
-        return array_any($lines, fn (string $line): bool => preg_match($pattern, $line) === 1);
+        return $names;
     }
 
     /**
@@ -346,16 +376,20 @@ final class LineBasedRewriter implements RewriterInterface
 
     /**
      * Locates the needle within a single line. When the replacement carries a
-     * recorded column and the needle matches there, that exact position wins so
-     * a repeated substring elsewhere on the line is not rewritten by mistake;
-     * otherwise it falls back to the first matching substring.
+     * recorded column it must match exactly, so a repeated substring elsewhere
+     * is not rewritten by mistake. Without a column, use the first match.
      */
-    private function replacementPosition(string $line, ReplacementInterface $replacement): int|false
+    private function replacementPosition(string $line, ReplacementInterface $replacement, int $columnShift): int|false
     {
         $column = $replacement->column;
         $length = strlen($replacement->needle);
-        if ($column !== null && $column >= 0 && $column + $length <= strlen($line)
-            && substr($line, $column, $length) === $replacement->needle) {
+        if ($column !== null) {
+            $column += $columnShift;
+            if ($column < 0 || $column + $length > strlen($line)
+                || substr($line, $column, $length) !== $replacement->needle) {
+                throw new ReplacementMismatchException($replacement->line);
+            }
+
             return $column;
         }
 
