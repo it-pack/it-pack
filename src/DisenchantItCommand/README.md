@@ -180,9 +180,10 @@ leave an escaped double-quoted literal unchanged during a SemConv fix, even when
 second run appears clean. The command now requires SDK `^1.3.3`; an isolated test
 with published 1.3.2 passed the escaped-literal regression, but that SDK does not
 include all subsequent local promotion and collision fixes. Published SDK 1.3.3
-also predates some current checkout collision fixes. On 2026-12-05, clean-consumer
-installation of the command failed because `command-it:^1.2` was not available as
-a stable release; the newest published stable version was 1.1.1.
+also predates some current checkout collision fixes. Published command 0.4.4 requires
+`command-it:^1.2`, which was not available as a stable release on 2026-12-05; the
+current checkout instead requires `^1.1`, which admits published 1.1.1. A local path
+dependency does not establish compatibility with the published SDK or command package.
 
 For `check` and `fix`, including dry runs, the standard application factory injects a
 syntax verifier even when `verification.syntax` is `false`, so proposed changes are

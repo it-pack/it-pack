@@ -67,6 +67,23 @@ final class ClosedSetDetectorTest extends Unit
         $this->assertFalse($this->detect($this->candidate('status', ['only'])));
     }
 
+    public function testPreservesOccurrencesOutsideAClosedContext(): void
+    {
+        $statusNew = $this->candidate('status', ['new'])->occurrences[0];
+        $statusActive = $this->candidate('status', ['active'])->occurrences[0];
+        $otherNew = $this->candidate('other', ['new'])->occurrences[0];
+        $groups = $this->detector->detect([
+            'new' => new Candidate('new', 'NEW_VALUE', [$statusNew, $otherNew]),
+            'active' => new Candidate('active', 'ACTIVE_VALUE', [$statusActive]),
+        ]);
+
+        $this->assertSame([$statusNew, $statusActive], $groups['ctx:status']->candidate->occurrences);
+        $this->assertFalse($groups['new']->isClosedSet);
+        $this->assertSame('NEW_VALUE', $groups['new']->candidate->constantName);
+        $this->assertSame([$otherNew], $groups['new']->candidate->occurrences);
+        $this->assertArrayNotHasKey('active', $groups);
+    }
+
     public function testSameVariableSingleDistinctValueIsNotClosed(): void
     {
         // Repeated identical value (one distinct value) is not a stable enum set.

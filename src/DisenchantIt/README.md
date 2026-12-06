@@ -170,7 +170,11 @@ Review generated changes and run the target project's tests.
 The local rewriter uses the detected raw string token when replacing a literal, so
 double-quoted and escaped spellings are not reduced to a generated single-quoted
 spelling before matching. This fix and the collision checks are not part of the
-published 1.3.1 release.
+published 1.3.1 release. The local rewriter throws `ReplacementMismatchException`
+when a multiline needle is absent or a recorded column does not match, including
+in dry runs. Out-of-range positions and missing single-line needles without a column
+can still be skipped. Closed-set detection also retains occurrences outside a closed
+context when the same value appears both inside and outside that context.
 
 The local SemConv collector validates a restricted existing registry shape and
 regenerates its source; it does not promise to preserve comments or arbitrary

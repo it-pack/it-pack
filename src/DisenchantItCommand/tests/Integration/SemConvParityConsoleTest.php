@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\ConsoleProcess;
 
@@ -12,6 +14,37 @@ use Tests\Support\ConsoleProcess;
 final class SemConvParityConsoleTest extends TestCase
 {
     private string $root;
+
+    /** @return iterable<string, array{list<string>}> */
+    public static function registryOperations(): iterable
+    {
+        yield 'check' => [['check']];
+        yield 'dry run' => [['fix', '--dry-run']];
+        yield 'fix' => [['fix']];
+    }
+
+    /** @param list<string> $arguments */
+    #[DataProvider('registryOperations')]
+    #[CodeceptionDataProvider('registryOperations')]
+    public function testMalformedRegistryPreventsEveryWrite(array $arguments): void
+    {
+        $source = "<?php\nclass Example {\n public function value(): string { return 'magic_value'; }\n}\n";
+        $registry = "<?php\nnamespace Generated;\ninterface SemConv { invalid syntax }\n";
+        file_put_contents($this->root . '/sample.php', $source);
+        file_put_contents($this->root . '/generated/registry.php', $registry);
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"generated/registry.php"}}',
+        );
+
+        [$exit] = $this->runCommand(...$arguments);
+
+        self::assertSame(3, $exit);
+        self::assertSame($source, file_get_contents($this->root . '/sample.php'));
+        self::assertSame($registry, file_get_contents($this->root . '/generated/registry.php'));
+        self::assertSame([], glob($this->root . '/.disenchant-*'));
+        self::assertSame([], glob($this->root . '/generated/.disenchant-*'));
+    }
 
     protected function setUp(): void
     {

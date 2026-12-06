@@ -896,6 +896,39 @@ in `FixUseCase` were corrected to match the implemented behavior.
 **Prerequisite:** Shared planning and guarded application pass Phase 4. Multi-file
 SemConv fixes are required for the initial release.
 
+**Further progress (2026-12-06):** Closed-set detection now preserves occurrences
+outside a closed context even when another occurrence of the same value belongs to
+the set. The rewriter rejects a missing multiline needle or a mismatch at a recorded
+column, including in dry runs, rather than replacing an unrelated span. Out-of-range
+lines and unmatched single-line needles without a column can still be skipped.
+Registry tests compare the proposed source and existing registry bytes
+verified by check and dry-run with the bytes applied by fix. Rejected registry
+proposals and malformed registries leave both destinations unchanged. Failure tests
+cover staging, revalidation, rename and later-source failures with applied paths.
+These tests do not establish multi-source byte parity or cover every filesystem failure.
+
+The command checkout now requires `command-it:^1.1`, which admits published 1.1.1;
+published command 0.4.4 still requires unavailable `^1.2`. The command's SDK
+constraint admits published 1.3.3, which lacks the local enum type-collision guard.
+A rewriter-level reproduction using a constructed promotion artifact showed that
+1.3.3 can reuse an existing enum with a different value and change behavior. A
+compatible SDK release and clean-consumer verification remain necessary. The local
+path repository's version label is not evidence that these changes are published.
+Naming controls remain unexposed, and Phase 5 remains open until the outstanding
+collision, promotion and release compatibility requirements are met.
+
+A clean isolated consumer using the committed command checkout as its only path
+package installed published CommandIt 1.1.1, ConfigureIt 1.2.0 and SDK 1.3.3 and
+passed a basic init, configuration, detect, check and fix smoke test. This is not a
+published command release test and does not establish safety for the missing SDK fixes.
+The SDK suite passed 980 tests; its style, analysis and architecture checks passed.
+SDK quality stopped at existing Rector dry-run findings, and the separate length
+check found an existing violation in `BackedEnumTargetTest.php`. The command's full
+Codeception suite passed when run directly; `composer test` hit its 300-second timeout.
+Command style, analysis, architecture, length, complexity and production audit passed.
+The command lockfile remains stale relative to its manifest. Coverage and mutation
+gates were not rerun for this update.
+
 **Current progress (2026-12-05):** The local SDK rejects generated enum names that
 collide case-insensitively with a type in the same source or another planned enum,
 including during dry runs. It separates enum and class-constant insertions for the

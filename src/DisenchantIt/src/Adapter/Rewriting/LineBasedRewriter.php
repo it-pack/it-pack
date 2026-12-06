@@ -7,6 +7,7 @@ namespace ItPack\DisenchantIt\Adapter\Rewriting;
 use ItPack\DisenchantIt\Adapter\PhpIdentifierPattern;
 use ItPack\DisenchantIt\Contract\Rewriting\RewriterInterface;
 use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
+use ItPack\DisenchantIt\Exception\ReplacementMismatchException;
 use ItPack\DisenchantIt\Exception\TypeNameCollisionException;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifactInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\InsertionInterface;
@@ -98,12 +99,11 @@ final class LineBasedRewriter implements RewriterInterface
 
                 /** @phpstan-ignore-next-line */
                 $span = implode("\n", array_slice($lines, $index, $endIndex - $index + 1));
-                /** @phpstan-ignore-next-line */
-                $pos = strpos($span, $replacement->needle);
-                /** @phpstan-ignore-next-line */
-                $newSpan = $pos !== false
-                    ? substr_replace($span, $replacement->replacement, $pos, strlen($replacement->needle))
-                    : $replacement->replacement;
+                $pos = $this->replacementPosition($span, $replacement);
+                if ($pos === false) {
+                    throw new ReplacementMismatchException($replacement->line);
+                }
+                $newSpan = substr_replace($span, $replacement->replacement, $pos, strlen($replacement->needle));
 
                 $newLines = explode("\n", $newSpan);
                 $removed = $endIndex - $index + 1;
@@ -357,16 +357,19 @@ final class LineBasedRewriter implements RewriterInterface
 
     /**
      * Locates the needle within a single line. When the replacement carries a
-     * recorded column and the needle matches there, that exact position wins so
-     * a repeated substring elsewhere on the line is not rewritten by mistake;
-     * otherwise it falls back to the first matching substring.
+     * recorded column it must match exactly, so a repeated substring elsewhere
+     * is not rewritten by mistake. Without a column, use the first match.
      */
     private function replacementPosition(string $line, ReplacementInterface $replacement): int|false
     {
         $column = $replacement->column;
         $length = strlen($replacement->needle);
-        if ($column !== null && $column >= 0 && $column + $length <= strlen($line)
-            && substr($line, $column, $length) === $replacement->needle) {
+        if ($column !== null) {
+            if ($column < 0 || $column + $length > strlen($line)
+                || substr($line, $column, $length) !== $replacement->needle) {
+                throw new ReplacementMismatchException($replacement->line);
+            }
+
             return $column;
         }
 

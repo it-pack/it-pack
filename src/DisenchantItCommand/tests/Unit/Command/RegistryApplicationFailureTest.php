@@ -8,6 +8,8 @@ use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
 use ItPack\DisenchantItCommand\Command\Report\AppliedPathsInterface;
+use ItPack\DisenchantItCommand\Command\Report\Change;
+use ItPack\DisenchantItCommand\Command\Report\ChangeInterface;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticInterface;
 use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
@@ -33,6 +35,144 @@ final class RegistryApplicationFailureTest extends TestCase
         . "    public function value(): string { return 'magic_value'; }\n}\n";
 
     private const string REGISTRY = "<?php\nnamespace Generated;\ninterface SemConv {}\n";
+
+    /** @return iterable<string, array{string, DiagnosticCode, list<string>}> */
+    public static function failurePositions(): iterable
+    {
+        yield 'registry staging directory disappears' => ['staging', DiagnosticCode::ApplyTempFailed, []];
+        yield 'registry changes after staging' => ['registry', DiagnosticCode::ApplyCheckFailed, []];
+        yield 'registry replacement fails' => ['replacement', DiagnosticCode::ApplyRenameFailed, []];
+        yield 'later source changes after staging' => [
+            'source', DiagnosticCode::ApplyCheckFailed, ['generated/registry.php', 'a.php'],
+        ];
+    }
+
+    /** @param list<string> $applied */
+    #[DataProvider('failurePositions')]
+    #[CodeceptionDataProvider('failurePositions')]
+    public function testFailurePositionReportsOnlyAppliedDestinations(
+        string $position,
+        DiagnosticCode $failure,
+        array $applied,
+    ): void {
+        $root = sys_get_temp_dir() . '/disenchant-registry-position-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        mkdir($root . '/generated');
+        $second = str_replace(['Example', 'magic_value'], ['Second', 'other_value'], self::SOURCE);
+        file_put_contents($root . '/a.php', self::SOURCE);
+        file_put_contents($root . '/b.php', $second);
+        file_put_contents($root . '/generated/registry.php', self::REGISTRY);
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willReturn(['values' => [
+            'output' => ['format' => 'text', 'includeSourceDetails' => false],
+            'promotion' => ['fqcn' => false],
+            'verification' => ['syntax' => false],
+            'semconv' => ['enabled' => true, 'path' => $root . '/generated/registry.php'],
+            'minOccurrences' => 1,
+        ], 'origins' => []]);
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['a.php', 'b.php']);
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $actualReader = new SourceReader($root);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturnCallback($actualReader->read(...));
+        $registryChecks = 0;
+        $sourceChecks = 0;
+        $stagedAtFailure = false;
+        $reader->method('assertUnchanged')->willReturnCallback(
+            static function (string $path) use (
+                $root,
+                $position,
+                &$registryChecks,
+                &$sourceChecks,
+                &$stagedAtFailure,
+            ): void {
+                if ($path === 'generated/registry.php') {
+                    ++$registryChecks;
+                    if ($position === 'staging' && $registryChecks === 1) {
+                        rename($root . '/generated', $root . '/moved');
+                    }
+                    if ($position === 'registry' && $registryChecks === 2) {
+                        $files = glob($root . '/generated/.disenchant-*');
+                        $stagedAtFailure = $files !== false && count($files) === 1;
+                        throw new RuntimeException('registry changed');
+                    }
+                    if ($position === 'replacement' && $registryChecks === 2) {
+                        $files = glob($root . '/generated/.disenchant-*');
+                        $stagedAtFailure = $files !== false && count($files) === 1;
+                        rename($root . '/generated/registry.php', $root . '/generated/original.php');
+                        mkdir($root . '/generated/registry.php');
+                    }
+                }
+                if ($position === 'source' && $path === 'b.php' && ++$sourceChecks === 2) {
+                    $files = glob($root . '/.disenchant-*');
+                    $stagedAtFailure = $files !== false && count($files) === 1;
+                    throw new RuntimeException('source changed');
+                }
+            },
+        );
+
+        try {
+            $result = new FixUseCase(
+                $resolver,
+                $factory,
+                $reader,
+                new DisenchanterFactory(),
+                $root,
+                $root,
+                new ResultFactory('text'),
+                new ScopeConfigurationFactory(),
+            )(new Request(CommandName::Fix));
+
+            self::assertSame(Status::Failed, $result->status);
+            self::assertFalse($result->complete);
+            self::assertSame(
+                $applied === [] ? ApplicationStatus::NotAttempted : ApplicationStatus::Partial,
+                $result->application,
+            );
+            self::assertSame(count($applied), $result->counts['applied']);
+            self::assertInstanceOf(AppliedPathsInterface::class, $result);
+            self::assertSame($applied, $result->appliedPaths);
+            self::assertSame([DiagnosticCode::ApplyFailed, $failure], array_map(
+                static fn (DiagnosticInterface $diagnostic): DiagnosticCode => $diagnostic->code,
+                $result->diagnostics,
+            ));
+            $paths = array_map(static function (ChangeInterface $change): string {
+                self::assertInstanceOf(Change::class, $change);
+
+                return $change->path;
+            }, $result->changes);
+            sort($paths);
+            self::assertSame(['a.php', 'b.php', 'generated/registry.php'], $paths);
+            self::assertSame($position !== 'staging', $stagedAtFailure);
+            self::assertSame($second, file_get_contents($root . '/b.php'));
+            if ($position === 'source') {
+                self::assertNotSame(self::SOURCE, file_get_contents($root . '/a.php'));
+                self::assertStringContainsString(
+                    'MAGIC_VALUE',
+                    (string) file_get_contents($root . '/generated/registry.php'),
+                );
+            } else {
+                self::assertSame(self::SOURCE, file_get_contents($root . '/a.php'));
+                $directory = $position === 'staging' ? 'moved' : 'generated';
+                $name = $position === 'replacement' ? 'original.php' : 'registry.php';
+                self::assertSame(self::REGISTRY, file_get_contents($root . '/' . $directory . '/' . $name));
+            }
+            self::assertSame([], glob($root . '/.disenchant-*'));
+            self::assertSame([], glob($root . '/generated/.disenchant-*'));
+        } finally {
+            @unlink($root . '/a.php');
+            @unlink($root . '/b.php');
+            @unlink($root . '/generated/registry.php');
+            @rmdir($root . '/generated/registry.php');
+            @unlink($root . '/generated/original.php');
+            @unlink($root . '/moved/registry.php');
+            @rmdir($root . '/generated');
+            @rmdir($root . '/moved');
+            @rmdir($root);
+        }
+    }
 
     /** @return iterable<string, array{bool, bool}> */
     public static function applicationFailures(): iterable

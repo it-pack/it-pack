@@ -7,6 +7,7 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Rewriting\LineBasedRewriter;
 use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
+use ItPack\DisenchantIt\Exception\ReplacementMismatchException;
 use ItPack\DisenchantIt\Exception\TypeNameCollisionException;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifact;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Insertion;
@@ -92,7 +93,8 @@ final class LineBasedRewriterTest extends Unit
         $this->assertStringNotContainsString("'aaa'", $result);
     }
 
-    public function testMultiLineSpanNeedleNotFoundFallsBackToReplacement(): void
+    /** @dataProvider dryRunModes */
+    public function testMultiLineSpanNeedleNotFoundIsRejected(bool $dryRun): void
     {
         $code = "<?php\nclass C\n{\n    public function f(): void\n    {\n        // start\n"
             . "        \$x = 'aaa'\n        . 'bbb';\n        // end\n    }\n}";
@@ -101,11 +103,28 @@ final class LineBasedRewriterTest extends Unit
             [new Replacement(7, "'zzz'", 'self::FOO', 8)],
         );
 
-        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
+        $this->expectException(ReplacementMismatchException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
+    }
 
-        $this->assertStringContainsString('self::FOO', $result);
-        $this->assertStringNotContainsString("'aaa'", $result);
-        $this->assertStringNotContainsString(". 'bbb';", $result);
+    /** @dataProvider dryRunModes */
+    public function testIncorrectRecordedColumnIsRejected(bool $dryRun): void
+    {
+        $code = "<?php\n\$a = 'same'; \$b = 'same';";
+        $artifact = $this->artifact([], [new Replacement(2, "'same'", 'self::FOO', column: 0)]);
+
+        $this->expectException(ReplacementMismatchException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
+    }
+
+    /** @dataProvider dryRunModes */
+    public function testIncorrectMultilineColumnIsRejected(bool $dryRun): void
+    {
+        $code = "<?php\n\$x = <<<END\nbody\nEND;";
+        $artifact = $this->artifact([], [new Replacement(2, "<<<END\nbody\nEND", 'self::FOO', 4, 0)]);
+
+        $this->expectException(ReplacementMismatchException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
     }
 
     public function testStaleSpanIsSkipped(): void
