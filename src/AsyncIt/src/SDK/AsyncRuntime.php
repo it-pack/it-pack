@@ -296,7 +296,11 @@ final class AsyncRuntime implements AsyncRuntimeInterface
      *
      * @template TResult
      * @param list<callable> $operations
-     * @param callable(TaskIdInterface, EngineSchedulerInterface, ExecutionIdInterface): CombinatorInterface<TResult> $factory
+     * @param callable(
+     *     TaskIdInterface,
+     *     EngineSchedulerInterface,
+     *     ExecutionIdInterface,
+     * ): CombinatorInterface<TResult> $factory
      * @return TResult
      */
     private function createCombinator(array $operations, callable $factory): mixed

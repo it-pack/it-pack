@@ -94,7 +94,7 @@
         ],
         "rector": "vendor/bin/rector",
         "refactor": "@rector process",
-        "refactor:check": "@rector:dry",
+        "refactor:check": "@refactor:dry",
         "refactor:dry": "@rector process --dry-run",
         "security:audit": "composer audit --abandoned=report",
         "test": [
