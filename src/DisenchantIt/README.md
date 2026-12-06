@@ -143,9 +143,8 @@ The scope controls the visitor's heredoc limit and the candidate filter. Its
 no separate flag to override it in this entry point. `DetectorFactory` likewise
 provides `createWithScope()`. Namespace filters are not implemented and these
 entry points reject non-empty namespace lists. Path filters use `fnmatch` on the
-provided relative path; a missing path is treated as an empty string. The
-documented zero heredoc limit currently does not behave as unlimited; use a
-positive limit until that separate issue is resolved. Scope does not configure
+provided relative path; a missing path is treated as an empty string. A zero
+heredoc limit means unlimited. Scope does not configure
 naming policies, other promotion targets, or SemConv planning.
 
 The local `DisenchanterFactory::create()` and `createWithScope()` factories also
@@ -164,17 +163,33 @@ an existing declaration unless its scalar token signature matches. It also throw
 `TypeNameCollisionException` in dry runs and rewrites when a generated enum name
 matches a type in the same source or another planned enum, case-insensitively. This
 check is conservative across namespaces and does not inspect imports or other files.
+Because insertion targets carry only a short class name, the local rewriter throws
+`AmbiguousClassNameException` in dry runs and rewrites when multiple class-like
+declarations in the source share that name, even across different namespaces.
 Inherited and trait constants and other insertion collisions are not fully covered.
 Review generated changes and run the target project's tests.
+
+The local backed-enum target throws `UnsafeEnumPromotionException` for invalid or
+reserved generated type names and for groups spanning different class names. The
+latter restriction is conservative, including for classes in the same namespace;
+the target does not have enough namespace identity to safely share the generated
+enum. Imports and types in other files remain outside these checks.
+Top-level insertion is rejected when non-whitespace follows the class closing brace
+on the same line, including a namespace closing brace or a trailing comment.
 
 The local rewriter uses the detected raw string token when replacing a literal, so
 double-quoted and escaped spellings are not reduced to a generated single-quoted
 spelling before matching. This fix and the collision checks are not part of the
 published 1.3.1 release. The local rewriter throws `ReplacementMismatchException`
-when a multiline needle is absent or a recorded column does not match, including
-in dry runs. Out-of-range positions and missing single-line needles without a column
-can still be skipped. Closed-set detection also retains occurrences outside a closed
-context when the same value appears both inside and outside that context.
+when a replacement span is out of range, a multiline needle is absent or a recorded
+column does not match, including in dry runs. A missing single-line needle without a
+column can still be skipped. `UnsafeInsertionException` rejects a class constant
+insertion when the class opens and closes on the same line, has no closing anchor,
+or has non-whitespace content following its opening brace on that line. This last
+restriction also rejects comments on the opening line.
+Missing opening anchors can still be skipped for cross-file artifacts. Closed-set
+detection also retains occurrences outside a closed context when the same value
+appears both inside and outside that context.
 
 The local SemConv collector validates a restricted existing registry shape and
 regenerates its source; it does not promise to preserve comments or arbitrary

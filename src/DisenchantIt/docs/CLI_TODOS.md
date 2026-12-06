@@ -896,6 +896,83 @@ in `FixUseCase` were corrected to match the implemented behavior.
 **Prerequisite:** Shared planning and guarded application pass Phase 4. Multi-file
 SemConv fixes are required for the initial release.
 
+**Increment (2026-12-06):** The SDK now rejects out-of-range replacement spans and
+class-body constant insertions when the opening line has trailing content or shares
+the closing brace, in both dry runs and rewrites. This conservatively rejects even
+trailing comments. It rejects
+reserved or invalid enum names and enum groups spanning distinct class names; the
+class restriction also rejects some same-namespace groups. These are compatibility
+changes, with `ReplacementMismatchException`, `UnsafeInsertionException`, and
+`UnsafeEnumPromotionException` respectively. Missing insertion anchors and unmatched
+single-line needles without columns remain skippable for existing cross-file and
+same-artifact idempotency behavior. Imported types, inherited and trait constants,
+and types in other files are not fully resolved. Naming and dictionary controls
+remain unexposed; the Phase 5 gate is not complete. Unsafe rewrites report a
+planning failure, while input parsing failures retain their parse diagnostic.
+Generated enums still need guards for conflicting namespace imports. Top-level
+insertion now rejects non-whitespace after the class closing brace on the same
+line, including a braced namespace close.
+
+`SemConvParityConsoleTest` now verifies that backed-enum and flag-set artifacts are
+not collected in the registry while ordinary entries and existing entries are retained.
+`RegistryApplicationFailureTest` covers a later source rename failure after the
+registry and an earlier source were applied, including reported paths and cleanup.
+These tests use the local SDK path dependency.
+The command suite passed 1,309 tests / 4,998 assertions with one skip after adapting
+the former invalid-proposal fixture to the SDK's earlier safety rejection. A separate
+use-case test exercises the real syntax verifier with an invalid stub proposal.
+Command style, static analysis, architecture, length and complexity checks passed;
+its complete coverage and mutation pipeline was not run for this increment. The
+full command suite was rerun successfully in silent mode after the final stricter
+opening-line insertion guard.
+
+On PHP 8.5.13, the SDK quality pipeline passed style, Rector, static analysis,
+architecture, line length, 1,028 tests and coverage isolation, then failed the 95%
+unit coverage threshold at 93.97% (1,544/1,643). The SDK production audit and all
+14 examples passed separately; its manifest does not include mutation in `quality`.
+The full SDK suite passed again in silent mode after the final insertion guard;
+coverage was not regenerated after that guard.
+Both full dependency audits found no vulnerabilities and reported the abandoned
+development dependency `doctrine/annotations`; the command production audit passed.
+The current command
+constraint `^1.3.4` admits published SDK 1.3.4, which lacks some current local
+rewriter safety changes. After an SDK release containing the required fixes, verify
+the published artifact and raise the CLI minimum to that verified release before
+testing a clean consumer. No release or minimum version is assumed here.
+
+**Further progress (2026-12-06):** Multi-source registry planning now has a unit
+regression comparing the exact bytes verified by check and dry-run with the two
+source files and existing registry applied by fix. It checks preservation of the
+existing entry and both accumulated entries, and that dry-run writes nothing.
+Console and schema regressions also confirm that unsupported naming and dictionary
+settings fail closed without modifying files or disclosing their values.
+
+The local SDK rejects ambiguous insertion targets when class-like declarations share
+a short name, including across namespaces. This is a conservative new exception,
+not resolution of inherited or trait constants, imports, or types in other files. Its
+insertion anchor search now uses PHP tokens so declaration-like comments and braces
+in strings do not misdirect insertion; line-based layout limitations remain.
+Naming and dictionary controls remain unexposed. SDK 1.3.4 is published; its release
+must not be assumed to include subsequent local changes. Phase 5 remains open until
+the outstanding safety, supported-feature and release compatibility requirements
+are established.
+
+The SDK suite passed 998 tests, and its style, static analysis and architecture
+checks passed. SDK quality stopped at Rector dry-run findings; its separate length
+check still reports a pre-existing violation in `BackedEnumTargetTest.php`. The
+CLI's focused registry, boundary and failure tests passed, as did its style, static
+analysis, architecture, length and complexity checks. Both production dependency
+audits passed. These results do not close the Phase 5 gate.
+The CLI quality run passed 1,305 tests with one skip and reached mutation testing;
+the run was stopped before mutation completed, so the quality gate is unverified.
+
+A clean isolated consumer using the command checkout as its only path package
+resolved published SDK 1.3.4, CommandIt 1.1.1 and ConfigureIt 1.2.0 on PHP 8.5.13.
+Its SemConv console parity suite passed 10 tests and 75 assertions. The broader
+integration run had 20 architecture-test failures because the minimal consumer did
+not install PHPArkitect; the other 365 tests passed. This does not verify the local
+SDK changes made after 1.3.4 or establish the complete release compatibility matrix.
+
 **Further progress (2026-12-06):** Closed-set detection now preserves occurrences
 outside a closed context even when another occurrence of the same value belongs to
 the set. The rewriter rejects a missing multiline needle or a mismatch at a recorded
@@ -1004,12 +1081,15 @@ mutation and clean-consumer checks were not run for this update.
 
 ### 5.1 Registry Planning
 
-- [ ] Thread the evolving registry through files in deterministic order, in memory or
+- [x] Thread the evolving registry through files in deterministic order, in memory or
   bounded staging; preserve entries from an existing registry.
-- [ ] Plan source aliases and new or updated registry bytes together; compare both in
+- [x] Plan source aliases and new or updated registry bytes together; compare both in
   check and dry-run without target-tree mutation.
-- [ ] Detect conflicting destinations, different-value name collisions and malformed
+- [x] Detect conflicting destinations, different-value name collisions and malformed
   registries before writing; do not imply enum or flag-set artifacts become SemConv entries.
+  `SemConvRegistryTest` verifies multi-source bytes at the verifier seam;
+  `SemConvParityConsoleTest` covers order, conflicts and promotion exclusions.
+  Console previews report counts, not proposed source bytes.
 - [ ] Apply the same verification, fingerprint, guarded replacement and partial-write
   reporting rules to source and registry destinations.
 
@@ -1021,13 +1101,13 @@ An empty `scope` object is treated like an omitted object, while explicitly empt
 scope lists remain file-origin values. `ConfigurationResolverTest` covers both cases
 and verifies the executable's default explanation.
 
-| Feature | Status | Evidence or remaining work |
-| --- | --- | --- |
-| Scope path and literal exclusions, test filtering, heredoc limit | Supported | `DisenchantItCommand/tests/Integration/ConfiguredDiscoveryConsoleTest.php`; namespace filtering is not implemented. |
-| Naming policies and dictionaries | Not exposed | Collision safety and CLI configuration remain open. |
-| Independent flag-set and backed-enum controls | Configurable, safety incomplete | Both default to enabled; the local SDK uses enum backing values, but published behavior and insertion collisions remain concerns. Disabling one target can select another. |
-| SemConv registry and source aliases | Implemented against local SDK | In-memory planning and guarded registry-first application pass local integration tests. Detection still rejects SemConv; published 1.3.1 lacks a required raw-token fix. |
-| Partial-write recovery | Documented and partially tested | `RegistryApplicationFailureTest` covers destination changes and source failure after registry application; other filesystem failures remain to be tested. |
+| Feature                                                          | Status                          | Evidence or remaining work                                                                                                                                                 |
+|------------------------------------------------------------------|---------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Scope path and literal exclusions, test filtering, heredoc limit | Supported                       | `DisenchantItCommand/tests/Integration/ConfiguredDiscoveryConsoleTest.php`; namespace filtering is not implemented.                                                        |
+| Naming policies and dictionaries                                 | Not exposed                     | Collision safety and CLI configuration remain open.                                                                                                                        |
+| Independent flag-set and backed-enum controls                    | Configurable, safety incomplete | Both default to enabled; the local SDK uses enum backing values, but published behavior and insertion collisions remain concerns. Disabling one target can select another. |
+| SemConv registry and source aliases                              | Implemented against local SDK   | In-memory planning and guarded registry-first application pass local integration tests. Detection still rejects SemConv; published 1.3.1 lacks a required raw-token fix.   |
+| Partial-write recovery                                           | Documented and partially tested | `RegistryApplicationFailureTest` covers destination changes and source failure after registry application; other filesystem failures remain to be tested.                  |
 
 **Earlier verification (2026-12-05):** CLI and SDK test suites passed against the local SDK
 path repository. The CLI's style, static analysis, architecture, complexity and

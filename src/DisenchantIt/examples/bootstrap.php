@@ -73,7 +73,7 @@ function buildCustom(
     $target = $promotion ?? PromotionTargetFactory::create()->build();
     $config = $semconv ?? new SemConvConfig();
 
-        $parser = (new ParserFactory())->createForNewestSupportedVersion();
+        $parser = new ParserFactory()->createForNewestSupportedVersion();
 
         return new Disenchanter(
             $detectors->build(),

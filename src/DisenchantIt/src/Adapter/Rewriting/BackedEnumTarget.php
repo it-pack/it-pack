@@ -6,6 +6,7 @@ namespace ItPack\DisenchantIt\Adapter\Rewriting;
 
 use ItPack\DisenchantIt\Adapter\Naming\NameSlugifierInterface;
 use ItPack\DisenchantIt\Contract\Rewriting\PromotionTargetInterface;
+use ItPack\DisenchantIt\Exception\UnsafeEnumPromotionException;
 use ItPack\DisenchantIt\ValueObject\Candidate\GroupedCandidateInterface;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralInterface;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralKind;
@@ -62,9 +63,27 @@ final readonly class BackedEnumTarget implements PromotionTargetInterface
             return new PromotionArtifact([], [], TargetKind::Enum);
         }
 
+        $enumName = $this->enumName($group->proposedEnumName);
+        $tokens = token_get_all('<?php ' . $enumName);
+        if (count($tokens) !== 2 || !is_array($tokens[1]) || $tokens[1][0] !== T_STRING
+            || in_array(strtolower($enumName), [
+                'int', 'float', 'string', 'bool', 'void', 'iterable', 'object', 'mixed',
+                'never', 'false', 'true', 'null', 'self', 'parent', 'static', 'resource',
+                'numeric',
+            ], true)
+        ) {
+            throw new UnsafeEnumPromotionException('Reserved or invalid enum name: ' . $enumName);
+        }
+        foreach ($occurrences as $literal) {
+            if ($literal->className !== $occurrences[0]->className) {
+                throw new UnsafeEnumPromotionException(
+                    'Enum promotion across classes cannot establish namespace safety.',
+                );
+            }
+        }
+
         $kind = LiteralKind::from($occurrences[0]->kind);
         $backing = $kind === LiteralKind::Int ? 'int' : 'string';
-        $enumName = $this->enumName($group->proposedEnumName);
 
         $className = $this->firstClassName($occurrences);
 

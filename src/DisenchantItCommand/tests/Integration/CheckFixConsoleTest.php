@@ -23,10 +23,9 @@ final class CheckFixConsoleTest extends TestCase
         . "}\n";
 
     /**
-     * A single-line class body: the line-based rewriter appends the promoted
-     * constant after the closing brace, so the proposed content does not lint.
+     * A single-line class body has no safe line-based insertion point.
      */
-    private const string LINT_FAILING_SOURCE =
+    private const string UNSAFE_INSERTION_SOURCE =
         '<?php class Example { public function value(): string { return "magic_value"; } }';
 
     private string $root;
@@ -269,10 +268,10 @@ final class CheckFixConsoleTest extends TestCase
         self::assertSame(self::SOURCE, file_get_contents($this->root . '/sample.php'));
     }
 
-    public function testSyntaxVerificationFailureBlocksFix(): void
+    public function testUnsafeInsertionBlocksFixWithSyntaxVerificationEnabled(): void
     {
         file_put_contents($this->root . '/disenchant.json', '{"version":1,"verification":{"syntax":true}}');
-        file_put_contents($this->root . '/sample.php', self::LINT_FAILING_SOURCE);
+        file_put_contents($this->root . '/sample.php', self::UNSAFE_INSERTION_SOURCE);
         [$exit, $output, $error] = ConsoleProcess::run(
             $this->root,
             'fix',
@@ -281,13 +280,13 @@ final class CheckFixConsoleTest extends TestCase
         );
         self::assertSame(3, $exit, $error);
         self::assertStringContainsString('fix: failed', $output);
-        self::assertSame(self::LINT_FAILING_SOURCE, file_get_contents($this->root . '/sample.php'));
-        self::assertStringContainsString('could not be verified', $error);
+        self::assertSame(self::UNSAFE_INSERTION_SOURCE, file_get_contents($this->root . '/sample.php'));
+        self::assertSame("The changes could not be planned.\n", $error);
     }
 
-    public function testFixDefaultModeRejectsUnlintableOutput(): void
+    public function testFixDefaultModeRejectsUnsafeInsertion(): void
     {
-        file_put_contents($this->root . '/sample.php', self::LINT_FAILING_SOURCE);
+        file_put_contents($this->root . '/sample.php', self::UNSAFE_INSERTION_SOURCE);
         [$exit, $output, $error] = ConsoleProcess::run(
             $this->root,
             'fix',
@@ -295,7 +294,7 @@ final class CheckFixConsoleTest extends TestCase
         );
         self::assertSame(3, $exit, $error);
         self::assertStringContainsString('fix: failed', $output);
-        self::assertSame(self::LINT_FAILING_SOURCE, file_get_contents($this->root . '/sample.php'));
+        self::assertSame(self::UNSAFE_INSERTION_SOURCE, file_get_contents($this->root . '/sample.php'));
         self::assertSame([], $this->extraFiles());
     }
 
@@ -316,7 +315,7 @@ final class CheckFixConsoleTest extends TestCase
     }
 
     /** @return iterable<string, array{list<string>, ?bool}> */
-    public static function invalidProposalModes(): iterable
+    public static function unsafeInsertionModes(): iterable
     {
         yield 'check default' => [['check'], null];
         yield 'fix default' => [['fix'], null];
@@ -326,9 +325,9 @@ final class CheckFixConsoleTest extends TestCase
     }
 
     /** @param list<string> $arguments */
-    #[DataProvider('invalidProposalModes')]
-    #[CodeceptionDataProvider('invalidProposalModes')]
-    public function testInvalidLaterProposalBlocksEveryWrite(array $arguments, ?bool $syntax): void
+    #[DataProvider('unsafeInsertionModes')]
+    #[CodeceptionDataProvider('unsafeInsertionModes')]
+    public function testUnsafeLaterInsertionBlocksEveryWrite(array $arguments, ?bool $syntax): void
     {
         if ($syntax !== null) {
             file_put_contents(
@@ -338,14 +337,35 @@ final class CheckFixConsoleTest extends TestCase
             );
         }
         file_put_contents($this->root . '/a.php', self::SOURCE);
-        file_put_contents($this->root . '/b.php', self::LINT_FAILING_SOURCE);
+        file_put_contents($this->root . '/b.php', self::UNSAFE_INSERTION_SOURCE);
         [$exit, $output, $error] = ConsoleProcess::run($this->root, ...[...$arguments, 'a.php', 'b.php']);
 
         self::assertSame(3, $exit, $error);
         self::assertStringContainsString('failed', $output);
-        self::assertStringContainsString('could not be verified', $error);
+        self::assertSame("The changes could not be planned.\n", $error);
         self::assertSame(self::SOURCE, file_get_contents($this->root . '/a.php'));
-        self::assertSame(self::LINT_FAILING_SOURCE, file_get_contents($this->root . '/b.php'));
+        self::assertSame(self::UNSAFE_INSERTION_SOURCE, file_get_contents($this->root . '/b.php'));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function sourceCommands(): iterable
+    {
+        yield 'check' => ['check'];
+        yield 'fix' => ['fix'];
+    }
+
+    #[DataProvider('sourceCommands')]
+    #[CodeceptionDataProvider('sourceCommands')]
+    public function testMalformedSourceReportsParseFailure(string $command): void
+    {
+        $source = '<?php class Broken { function x( {';
+        file_put_contents($this->root . '/sample.php', $source);
+        [$exit, $output, $error] = ConsoleProcess::run($this->root, $command, 'sample.php');
+
+        self::assertSame(3, $exit);
+        self::assertStringContainsString($command . ': failed', $output);
+        self::assertSame("A source file could not be parsed.\n", $error);
+        self::assertSame($source, file_get_contents($this->root . '/sample.php'));
     }
 
     private function writeSource(): void

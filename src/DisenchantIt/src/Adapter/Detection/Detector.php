@@ -52,10 +52,8 @@ final class Detector implements StringLiteralDetectorInterface
      * purpose: it is a vendor instance held privately, never surfaced in a
      * constructor/return signature, so Core stays free of vendor type
      * dependencies in its public API.
-     *
-     * @var Parser|null
      */
-    private ?object $parser = null;
+    private ?Parser $parser = null;
 
     public function __construct(
         private readonly RoleClassifierInterface $classifier,
@@ -85,14 +83,13 @@ final class Detector implements StringLiteralDetectorInterface
 
         $this->parser ??= $this->parsers->build();
 
-        /** @var Parser $parser */
         $parser = $this->parser;
 
         try {
             /** @var array<Stmt>|null $ast */
             $ast = $parser->parse($code->code);
         } catch (ParserError $parserError) {
-            throw new ParseFailureException(previous: $parserError);
+            throw new ParseFailureException($parserError->getCode(), $parserError);
         }
         if ($ast === null) {
             return [];

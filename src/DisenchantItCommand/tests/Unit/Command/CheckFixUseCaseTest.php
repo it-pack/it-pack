@@ -13,6 +13,7 @@ use ItPack\DisenchantIt\Contract\DisenchanterInterface;
 use ItPack\DisenchantIt\Exception\ParseFailureException;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
+use ItPack\DisenchantItCommand\Adapter\PhpSyntaxVerifier;
 use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
 use ItPack\DisenchantItCommand\Command\Report\AppliedPathsInterface;
 use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanationInterface;
@@ -44,6 +45,7 @@ use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use ItPack\DisenchantItCommand\Factory\ScopeConfigurationFactory;
 use JsonSchema\Validator;
 use LogicException;
+use PhpParser\Error as ParserError;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -248,8 +250,31 @@ final class CheckFixUseCaseTest extends TestCase
         return $cases;
     }
 
-    public function testRewriteFailureMapsToParseFailed(): void
+    /** @return iterable<string, array{CommandName, Throwable, DiagnosticCode}> */
+    public static function rewriteFailures(): iterable
     {
+        foreach ([CommandName::Check, CommandName::Fix] as $command) {
+            yield $command->value . ' SDK parse failure' => [
+                $command,
+                new ParseFailureException(previous: new RuntimeException('secret')),
+                DiagnosticCode::ParseFailed,
+            ];
+            yield $command->value . ' rewrite failure' => [
+                $command, new RuntimeException('secret'), DiagnosticCode::PlanFailed,
+            ];
+            yield $command->value . ' raw parser error' => [
+                $command, new ParserError('secret'), DiagnosticCode::PlanFailed,
+            ];
+        }
+    }
+
+    #[DataProvider('rewriteFailures')]
+    #[CodeceptionDataProvider('rewriteFailures')]
+    public function testRewriteFailureIsClassified(
+        CommandName $command,
+        Throwable $exception,
+        DiagnosticCode $expected,
+    ): void {
         $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
         $discovery->method('discover')->willReturn(['example.php']);
         $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
@@ -257,13 +282,12 @@ final class CheckFixUseCaseTest extends TestCase
         $reader = self::createStub(SourceReaderInterface::class);
         $reader->method('read')->willReturn(['example.php' => ['content' => '<?php broken {', 'fingerprint' => 'abc']]);
         $disenchanter = self::createStub(DisenchanterInterface::class);
-        $disenchanter->method('rewrite')->willThrowException(
-            new ParseFailureException(previous: new RuntimeException('secret')),
-        );
+        $disenchanter->method('rewrite')->willThrowException($exception);
         $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
         $detectorFactory->method('buildWithScope')->willReturn($disenchanter);
 
-        $checkUseCase = new CheckUseCase(
+        $useCaseClass = $command === CommandName::Check ? CheckUseCase::class : FixUseCase::class;
+        $useCase = new $useCaseClass(
             $this->resolver(),
             $factory,
             $reader,
@@ -273,24 +297,12 @@ final class CheckFixUseCaseTest extends TestCase
             resultFactory: new ResultFactory('text'),
             scopeConfigurationFactory: new ScopeConfigurationFactory(),
         );
-        $fixUseCase = new FixUseCase(
-            $this->resolver(),
-            $factory,
-            $reader,
-            $detectorFactory,
-            sys_get_temp_dir(),
-            sys_get_temp_dir(),
-            resultFactory: new ResultFactory('text'),
-            scopeConfigurationFactory: new ScopeConfigurationFactory(),
-        );
-        $checkResult = $checkUseCase(new Request(CommandName::Check));
-        $fixResult = $fixUseCase(new Request(CommandName::Fix));
-        foreach ([$checkResult, $fixResult] as $result) {
-            self::assertSame(Status::Failed, $result->status);
-            self::assertSame(DiagnosticCode::ParseFailed, $result->diagnostics[0]->code);
-            self::assertFalse($result->complete);
-            self::assertStringNotContainsString('secret', (string) json_encode($result->diagnostics[0]));
-        }
+        $result = $useCase(new Request($command));
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame($expected, $result->diagnostics[0]->code);
+        self::assertFalse($result->complete);
+        self::assertSame(ApplicationStatus::NotAttempted, $result->application);
+        self::assertStringNotContainsString('secret', (string) json_encode($result));
     }
 
     public function testResolverInvalidYieldsConfigInvalid(): void
@@ -621,6 +633,20 @@ final class CheckFixUseCaseTest extends TestCase
             @unlink($root . '/a.php');
             @rmdir($root);
         }
+    }
+
+    public function testRealVerifierRejectsInvalidRewriterProposal(): void
+    {
+        $sources = ['example.php' => ['content' => self::sourceWithToken(), 'fingerprint' => 'abc']];
+        // The stub rewriter appends a class constant outside the class body.
+        $result = $this->buildUseCase(CommandName::Check, $sources, verifier: new PhpSyntaxVerifier())(
+            new Request(CommandName::Check),
+        );
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(VerificationStatus::Failed, $result->verification);
+        self::assertSame(ApplicationStatus::NotAttempted, $result->application);
+        self::assertSame(DiagnosticCode::VerifyFailed, $result->diagnostics[0]->code);
     }
 
     /** @return iterable<string, array{CommandName, ?bool, bool}> */
