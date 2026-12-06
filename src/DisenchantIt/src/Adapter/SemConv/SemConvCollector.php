@@ -281,10 +281,7 @@ final readonly class SemConvCollector implements SemConvCollectorInterface
             ? $rendered . '.0' : $rendered;
     }
 
-    /**
-     * @param array $entries
-     * @return string
-     */
+    /** @param array<array-key, mixed> $entries */
     private function render(array $entries): string
     {
         $lines = [

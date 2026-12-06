@@ -156,6 +156,62 @@ final class SemConvParityConsoleTest extends TestCase
         self::assertSame($fixedRegistry, file_get_contents($this->root . '/generated/registry.php'));
     }
 
+    /** @param array<string, bool> $promotion */
+    #[DataProvider('promotionArtifacts')]
+    #[CodeceptionDataProvider('promotionArtifacts')]
+    public function testPromotionArtifactsAreNotCollectedIntoRegistry(
+        string $source,
+        array $promotion,
+        string $artifact,
+        string $excluded,
+    ): void {
+        $ordinary = "<?php\nclass Ordinary {\n public function value(): string { return 'ordinary_token'; }\n}\n";
+        $registry = "<?php\nnamespace Generated;\ninterface SemConv { public const string KEEP = 'preserved'; }\n";
+        file_put_contents($this->root . '/sample.php', $source);
+        file_put_contents($this->root . '/ordinary.php', $ordinary);
+        file_put_contents($this->root . '/generated/registry.php', $registry);
+        file_put_contents($this->root . '/disenchant.json', json_encode([
+            'version' => 1,
+            'paths' => ['sample.php', 'ordinary.php'],
+            'promotion' => $promotion,
+            'semconv' => ['enabled' => true, 'path' => 'generated/registry.php'],
+        ], JSON_THROW_ON_ERROR));
+
+        [$exit, , $error] = ConsoleProcess::run($this->root, 'fix');
+
+        self::assertSame(0, $exit, $error);
+        $rewritten = (string) file_get_contents($this->root . '/sample.php');
+        $updatedRegistry = (string) file_get_contents($this->root . '/generated/registry.php');
+        self::assertStringContainsString($artifact, $rewritten);
+        self::assertStringNotContainsString('\\Generated\\SemConv::', $rewritten);
+        self::assertStringContainsString('\\Generated\\SemConv::ORDINARY_TOKEN', (string) file_get_contents(
+            $this->root . '/ordinary.php',
+        ));
+        self::assertStringContainsString("KEEP = 'preserved'", $updatedRegistry);
+        self::assertStringContainsString("ORDINARY_TOKEN = 'ordinary_token'", $updatedRegistry);
+        self::assertSame(2, substr_count($updatedRegistry, ' const '));
+        self::assertStringNotContainsString($excluded, $updatedRegistry);
+    }
+
+    /** @return iterable<string, array{string, array<string, bool>, string, string}> */
+    public static function promotionArtifacts(): iterable
+    {
+        yield 'backed enum' => [
+            "<?php\nclass Order {\n public function status(bool \$open): string {\n"
+                . "  \$status = 'new';\n  if (!\$open) { \$status = 'closed'; }\n  return \$status;\n }\n}\n",
+            ['flagSets' => false, 'backedEnums' => true],
+            'enum Status: string',
+            "'closed'",
+        ];
+        yield 'flag set' => [
+            "<?php\nclass Widget {\n public function permissions(): int {\n"
+                . "  \$mode = 2 | 4 | 8;\n  return \$mode;\n }\n}\n",
+            ['flagSets' => true, 'backedEnums' => false],
+            'public const int Mode2',
+            'Mode2',
+        ];
+    }
+
     public function testSourceRegistryDestinationConflictDoesNotWrite(): void
     {
         $source = "<?php\nnamespace Generated;\ninterface SemConv {}\n";

@@ -13,6 +13,7 @@ use ItPack\DisenchantIt\Contract\DisenchanterInterface;
 use ItPack\DisenchantIt\Exception\ParseFailureException;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
+use ItPack\DisenchantItCommand\Adapter\PhpSyntaxVerifier;
 use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
 use ItPack\DisenchantItCommand\Command\Report\AppliedPathsInterface;
 use ItPack\DisenchantItCommand\Command\Report\ConfigurationExplanationInterface;
@@ -621,6 +622,20 @@ final class CheckFixUseCaseTest extends TestCase
             @unlink($root . '/a.php');
             @rmdir($root);
         }
+    }
+
+    public function testRealVerifierRejectsInvalidRewriterProposal(): void
+    {
+        $sources = ['example.php' => ['content' => self::sourceWithToken(), 'fingerprint' => 'abc']];
+        // The stub rewriter appends a class constant outside the class body.
+        $result = $this->buildUseCase(CommandName::Check, $sources, verifier: new PhpSyntaxVerifier())(
+            new Request(CommandName::Check),
+        );
+
+        self::assertSame(Status::Failed, $result->status);
+        self::assertSame(VerificationStatus::Failed, $result->verification);
+        self::assertSame(ApplicationStatus::NotAttempted, $result->application);
+        self::assertSame(DiagnosticCode::VerifyFailed, $result->diagnostics[0]->code);
     }
 
     /** @return iterable<string, array{CommandName, ?bool, bool}> */

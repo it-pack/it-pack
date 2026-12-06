@@ -10,6 +10,7 @@ use ItPack\DisenchantIt\Exception\AmbiguousClassNameException;
 use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
 use ItPack\DisenchantIt\Exception\ReplacementMismatchException;
 use ItPack\DisenchantIt\Exception\TypeNameCollisionException;
+use ItPack\DisenchantIt\Exception\UnsafeInsertionException;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifact;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Insertion;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Replacement;
@@ -67,7 +68,8 @@ final class LineBasedRewriterTest extends Unit
         $this->assertSame($code, new LineBasedRewriter()->rewrite($code, [$artifact]));
     }
 
-    public function testStaleSingleLineIsSkipped(): void
+    /** @dataProvider dryRunModes */
+    public function testStaleSingleLineIsRejected(bool $dryRun): void
     {
         $code = "<?php\nclass C\n{\n}";
         $artifact = $this->artifact(
@@ -75,7 +77,8 @@ final class LineBasedRewriterTest extends Unit
             [new Replacement(999, "'x'", 'self::FOO')],
         );
 
-        $this->assertSame($code, new LineBasedRewriter()->rewrite($code, [$artifact]));
+        $this->expectException(ReplacementMismatchException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
     }
 
     public function testMultiLineSpanReplacement(): void
@@ -128,7 +131,8 @@ final class LineBasedRewriterTest extends Unit
         new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
     }
 
-    public function testStaleSpanIsSkipped(): void
+    /** @dataProvider dryRunModes */
+    public function testStaleSpanIsRejected(bool $dryRun): void
     {
         $code = "<?php\nclass C\n{\n}";
         $artifact = $this->artifact(
@@ -136,7 +140,8 @@ final class LineBasedRewriterTest extends Unit
             [new Replacement(7, "'aaa'", 'self::FOO', 999)],
         );
 
-        $this->assertSame($code, new LineBasedRewriter()->rewrite($code, [$artifact]));
+        $this->expectException(ReplacementMismatchException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
     }
 
     /**
@@ -191,6 +196,32 @@ final class LineBasedRewriterTest extends Unit
             new LineBasedRewriter()->rewrite($code, [$artifact]),
         );
         $this->assertSame($code, new LineBasedRewriter()->rewrite($code, [$artifact], true));
+    }
+
+    /** @dataProvider dryRunModes */
+    public function testSingleLineClassInsertionIsRejected(bool $dryRun): void
+    {
+        $code = "<?php\nclass C { function f() { return 'admin'; } }";
+        $artifact = $this->artifact(
+            [new Insertion('C', ["    private const string FOO = 'admin';"])],
+            [new Replacement(2, "'admin'", 'self::FOO')],
+        );
+
+        $this->expectException(UnsafeInsertionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
+    }
+
+    /** @dataProvider dryRunModes */
+    public function testMethodOpenedOnClassLineIsRejected(bool $dryRun): void
+    {
+        $code = "<?php\nclass C { function f() {\n    return 'admin';\n} }";
+        $artifact = $this->artifact(
+            [new Insertion('C', ["    private const string FOO = 'admin';"])],
+            [new Replacement(3, "'admin'", 'self::FOO')],
+        );
+
+        $this->expectException(UnsafeInsertionException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
     }
 
     public function testClassBodyInsertion(): void
@@ -576,12 +607,8 @@ final class LineBasedRewriterTest extends Unit
         $this->assertSame($code, new LineBasedRewriter()->rewrite($code, [$artifact]));
     }
 
-    /**
-     * A stale (out-of-range) replacement must be skipped WITHOUT aborting the
-     * remaining valid replacements. Guards the `continue` in the Step-1 loop
-     * (a `break` mutant would drop every later replacement).
-     */
-    public function testStaleReplacementDoesNotSkipLaterReplacements(): void
+    /** @dataProvider dryRunModes */
+    public function testStaleReplacementRejectsEntirePlan(bool $dryRun): void
     {
         $code = "<?php\nclass C\n{\n    public function f(): void\n    {\n"
             . "        \$x = 'admin';\n        \$y = 'user';\n    }\n}";
@@ -593,10 +620,8 @@ final class LineBasedRewriterTest extends Unit
             ],
         );
 
-        $result = new LineBasedRewriter()->rewrite($code, [$artifact]);
-
-        $this->assertStringContainsString('self::FOO', $result);
-        $this->assertStringNotContainsString("'admin'", $result);
+        $this->expectException(ReplacementMismatchException::class);
+        new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
     }
 
     /**

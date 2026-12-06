@@ -10,6 +10,7 @@ use ItPack\DisenchantIt\Exception\AmbiguousClassNameException;
 use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
 use ItPack\DisenchantIt\Exception\ReplacementMismatchException;
 use ItPack\DisenchantIt\Exception\TypeNameCollisionException;
+use ItPack\DisenchantIt\Exception\UnsafeInsertionException;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifactInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\InsertionInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\ReplacementInterface;
@@ -96,7 +97,7 @@ final class LineBasedRewriter implements RewriterInterface
                 $endIndex = $replacement->endLine - 1 - $delta;
 
                 if (!isset($lines[$index]) || !isset($lines[$endIndex])) {
-                    continue; // defensive: stale line number, skip rather than corrupt
+                    throw new ReplacementMismatchException($replacement->line);
                 }
 
                 /** @phpstan-ignore-next-line */
@@ -127,7 +128,7 @@ final class LineBasedRewriter implements RewriterInterface
             }
 
             if (!isset($lines[$index])) {
-                continue; // defensive: stale line number, skip rather than corrupt an unrelated line
+                throw new ReplacementMismatchException($replacement->line);
             }
 
             $pos = $this->replacementPosition($lines[$index], $replacement, $columnShifts[$replacement->line] ?? 0);
@@ -257,6 +258,12 @@ final class LineBasedRewriter implements RewriterInterface
 
             if ($declarationLines === []) {
                 continue;
+            }
+
+            $braces = $this->findClassBodyBraces($lines, $className);
+            if ($braces === null || $braces['closing'] === null
+                || $braces['closing'] === $braceLineIndex || !$braces['safeOpening']) {
+                throw new UnsafeInsertionException($className);
             }
 
             $insertionPoints[$braceLineIndex] = array_merge($insertionPoints[$braceLineIndex] ?? [], $declarationLines);
@@ -457,12 +464,13 @@ final class LineBasedRewriter implements RewriterInterface
      * comments and strings while accounting for interpolated-string braces.
      *
      * @param list<string> $lines
-     * @return array{opening: int|null, closing: int|null}|null null when no
+     * @return array{opening: int|null, closing: int|null, safeOpening: bool}|null null when no
      *         declaration with that name exists in this file
      */
     private function findClassBodyBraces(array $lines, string $className): ?array
     {
-        $tokens = PhpToken::tokenize(implode("\n", $lines));
+        $code = implode("\n", $lines);
+        $tokens = PhpToken::tokenize($code);
         $count = count($tokens);
         foreach ($tokens as $index => $token) {
             if (!in_array($token->id, [T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM], true)) {
@@ -477,24 +485,34 @@ final class LineBasedRewriter implements RewriterInterface
                 continue;
             }
             $opening = null;
+            $safeOpening = false;
             $depth = 0;
             for (; $index < $count; ++$index) {
                 $part = $tokens[$index];
                 if ($part->id === ord('{') || $part->id === T_CURLY_OPEN
                     || $part->id === T_DOLLAR_OPEN_CURLY_BRACES) {
-                    $opening ??= $part->line - 1;
+                    if ($opening === null) {
+                        $opening = $part->line - 1;
+                        if ($part->pos >= 0) {
+                            $lineEnd = strpos($code, "\n", $part->pos);
+                            $suffixLength = $lineEnd === false ? null : $lineEnd - $part->pos - 1;
+                            $suffix = substr($code, $part->pos + 1, $suffixLength);
+                            $safeOpening = $suffix !== false && trim($suffix) === '';
+                        }
+                    }
                     ++$depth;
                 } elseif ($part->id === ord('}') && $opening !== null) {
                     --$depth;
                     if ($depth === 0) {
                         $closing = $part->line - 1;
 
-                        return ['opening' => $opening, 'closing' => $closing > $declarationLine ? $closing : null];
+                        return ['opening' => $opening, 'closing' => $closing > $declarationLine ? $closing : null,
+                            'safeOpening' => $safeOpening];
                     }
                 }
             }
 
-            return ['opening' => $opening, 'closing' => null];
+            return ['opening' => $opening, 'closing' => null, 'safeOpening' => $safeOpening];
         }
 
         return null;

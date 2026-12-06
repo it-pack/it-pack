@@ -45,6 +45,9 @@ final class RegistryApplicationFailureTest extends TestCase
         yield 'later source changes after staging' => [
             'source', DiagnosticCode::ApplyCheckFailed, ['generated/registry.php', 'a.php'],
         ];
+        yield 'later source replacement fails' => [
+            'source-replacement', DiagnosticCode::ApplyRenameFailed, ['generated/registry.php', 'a.php'],
+        ];
     }
 
     /** @param list<string> $applied */
@@ -105,10 +108,15 @@ final class RegistryApplicationFailureTest extends TestCase
                         mkdir($root . '/generated/registry.php');
                     }
                 }
-                if ($position === 'source' && $path === 'b.php' && ++$sourceChecks === 2) {
+                if (in_array($position, ['source', 'source-replacement'], true)
+                    && $path === 'b.php' && ++$sourceChecks === 2) {
                     $files = glob($root . '/.disenchant-*');
                     $stagedAtFailure = $files !== false && count($files) === 1;
-                    throw new RuntimeException('source changed');
+                    if ($position === 'source') {
+                        throw new RuntimeException('source changed');
+                    }
+                    rename($root . '/b.php', $root . '/original-b.php');
+                    mkdir($root . '/b.php');
                 }
             },
         );
@@ -146,8 +154,9 @@ final class RegistryApplicationFailureTest extends TestCase
             sort($paths);
             self::assertSame(['a.php', 'b.php', 'generated/registry.php'], $paths);
             self::assertSame($position !== 'staging', $stagedAtFailure);
-            self::assertSame($second, file_get_contents($root . '/b.php'));
-            if ($position === 'source') {
+            $secondPath = $position === 'source-replacement' ? '/original-b.php' : '/b.php';
+            self::assertSame($second, file_get_contents($root . $secondPath));
+            if (in_array($position, ['source', 'source-replacement'], true)) {
                 self::assertNotSame(self::SOURCE, file_get_contents($root . '/a.php'));
                 self::assertStringContainsString(
                     'MAGIC_VALUE',
@@ -164,6 +173,8 @@ final class RegistryApplicationFailureTest extends TestCase
         } finally {
             @unlink($root . '/a.php');
             @unlink($root . '/b.php');
+            @rmdir($root . '/b.php');
+            @unlink($root . '/original-b.php');
             @unlink($root . '/generated/registry.php');
             @rmdir($root . '/generated/registry.php');
             @unlink($root . '/generated/original.php');

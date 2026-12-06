@@ -896,6 +896,50 @@ in `FixUseCase` were corrected to match the implemented behavior.
 **Prerequisite:** Shared planning and guarded application pass Phase 4. Multi-file
 SemConv fixes are required for the initial release.
 
+**Increment (2026-12-06):** The SDK now rejects out-of-range replacement spans and
+class-body constant insertions when the opening line has trailing content or shares
+the closing brace, in both dry runs and rewrites. This conservatively rejects even
+trailing comments. It rejects
+reserved or invalid enum names and enum groups spanning distinct class names; the
+class restriction also rejects some same-namespace groups. These are compatibility
+changes, with `ReplacementMismatchException`, `UnsafeInsertionException`, and
+`UnsafeEnumPromotionException` respectively. Missing insertion anchors and unmatched
+single-line needles without columns remain skippable for existing cross-file and
+same-artifact idempotency behavior. Imported types, inherited and trait constants,
+and types in other files are not fully resolved. Naming and dictionary controls
+remain unexposed; the Phase 5 gate is not complete. The CLI currently reports an
+unsafe insertion as a parse failure even when the source parses; the failure remains
+non-writing, but its diagnostic classification needs correction. Generated enums
+also need guards for conflicting namespace imports and for an insertion after a
+class closing on the same line as its braced namespace.
+
+`SemConvParityConsoleTest` now verifies that backed-enum and flag-set artifacts are
+not collected in the registry while ordinary entries and existing entries are retained.
+`RegistryApplicationFailureTest` covers a later source rename failure after the
+registry and an earlier source were applied, including reported paths and cleanup.
+These tests use the local SDK path dependency.
+The command suite passed 1,309 tests / 4,998 assertions with one skip after adapting
+the former invalid-proposal fixture to the SDK's earlier safety rejection. A separate
+use-case test exercises the real syntax verifier with an invalid stub proposal.
+Command style, static analysis, architecture, length and complexity checks passed;
+its complete coverage and mutation pipeline was not run for this increment. The
+full command suite was rerun successfully in silent mode after the final stricter
+opening-line insertion guard.
+
+On PHP 8.5.13, the SDK quality pipeline passed style, Rector, static analysis,
+architecture, line length, 1,028 tests and coverage isolation, then failed the 95%
+unit coverage threshold at 93.97% (1,544/1,643). The SDK production audit and all
+14 examples passed separately; its manifest does not include mutation in `quality`.
+The full SDK suite passed again in silent mode after the final insertion guard;
+coverage was not regenerated after that guard.
+Both full dependency audits found no vulnerabilities and reported the abandoned
+development dependency `doctrine/annotations`; the command production audit passed.
+The current command
+constraint `^1.3.4` admits published SDK 1.3.4, which lacks some current local
+rewriter safety changes. After an SDK release containing the required fixes, verify
+the published artifact and raise the CLI minimum to that verified release before
+testing a clean consumer. No release or minimum version is assumed here.
+
 **Further progress (2026-12-06):** Multi-source registry planning now has a unit
 regression comparing the exact bytes verified by check and dry-run with the two
 source files and existing registry applied by fix. It checks preservation of the
@@ -1037,12 +1081,15 @@ mutation and clean-consumer checks were not run for this update.
 
 ### 5.1 Registry Planning
 
-- [ ] Thread the evolving registry through files in deterministic order, in memory or
+- [x] Thread the evolving registry through files in deterministic order, in memory or
   bounded staging; preserve entries from an existing registry.
-- [ ] Plan source aliases and new or updated registry bytes together; compare both in
+- [x] Plan source aliases and new or updated registry bytes together; compare both in
   check and dry-run without target-tree mutation.
-- [ ] Detect conflicting destinations, different-value name collisions and malformed
+- [x] Detect conflicting destinations, different-value name collisions and malformed
   registries before writing; do not imply enum or flag-set artifacts become SemConv entries.
+  `SemConvRegistryTest` verifies multi-source bytes at the verifier seam;
+  `SemConvParityConsoleTest` covers order, conflicts and promotion exclusions.
+  Console previews report counts, not proposed source bytes.
 - [ ] Apply the same verification, fingerprint, guarded replacement and partial-write
   reporting rules to source and registry destinations.
 

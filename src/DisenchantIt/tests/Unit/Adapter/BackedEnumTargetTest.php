@@ -8,6 +8,8 @@ use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Naming\NameSlugifier;
 use ItPack\DisenchantIt\Adapter\Rewriting\BackedEnumTarget;
 use ItPack\DisenchantIt\Exception\MixedConstantGroupException;
+use ItPack\DisenchantIt\Exception\UnsafeEnumPromotionException;
+use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use ItPack\DisenchantIt\Factory\PromotionTargetFactory;
 use ItPack\DisenchantIt\ValueObject\Candidate\Candidate;
 use ItPack\DisenchantIt\ValueObject\Candidate\GroupedCandidate;
@@ -185,5 +187,70 @@ final class BackedEnumTargetTest extends Unit
 
         $enumSource = implode("\n", $artifact->insertions[0]->lines);
         $this->assertStringContainsString('enum Disenchanted: string {', $enumSource);
+    }
+
+    /** @dataProvider reservedNames */
+    public function testReservedEnumNamesFailClosed(string $name): void
+    {
+        $group = new GroupedCandidate($this->closedCandidate(['new', 'active']), true, $name);
+
+        $this->expectException(UnsafeEnumPromotionException::class);
+        $this->target()->build($group);
+    }
+
+    public static function reservedNames(): array
+    {
+        return [['match'], ['int'], ['self'], ['true']];
+    }
+
+    public function testClosedSetSpanningClassesFailsClosed(): void
+    {
+        $candidate = $this->closedCandidate(['new']);
+        $other = new StringLiteral(
+            value: 'active',
+            line: 20,
+            role: LiteralRole::Unclassified,
+            className: 'OtherMachine',
+            methodName: 'label',
+            raw: "'active'",
+        );
+        $group = new GroupedCandidate(
+            new Candidate('new', 'STATUS', [$candidate->occurrences[0], $other]),
+            true,
+            'status',
+        );
+
+        $this->expectException(UnsafeEnumPromotionException::class);
+        $this->target()->build($group);
+    }
+
+    /** @dataProvider unsafeSources */
+    public function testRewriteRejectsUnsafeEnumInBothModes(string $source, bool $dryRun): void
+    {
+        $this->expectException(UnsafeEnumPromotionException::class);
+        DisenchanterFactory::create()->build()->rewrite($source, dryRun: $dryRun);
+    }
+
+    public static function unsafeSources(): array
+    {
+        $reserved = <<<'PHP'
+            <?php
+            class First {
+                function f() { $match = 'new'; $match = 'active'; }
+            }
+            PHP;
+        $namespaces = <<<'PHP'
+            <?php
+            namespace A;
+            class First {
+                function f() { $status = 'new'; }
+            }
+            namespace B;
+            class Second {
+                function f() { $status = 'active'; }
+            }
+            PHP;
+
+        return [[$reserved, false], [$reserved, true], [$namespaces, false], [$namespaces, true]];
     }
 }
