@@ -29,6 +29,81 @@ use Tests\Support\ConsoleProcess;
 #[CoversNothing]
 final class SemConvProjectParityTest extends TestCase
 {
+    public function testNewRegistryRespectsProjectExclusionsAcrossPreviewAndFix(): void
+    {
+        $root = sys_get_temp_dir() . '/semconv-scoped-project-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        mkdir($root . '/app');
+        mkdir($root . '/generated');
+        $original = [
+            'app/First.php' => "<?php\nclass First {\n public function value(): string { return 'shared_token'; }\n"
+                . " public function ignored(): string { return 'ignored_token'; }\n}\n",
+            'app/Second.php' => "<?php\nclass Second {\n"
+                . " public function value(): string { return 'shared_token'; }\n}\n",
+            'app/Excluded.php' => "<?php\nclass Excluded {\n"
+                . " public function value(): string { return 'excluded_token'; }\n}\n",
+            'disenchant.json' => json_encode([
+                'version' => 1,
+                'paths' => ['app'],
+                'scope' => ['excludePaths' => ['app/Excluded.php'], 'excludeLiteralValues' => ['ignored_token']],
+                'semconv' => ['enabled' => true, 'path' => 'generated/registry.php'],
+            ], JSON_THROW_ON_ERROR),
+        ];
+        foreach ($original as $path => $content) {
+            file_put_contents($root . '/' . $path, $content);
+        }
+
+        try {
+            [$check, $checkOutput, $error] = ConsoleProcess::run($root, 'check');
+            self::assertSame(1, $check, $error);
+            self::assertStringContainsString('changes: 3', $checkOutput);
+            [$dry, $dryOutput, $error] = ConsoleProcess::run($root, 'fix', '--dry-run');
+            self::assertSame(1, $dry, $error);
+            self::assertStringContainsString('changes: 3', $dryOutput);
+            self::assertStringContainsString('applied: 0', $dryOutput);
+            foreach ($original as $path => $content) {
+                self::assertSame($content, file_get_contents($root . '/' . $path), $path);
+            }
+            self::assertFileDoesNotExist($root . '/generated/registry.php');
+
+            [$fix, $output, $error] = ConsoleProcess::run($root, 'fix');
+            self::assertSame(0, $fix, $error);
+            self::assertStringContainsString('applied: 3', $output);
+            $first = (string) file_get_contents($root . '/app/First.php');
+            $second = (string) file_get_contents($root . '/app/Second.php');
+            $registry = (string) file_get_contents($root . '/generated/registry.php');
+            self::assertStringContainsString('\\Generated\\SemConv::SHARED_TOKEN', $first);
+            self::assertStringContainsString('\\Generated\\SemConv::SHARED_TOKEN', $second);
+            self::assertStringContainsString("'ignored_token'", $first);
+            self::assertSame(1, substr_count($registry, 'const string SHARED_TOKEN'));
+            self::assertStringNotContainsString('ignored_token', $registry);
+            self::assertStringNotContainsString('excluded_token', $registry);
+            self::assertSame($original['app/Excluded.php'], file_get_contents($root . '/app/Excluded.php'));
+            self::assertSame($original['disenchant.json'], file_get_contents($root . '/disenchant.json'));
+
+            [$secondFix, $output, $error] = ConsoleProcess::run($root, 'fix');
+            self::assertSame(0, $secondFix, $error);
+            self::assertStringContainsString('changes: 0', $output);
+            [$clean, $output, $error] = ConsoleProcess::run($root, 'check');
+            self::assertSame(0, $clean, $error);
+            self::assertStringContainsString('changes: 0', $output);
+            self::assertSame($first, file_get_contents($root . '/app/First.php'));
+            self::assertSame($second, file_get_contents($root . '/app/Second.php'));
+            self::assertSame($registry, file_get_contents($root . '/generated/registry.php'));
+            self::assertSame($original['app/Excluded.php'], file_get_contents($root . '/app/Excluded.php'));
+        } finally {
+            foreach (array_keys($original) as $path) {
+                unlink($root . '/' . $path);
+            }
+            if (is_file($root . '/generated/registry.php')) {
+                unlink($root . '/generated/registry.php');
+            }
+            rmdir($root . '/app');
+            rmdir($root . '/generated');
+            rmdir($root);
+        }
+    }
+
     public function testMultiFilePreviewMatchesAppliedBytesAndSecondPassIsClean(): void
     {
         $root = sys_get_temp_dir() . '/semconv-project-' . bin2hex(random_bytes(8));

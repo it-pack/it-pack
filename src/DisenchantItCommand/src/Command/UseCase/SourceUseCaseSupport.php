@@ -65,7 +65,7 @@ trait SourceUseCaseSupport
     /**
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
      * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
-     * @param array<mixed> $promotion
+     * @param array $promotion
      * @return array{changes: list<Change>, files: int, proposed: array<string, string>}|ResultInterface
      */
     private function planSources(
