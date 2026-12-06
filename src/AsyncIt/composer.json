@@ -74,6 +74,11 @@
         "lint:length": "php tools/lint/line-length.php",
         "lint:types": "php tools/lint/single-type-per-file.php",
         "mutation": "vendor/bin/infection --configuration=infection.json5 --only-covering-test-cases --no-interaction",
+        "polish": [
+            "@composer normalize",
+            "@refactor",
+            "@format"
+        ],
         "quality": [
             "@composer validate --strict",
             "@refactor:check",
