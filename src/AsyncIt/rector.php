@@ -25,7 +25,6 @@ try {
         )
         ->withPhpSets(php85: true)
         ->withSets([
-            LevelSetList::UP_TO_PHP_85,
             SetList::CODE_QUALITY,
             SetList::CODING_STYLE,
             SetList::DEAD_CODE,
