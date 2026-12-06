@@ -46,6 +46,54 @@ final class SemConvParityConsoleTest extends TestCase
         self::assertSame([], glob($this->root . '/generated/.disenchant-*'));
     }
 
+    /** @param list<string> $arguments */
+    #[DataProvider('registryOperations')]
+    #[CodeceptionDataProvider('registryOperations')]
+    public function testExistingRegistryValueCollisionPreventsEveryWrite(array $arguments): void
+    {
+        $source = "<?php\nclass Example {\n public function value(): string { return 'magic_value'; }\n}\n";
+        $registry = "<?php\nnamespace Generated;\ninterface SemConv { public const string MAGIC_VALUE = 'other'; }\n";
+        file_put_contents($this->root . '/sample.php', $source);
+        file_put_contents($this->root . '/generated/registry.php', $registry);
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"generated/registry.php"}}',
+        );
+
+        [$exit] = $this->runCommand(...$arguments);
+
+        self::assertSame(3, $exit);
+        self::assertSame($source, file_get_contents($this->root . '/sample.php'));
+        self::assertSame($registry, file_get_contents($this->root . '/generated/registry.php'));
+        self::assertSame([], glob($this->root . '/.disenchant-*'));
+        self::assertSame([], glob($this->root . '/generated/.disenchant-*'));
+    }
+
+    public function testNewRegistryPreviewsDoNotCreateFiles(): void
+    {
+        $source = "<?php\nclass Example {\n public function value(): string { return 'magic_value'; }\n}\n";
+        file_put_contents($this->root . '/sample.php', $source);
+        file_put_contents(
+            $this->root . '/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"generated/registry.php"}}',
+        );
+
+        [$checkExit, $check, $checkError] = $this->runCommand('check');
+        self::assertSame(1, $checkExit, $checkError);
+        self::assertStringContainsString('changes: 2', $check);
+        self::assertSame($source, file_get_contents($this->root . '/sample.php'));
+        self::assertFileDoesNotExist($this->root . '/generated/registry.php');
+
+        [$dryExit, $dry, $dryError] = $this->runCommand('fix', '--dry-run');
+        self::assertSame(1, $dryExit, $dryError);
+        self::assertStringContainsString('changes: 2', $dry);
+        self::assertStringContainsString('applied: 0', $dry);
+        self::assertSame($source, file_get_contents($this->root . '/sample.php'));
+        self::assertFileDoesNotExist($this->root . '/generated/registry.php');
+        self::assertSame([], glob($this->root . '/.disenchant-*'));
+        self::assertSame([], glob($this->root . '/generated/.disenchant-*'));
+    }
+
     protected function setUp(): void
     {
         $this->root = sys_get_temp_dir() . '/disenchant-semconv-' . bin2hex(random_bytes(8));

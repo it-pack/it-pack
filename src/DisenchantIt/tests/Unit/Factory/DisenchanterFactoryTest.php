@@ -66,4 +66,64 @@ final class DisenchanterFactoryTest extends Unit
         self::assertSame('STATE_ENABLED', $disenchanter->detect($code)['active']->constantName);
         self::assertStringContainsString('self::STATE_ENABLED', $disenchanter->rewrite($code));
     }
+
+    public function testDefaultAndScopedFactoriesApplyNamingIdentically(): void
+    {
+        $code = <<<'PHP'
+            <?php
+            class Example
+            {
+                public function value(): string { return 'active'; }
+            }
+            PHP;
+        $policy = new NamePolicy('STATE_', '_VALUE', NameCasing::UpperSnake);
+        $dictionary = DictionaryNameResolver::create(['active' => 'enabled']);
+        $default = DisenchanterFactory::create(
+            namePolicy: $policy,
+            dictionary: $dictionary,
+            flagSets: false,
+            backedEnums: false,
+        )->build();
+        $scoped = DisenchanterFactory::createWithScope(
+            DisenchantScope::default(),
+            namePolicy: $policy,
+            dictionary: $dictionary,
+            flagSets: false,
+            backedEnums: false,
+        )->build();
+
+        self::assertSame('STATE_ENABLED_VALUE', $default->detect($code)['active']->constantName);
+        self::assertSame('STATE_ENABLED_VALUE', $scoped->detect($code)['active']->constantName);
+        $rewritten = $default->rewrite($code);
+        self::assertStringContainsString("private const string STATE_ENABLED_VALUE = 'active';", $rewritten);
+        self::assertSame($rewritten, $scoped->rewrite($code));
+        self::assertSame($rewritten, $scoped->rewrite($rewritten));
+    }
+
+    public function testScopedLiteralExclusionAppliesAlongsideNaming(): void
+    {
+        $code = <<<'PHP'
+            <?php
+            class Example
+            {
+                public function a(): string { return 'active'; }
+                public function b(): string { return 'ignored'; }
+            }
+            PHP;
+        $disenchanter = DisenchanterFactory::createWithScope(
+            new DisenchantScope(excludeLiteralValues: ['ignored']),
+            namePolicy: new NamePolicy(prefix: 'STATE_'),
+            dictionary: DictionaryNameResolver::create(['active' => 'ENABLED', 'ignored' => 'EXCLUDED']),
+            flagSets: false,
+            backedEnums: false,
+        )->build();
+
+        $detected = $disenchanter->detect($code);
+        self::assertSame('STATE_ENABLED', $detected['active']->constantName);
+        self::assertArrayNotHasKey('ignored', $detected);
+        $rewritten = $disenchanter->rewrite($code);
+        self::assertStringContainsString('self::STATE_ENABLED', $rewritten);
+        self::assertStringContainsString("return 'ignored';", $rewritten);
+        self::assertStringNotContainsString('STATE_EXCLUDED', $rewritten);
+    }
 }

@@ -12,7 +12,7 @@ namespace ItPack\DisenchantIt\ValueObject\Rewrite;
  *  - Const       a `private const` declaration (today's behavior).
  *  - Enum        a backed enum with a case per distinct literal value.
  *  - FlagSet     a set of bit-flag constants (Phase 3).
- *  - Fqcn        a fully-qualified class name rewritten to `<Short>::class`
+ *  - Fqcn        a fully-qualified class name rewritten to `\App\Foo\Bar::class`
  *                (Phase 4, opt-in `::class` converter; emits no declaration).
  *  - SharedConst a constant collected into the shared SemConv registry (future).
  */

@@ -106,4 +106,74 @@ final class ScopePromotionMatrixTest extends TestCase
             rmdir($root);
         }
     }
+
+    /** @param array<string, bool> $promotion */
+    #[DataProvider('scopedPromotionCases')]
+    #[CodeceptionDataProvider('scopedPromotionCases')]
+    public function testScopedPromotionWritesOnlyIncludedPath(
+        string $source,
+        array $promotion,
+        string $target,
+        string $reference,
+    ): void {
+        $root = sys_get_temp_dir() . '/scoped-target-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        mkdir($root . '/src');
+        file_put_contents($root . '/src/included.php', $source);
+        file_put_contents($root . '/src/excluded.php', $source);
+        file_put_contents($root . '/disenchant.json', json_encode([
+            'version' => 1,
+            'paths' => ['src'],
+            'scope' => ['includePaths' => ['src/**'], 'excludePaths' => ['src/excluded.php']],
+            'promotion' => $promotion,
+        ], JSON_THROW_ON_ERROR));
+
+        try {
+            [$check, , $error] = ConsoleProcess::run($root, 'check');
+            self::assertSame(1, $check, $error);
+            [$dry, , $error] = ConsoleProcess::run($root, 'fix', '--dry-run');
+            self::assertSame(1, $dry, $error);
+            self::assertSame($source, file_get_contents($root . '/src/included.php'));
+            self::assertSame($source, file_get_contents($root . '/src/excluded.php'));
+            [$fix, , $error] = ConsoleProcess::run($root, 'fix');
+            self::assertSame(0, $fix, $error);
+            $rewritten = file_get_contents($root . '/src/included.php');
+            self::assertIsString($rewritten);
+            self::assertStringContainsString($target, $rewritten);
+            self::assertStringContainsString($reference, $rewritten);
+            self::assertSame($source, file_get_contents($root . '/src/excluded.php'));
+            [$second, , $error] = ConsoleProcess::run($root, 'fix');
+            self::assertSame(0, $second, $error);
+            self::assertSame($rewritten, file_get_contents($root . '/src/included.php'));
+            [$clean, , $error] = ConsoleProcess::run($root, 'check');
+            self::assertSame(0, $clean, $error);
+        } finally {
+            unlink($root . '/disenchant.json');
+            unlink($root . '/src/included.php');
+            unlink($root . '/src/excluded.php');
+            rmdir($root . '/src');
+            rmdir($root);
+        }
+    }
+
+    /** @return array<string, array{string, array<string, bool>, string, string}> */
+    public static function scopedPromotionCases(): array
+    {
+        return [
+            'backed enum with excluded path' => [
+                "<?php\nclass Order {\n public function status(bool \$open): string {\n"
+                    . "  \$status = 'new';\n  if (!\$open) { \$status = 'closed'; }\n  return \$status;\n }\n}\n",
+                ['flagSets' => false, 'backedEnums' => true],
+                'enum Status: string',
+                'Status::New->value',
+            ],
+            'fqcn enabled with excluded path' => [
+                "<?php\nnamespace App;\nclass Example {\n public function value(): string {\n"
+                    . "  return 'App\\\\Example';\n }\n}\n",
+                ['fqcn' => true, 'flagSets' => false, 'backedEnums' => false],
+                'return \\App\\Example::class;',
+                '\\App\\Example::class',
+            ],
+        ];
+    }
 }

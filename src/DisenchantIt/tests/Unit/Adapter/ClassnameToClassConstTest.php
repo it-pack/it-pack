@@ -55,7 +55,7 @@ final class ClassnameToClassConstTest extends Unit
         $this->assertFalse(new ClassnameToClassConst()->supports($group));
     }
 
-    public function testBuildRewritesToShortClassConst(): void
+    public function testBuildRewritesToFullyQualifiedClassConst(): void
     {
         $group = $this->group($this->lit('App\\Foo\\Bar', true, 5));
         $artifact = new ClassnameToClassConst()->build($group);
@@ -66,7 +66,7 @@ final class ClassnameToClassConstTest extends Unit
         foreach ($artifact->replacements as $r) {
             $byNeedle[$r->needle] = $r->replacement;
         }
-        $this->assertSame('Bar::class', $byNeedle["'App\\Foo\\Bar'"]);
+        $this->assertSame('\App\Foo\Bar::class', $byNeedle["'App\\Foo\\Bar'"]);
     }
 
     public function testBuildEmptyReturnsNoop(): void

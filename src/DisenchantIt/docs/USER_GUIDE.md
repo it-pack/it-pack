@@ -247,9 +247,21 @@ with `V_`). The mapping is stable across runs:
 | `'json'` | `JSON` |
 | `'123abc'` | `V_123ABC` |
 
-> Name collisions are resolved at placement time (a class that already declares
-> a same-named constant is left untouched), and in the SemConv registry a
-> differing-value collision is a **hard error** (§8.4).
+SDK consumers can pass `namePolicy` and `dictionary` to either
+`DisenchanterFactory::create()` or `createWithScope()`. A dictionary mapping
+overrides the generated name for a matching literal; the policy then applies
+casing followed by its prefix and suffix. Dictionary misses use the generated
+name. The final constant identifier is validated. `UpperSnake` and `LowerSnake`
+change case; they do not split camelCase or otherwise insert underscores.
+
+These controls apply to detected names and class-constant promotion, not to
+the independently named flag-set or backed-enum targets. To select only the
+class-constant fallback, pass `flagSets: false, backedEnums: false`. A collision
+between different planned constant values is rejected during rewrite, including
+dry runs; this is not a guarantee of complete collision detection across
+namespaces, inheritance, traits, or generated types. Review changes and run the
+target project's checks before accepting a rewrite. In the SemConv registry a
+differing-value collision is a **hard error** (§8.4).
 
 ### 5.4 Magic numbers (numeric literals)
 

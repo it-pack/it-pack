@@ -31,6 +31,7 @@ final class Phase4StringCoverageTest extends Unit
 
     // --- S4.1: heredoc / nowdoc coverage ---
 
+    /** @noinspection SqlNoDataSourceInspection */
     public function testHeredocBodyDetectedWithSqlSubkind(): void
     {
         $code = <<<'PHP'
@@ -53,6 +54,7 @@ final class Phase4StringCoverageTest extends Unit
         $this->assertGreaterThan($lit->line, $lit->endLine, 'heredoc spans multiple lines');
     }
 
+    /** @noinspection SqlNoDataSourceInspection */
     public function testHeredocWithInterpolationIsSkipped(): void
     {
         $code = <<<'PHP'
@@ -79,6 +81,7 @@ final class Phase4StringCoverageTest extends Unit
         $this->assertCount(0, $this->strings($this->scan($code)));
     }
 
+    /** @noinspection SqlNoDataSourceInspection */
     public function testEndToEndHeredocPromotedToConstant(): void
     {
         $disenchanter = DisenchanterFactory::create()->build();
@@ -158,6 +161,8 @@ final class Phase4StringCoverageTest extends Unit
         $code = <<<'PHP'
             <?php
             declare(strict_types=1);
+            namespace Consumer;
+            use Other\Bar;
             final class C {
                 public function f(): void {
                     $x = 'App\Foo\Bar';
@@ -168,13 +173,93 @@ final class Phase4StringCoverageTest extends Unit
 
         $rewritten = $disenchanter->rewrite($code);
 
-        $this->assertStringContainsString('$x = Bar::class;', $rewritten);
-        $this->assertStringContainsString('$y = Bar::class;', $rewritten);
+        $this->assertStringContainsString('$x = \App\Foo\Bar::class;', $rewritten);
+        $this->assertStringContainsString('$y = \App\Foo\Bar::class;', $rewritten);
         $this->assertStringNotContainsString("'App\\Foo\\Bar'", $rewritten);
 
         // No constant declaration: `::class` is engine-provided.
         $this->assertStringNotContainsString('const', $rewritten);
 
+        $this->assertSame($rewritten, $disenchanter->rewrite($rewritten));
+    }
+
+    public function testMultilineFqcnTokensAreConvertedAndIdempotent(): void
+    {
+        $disenchanter = DisenchanterFactory::create(convertFqcnToClassConst: true)->build();
+        $code = <<<'PHP'
+            <?php
+            namespace Consumer;
+            final class C {
+                public function f(): void {
+                    $x = <<<'NAME'
+            App\Foo\Bar
+            NAME;
+                    $y = <<<NAME
+            App\\Foo\\Bar
+            NAME;
+                    $z = 'App\Foo\Bar';
+                }
+            }
+            PHP;
+        $expected = <<<'PHP'
+            <?php
+            namespace Consumer;
+            final class C {
+                public function f(): void {
+                    $x = \App\Foo\Bar::class;
+                    $y = \App\Foo\Bar::class;
+                    $z = \App\Foo\Bar::class;
+                }
+            }
+            PHP;
+
+        $rewritten = $disenchanter->rewrite($code);
+
+        $this->assertSame($expected, $rewritten);
+        $this->assertSame($rewritten, $disenchanter->rewrite($rewritten));
+    }
+
+    public function testNowdocWithTrailingNewlineIsNotConvertedToClassConst(): void
+    {
+        $disenchanter = DisenchanterFactory::create(convertFqcnToClassConst: true)->build();
+        $code = <<<'PHP'
+            <?php
+            final class C {
+                public function f(): void {
+                    $x = <<<'NAME'
+            App\Foo\Bar
+
+            NAME;
+                    $y = <<<'NAME'
+            App\Foo\Bar
+
+            NAME;
+                    $valid = 'App\Foo\Bar';
+                    $other = 'App\Foo\Bar';
+                }
+            }
+            PHP;
+        $expected = <<<'PHP'
+            <?php
+            final class C {
+                public function f(): void {
+                    $x = <<<'NAME'
+            App\Foo\Bar
+
+            NAME;
+                    $y = <<<'NAME'
+            App\Foo\Bar
+
+            NAME;
+                    $valid = \App\Foo\Bar::class;
+                    $other = \App\Foo\Bar::class;
+                }
+            }
+            PHP;
+
+        $rewritten = $disenchanter->rewrite($code);
+
+        $this->assertSame($expected, $rewritten);
         $this->assertSame($rewritten, $disenchanter->rewrite($rewritten));
     }
 

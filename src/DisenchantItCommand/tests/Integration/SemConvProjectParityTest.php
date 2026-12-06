@@ -1,0 +1,140 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Integration;
+
+use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
+use ItPack\ConfigureIt\Core\ConfigurationPipeline;
+use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
+use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
+use ItPack\DisenchantItCommand\Adapter\PhpSyntaxVerifier;
+use ItPack\DisenchantItCommand\Adapter\SourceReader;
+use ItPack\DisenchantItCommand\Command\Report\ResultFactory;
+use ItPack\DisenchantItCommand\Command\Report\Status;
+use ItPack\DisenchantItCommand\Command\Request\CommandName;
+use ItPack\DisenchantItCommand\Command\Request\Request;
+use ItPack\DisenchantItCommand\Command\UseCase\CheckUseCase;
+use ItPack\DisenchantItCommand\Command\UseCase\FixUseCase;
+use ItPack\DisenchantItCommand\Contract\SourceLimits;
+use ItPack\DisenchantItCommand\Contract\SyntaxVerifierInterface;
+use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
+use ItPack\DisenchantItCommand\Factory\ProductionSourceDiscovery;
+use ItPack\DisenchantItCommand\Factory\ScopeConfigurationFactory;
+use JsonSchema\Validator;
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\TestCase;
+use Tests\Support\ConsoleProcess;
+
+#[CoversNothing]
+final class SemConvProjectParityTest extends TestCase
+{
+    public function testMultiFilePreviewMatchesAppliedBytesAndSecondPassIsClean(): void
+    {
+        $root = sys_get_temp_dir() . '/semconv-project-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        mkdir($root . '/app');
+        mkdir($root . '/generated');
+        $original = [
+            'app/First.php' => "<?php\nclass First {\n public function value(): string { return 'shared_token'; }\n}\n",
+            'app/Second.php' => "<?php\nclass Second {\n public function shared(): string { return 'shared_token'; }\n"
+                . " public function other(): string { return 'other_token'; }\n}\n",
+            'app/Unchanged.php' => "<?php\nclass Unchanged {}\n",
+            'generated/registry.php' => "<?php\nnamespace Generated;\ninterface SemConv {\n"
+                . " public const string KEEP = 'preserved';\n}\n",
+            'disenchant.json' => '{"version":1,"paths":["app"],"verification":{"syntax":true},'
+                . '"semconv":{"enabled":true,"path":"generated/registry.php"}}',
+        ];
+        foreach ($original as $path => $content) {
+            file_put_contents($root . '/' . $path, $content);
+        }
+
+        try {
+            $capture = new class () implements SyntaxVerifierInterface {
+                /** @var list<string> */
+                public array $proposals = [];
+
+                public function isSyntaxValid(string $content): bool
+                {
+                    $this->proposals[] = $content;
+
+                    return new PhpSyntaxVerifier()->isSyntaxValid($content);
+                }
+            };
+            $resolver = new ConfigurationResolver(
+                new ConfigurationJsonDecoder(new Validator()),
+                new ConfigurationDocumentFactory(),
+                new ConfigurationPipeline(),
+            );
+            $arguments = [
+                $resolver, ProductionSourceDiscovery::factory(), new SourceReader($root), new DisenchanterFactory(),
+                $root, $root, new ResultFactory('text'), new ScopeConfigurationFactory(), [], new SourceLimits(),
+                $capture,
+            ];
+            $check = new CheckUseCase(...$arguments)(new Request(CommandName::Check, config: 'disenchant.json'));
+            self::assertSame(Status::Success, $check->status);
+            $checkBytes = $capture->proposals;
+            self::assertCount(3, $checkBytes);
+            $capture->proposals = [];
+            $dry = new FixUseCase(...$arguments)(
+                new Request(CommandName::Fix, config: 'disenchant.json', dryRun: true),
+            );
+            self::assertSame(Status::Success, $dry->status);
+            self::assertSame($checkBytes, $capture->proposals);
+
+            [$checkExit, $checkOutput, $checkError] = ConsoleProcess::run($root, 'check', '--config=disenchant.json');
+            self::assertSame(1, $checkExit, $checkError);
+            self::assertStringContainsString('changes: 3', $checkOutput);
+            [$dryExit, $dryOutput, $dryError] = ConsoleProcess::run(
+                $root,
+                'fix',
+                '--dry-run',
+                '--config=disenchant.json',
+            );
+            self::assertSame(1, $dryExit, $dryError);
+            self::assertStringContainsString('changes: 3', $dryOutput);
+            self::assertStringContainsString('applied: 0', $dryOutput);
+            foreach ($original as $path => $content) {
+                self::assertSame($content, file_get_contents($root . '/' . $path), $path);
+            }
+
+            [$exit, $output, $error] = ConsoleProcess::run($root, 'fix', '--config=disenchant.json');
+            self::assertSame(0, $exit, $error);
+            self::assertStringContainsString('applied: 3', $output);
+            $written = [];
+            foreach (['app/First.php' => 'class First', 'app/Second.php' => 'class Second',
+                'generated/registry.php' => 'interface SemConv'] as $path => $marker) {
+                $matching = array_values(array_filter(
+                    $checkBytes,
+                    static fn (string $content): bool => str_contains($content, $marker),
+                ));
+                self::assertCount(1, $matching, $path);
+                $written[$path] = file_get_contents($root . '/' . $path);
+                self::assertSame($matching[0], $written[$path], $path);
+            }
+            $registry = (string) file_get_contents($root . '/generated/registry.php');
+            self::assertStringContainsString("KEEP = 'preserved'", $registry);
+            self::assertSame(1, substr_count($registry, 'const string SHARED_TOKEN'));
+            self::assertStringContainsString("OTHER_TOKEN = 'other_token'", $registry);
+            self::assertSame($original['app/Unchanged.php'], file_get_contents($root . '/app/Unchanged.php'));
+            self::assertSame($original['disenchant.json'], file_get_contents($root . '/disenchant.json'));
+
+            [$secondExit, $secondOutput, $secondError] = ConsoleProcess::run($root, 'fix', '--config=disenchant.json');
+            self::assertSame(0, $secondExit, $secondError);
+            self::assertStringContainsString('changes: 0', $secondOutput);
+            [$cleanExit, $cleanOutput, $cleanError] = ConsoleProcess::run($root, 'check', '--config=disenchant.json');
+            self::assertSame(0, $cleanExit, $cleanError);
+            self::assertStringContainsString('changes: 0', $cleanOutput);
+            foreach ($written as $path => $content) {
+                self::assertSame($content, file_get_contents($root . '/' . $path), $path);
+            }
+        } finally {
+            foreach (array_keys($original) as $path) {
+                unlink($root . '/' . $path);
+            }
+            rmdir($root . '/app');
+            rmdir($root . '/generated');
+            rmdir($root);
+        }
+    }
+}

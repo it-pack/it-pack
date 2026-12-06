@@ -103,7 +103,7 @@ final readonly class DisenchanterFactory implements DisenchanterFactoryInterface
                 $flagSets,
                 $backedEnums,
             ),
-            new LineBasedRewriter(),
+            new LineBasedRewriter($parser),
             new SemConvCollector($semconvConfig, $semconvStore, $parser),
             new SemConvAliasRewriter($semconvConfig, $parser),
             new ClosedSetDetector(),
