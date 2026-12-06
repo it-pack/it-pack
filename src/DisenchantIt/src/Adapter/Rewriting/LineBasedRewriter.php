@@ -8,15 +8,18 @@ use ItPack\DisenchantIt\Adapter\PhpIdentifierPattern;
 use ItPack\DisenchantIt\Contract\Rewriting\RewriterInterface;
 use ItPack\DisenchantIt\Exception\AmbiguousClassNameException;
 use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
+use ItPack\DisenchantIt\Exception\ParseFailureException;
 use ItPack\DisenchantIt\Exception\ReplacementMismatchException;
 use ItPack\DisenchantIt\Exception\TypeNameCollisionException;
 use ItPack\DisenchantIt\Exception\UnsafeInsertionException;
 use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifactInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\InsertionInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\ReplacementInterface;
+use PhpParser\Error as ParserError;
 use PhpParser\Node\Stmt\GroupUse;
 use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Node\Stmt\Use_;
+use PhpParser\Parser;
 use PhpParser\ParserFactory;
 use PhpToken;
 
@@ -39,6 +42,10 @@ use PhpToken;
  */
 final class LineBasedRewriter implements RewriterInterface
 {
+    public function __construct(private ?Parser $parser = null)
+    {
+    }
+
     /**
      * @param list<PromotionArtifactInterface> $items
      */
@@ -331,8 +338,12 @@ final class LineBasedRewriter implements RewriterInterface
      */
     private function importedTypeNames(array $lines): array
     {
-        $parser = new ParserFactory()->createForNewestSupportedVersion();
-        $statements = $parser->parse(implode("\n", $lines)) ?? [];
+        $this->parser ??= new ParserFactory()->createForNewestSupportedVersion();
+        try {
+            $statements = $this->parser->parse(implode("\n", $lines)) ?? [];
+        } catch (ParserError $error) {
+            throw new ParseFailureException($error->getCode(), $error);
+        }
         $names = [];
         foreach ($statements as $statement) {
             $scope = $statement instanceof Namespace_ ? $statement->stmts : [$statement];

@@ -44,7 +44,7 @@ final readonly class ContentClassifier implements ContentClassifierInterface
         // At least one namespace separator, and every segment identifier-shaped
         // (`App\Foo\Bar`, `App\Foo\Bar\Baz`). A bare `Foo` is not a FQCN.
         /** @phpstan-ignore-next-line */
-        return (bool) preg_match('#^[A-Za-z_][A-Za-z0-9_]*(\\\\[A-Za-z_][A-Za-z0-9_]*)+$#', $value);
+        return (bool) preg_match('#^[A-Za-z_][A-Za-z0-9_]*(\\\\[A-Za-z_][A-Za-z0-9_]*)+\z#', $value);
     }
 
     private function classifyString(string $value): LiteralSubkind

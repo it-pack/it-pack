@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ItPack\DisenchantIt\Tests\Unit;
+namespace ItPack\DisenchantIt\Tests\Unit\Adapter;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Detection\ContentClassifier;
@@ -24,6 +24,13 @@ final class ContentClassifierTest extends Unit
         $this->classifier = new ContentClassifier();
     }
 
+    public function testClassNameMustNotEndWithNewline(): void
+    {
+        $this->assertTrue($this->classifier->isClassNameString('App\\Example'));
+        $this->assertFalse($this->classifier->isClassNameString("App\\Example\n"));
+    }
+
+    /** @noinspection SqlNoDataSourceInspection */
     public function stringCases(): iterable
     {
         yield 'absolute url' => ['https://example.com/path', LiteralSubkind::Url];

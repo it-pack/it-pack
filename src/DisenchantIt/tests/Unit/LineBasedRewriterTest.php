@@ -8,6 +8,7 @@ use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Rewriting\LineBasedRewriter;
 use ItPack\DisenchantIt\Exception\AmbiguousClassNameException;
 use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
+use ItPack\DisenchantIt\Exception\ParseFailureException;
 use ItPack\DisenchantIt\Exception\ReplacementMismatchException;
 use ItPack\DisenchantIt\Exception\TypeNameCollisionException;
 use ItPack\DisenchantIt\Exception\UnsafeInsertionException;
@@ -15,6 +16,8 @@ use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifact;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Insertion;
 use ItPack\DisenchantIt\ValueObject\Rewrite\Replacement;
 use ItPack\DisenchantIt\ValueObject\Rewrite\TargetKind;
+use PhpParser\Error as ParserError;
+use PhpParser\Parser;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 #[CoversClass(LineBasedRewriter::class)]
@@ -502,6 +505,31 @@ final class LineBasedRewriterTest extends Unit
 
         $this->assertStringContainsString('enum Status : string', $result);
         $this->assertGreaterThan(strpos($result, 'class C'), strpos($result, 'enum Status'));
+    }
+
+    /** @dataProvider dryRunModes */
+    public function testInvalidSourceProducesParseFailure(bool $dryRun): void
+    {
+        $code = "<?php\nclass C {}\nfunction broken( {";
+        $artifact = $this->artifact([new Insertion('C', ['enum Status: string {}'], true)]);
+
+        try {
+            new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
+            $this->fail('Invalid source must be rejected.');
+        } catch (ParseFailureException $exception) {
+            $this->assertSame('Source could not be parsed into an AST.', $exception->getMessage());
+            $this->assertInstanceOf(ParserError::class, $exception->getPrevious());
+        }
+    }
+
+    public function testInjectedParserIsUsedOnlyForTopLevelInsertion(): void
+    {
+        $parser = $this->createMock(Parser::class);
+        $parser->expects($this->once())->method('parse')->willReturn([]);
+        $rewriter = new LineBasedRewriter($parser);
+        $code = "<?php\nclass C\n{\n}";
+        $rewriter->rewrite($code, [$this->artifact([new Insertion('C', ["    private const X = 'x';"])])]);
+        $rewriter->rewrite($code, [$this->artifact([new Insertion('C', ['enum Status: string {}'], true)])]);
     }
 
     public function testTopLevelEnumInsertionAfterSingleLineClass(): void
