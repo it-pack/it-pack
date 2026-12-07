@@ -162,22 +162,111 @@ final class FixUseCase implements UseCaseInterface
         array $proposed,
         ?array $registry,
     ): array {
+        $failure = $this->destinationsUnchanged($sources, $proposed);
+        if ($failure !== null) {
+            return $this->outcome([], $failure, $failure === DiagnosticCode::Interrupted);
+        }
+        return $this->applyDestinations($sources, $proposed, $registry);
+    }
+
+    /**
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array<string, string> $proposed
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}
+     */
+    private function applyDestinations(array $sources, array $proposed, ?array $registry): array
+    {
         $applied = [];
         foreach ($proposed as $relativePath => $rewritten) {
             if ($this->interrupted()) {
                 return $this->outcome($applied, DiagnosticCode::Interrupted, true);
             }
-            if (!$this->unchangedRegistryIsValid($registry, $proposed)) {
-                return $this->outcome($applied, DiagnosticCode::ApplyCheckFailed, false);
-            }
-            $failure = $this->applyDestination($relativePath, $rewritten, $sources);
+            $failure = $this->applyGuardedDestination($relativePath, $rewritten, $sources, $registry);
             if ($failure instanceof DiagnosticCode) {
                 return $this->outcome($applied, $failure, false);
             }
             $applied[$relativePath] = true;
+            if (!$this->captureWrittenRegistry($registry, $relativePath, $rewritten)) {
+                return $this->outcome($applied, DiagnosticCode::ApplyCheckFailed, false);
+            }
         }
 
         return $this->outcome($applied, null, false);
+    }
+
+    /**
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     */
+    private function applyGuardedDestination(
+        string $path,
+        string $bytes,
+        array $sources,
+        ?array $registry,
+    ): ?DiagnosticCode {
+        if ($path !== ($registry['path'] ?? null) && !$this->registryIsValid($registry)) {
+            return DiagnosticCode::ApplyCheckFailed;
+        }
+        return $this->applyDestination($path, $bytes, $sources);
+    }
+
+    /** @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry */
+    private function captureWrittenRegistry(?array &$registry, string $path, string $bytes): bool
+    {
+        if ($registry === null || $path !== $registry['path']) {
+            return true;
+        }
+        $registry['snapshot'] = $this->writtenRegistrySnapshot($path, $bytes);
+        return $registry['snapshot'] !== null;
+    }
+
+    /**
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array<string, string> $proposed
+     */
+    private function destinationsUnchanged(array $sources, array $proposed): ?DiagnosticCode
+    {
+        foreach ($proposed as $path => $_) {
+            if ($this->interrupted()) {
+                return DiagnosticCode::Interrupted;
+            }
+            if (!$this->destinationUnchanged($path, $sources)) {
+                return $this->preflightFailure();
+            }
+        }
+        return null;
+    }
+
+    private function preflightFailure(): DiagnosticCode
+    {
+        return $this->interrupted() ? DiagnosticCode::Interrupted : DiagnosticCode::ApplyCheckFailed;
+    }
+
+    /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources */
+    private function destinationUnchanged(string $path, array $sources): bool
+    {
+        try {
+            if (!isset($sources[$path])) {
+                return $this->safeMissingRegistry($path);
+            }
+            $this->reader->assertUnchanged($path, $sources[$path], $this->limits->maxFileBytes);
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /** @return array{content: string, fingerprint: string, device: int, inode: int, mode: int}|null */
+    private function writtenRegistrySnapshot(string $path, string $bytes): ?array
+    {
+        try {
+            $snapshots = $this->reader->read([$path], $this->limits->maxFileBytes, $this->limits->maxFileBytes);
+            $snapshot = $snapshots[$path];
+            return $snapshot['content'] === $bytes ? $snapshot : null;
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources */
@@ -190,12 +279,14 @@ final class FixUseCase implements UseCaseInterface
 
     /**
      * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
-     * @param array<string, string> $proposed
      */
-    private function unchangedRegistryIsValid(?array $registry, array $proposed): bool
+    private function registryIsValid(?array $registry): bool
     {
-        if ($registry === null || $registry['snapshot'] === null || isset($proposed[$registry['path']])) {
+        if ($registry === null) {
             return true;
+        }
+        if ($registry['snapshot'] === null) {
+            return false;
         }
         try {
             $this->reader->assertUnchanged(

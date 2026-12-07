@@ -259,10 +259,18 @@ final class RegistryApplicationFailureTest extends TestCase
         yield 'registry before staging' => ['generated/registry.php', 1, []];
         yield 'registry after staging' => ['generated/registry.php', 2, []];
         yield 'registry inode replaced with identical bytes' => ['generated/registry.php', 2, [], 'inode'];
-        yield 'first source before staging' => ['a.php', 1, ['generated/registry.php']];
-        yield 'first source after staging' => ['a.php', 2, ['generated/registry.php']];
-        yield 'later source before staging' => ['b.php', 1, ['generated/registry.php', 'a.php']];
-        yield 'later source after staging' => ['b.php', 2, ['generated/registry.php', 'a.php']];
+        yield 'written registry changes before first source' => [
+            'generated/registry.php', 4, ['generated/registry.php'],
+        ];
+        yield 'written registry changes before later source' => [
+            'generated/registry.php', 5, ['generated/registry.php', 'a.php'],
+        ];
+        yield 'first source preflight' => ['a.php', 1, []];
+        yield 'first source before staging' => ['a.php', 2, ['generated/registry.php']];
+        yield 'first source after staging' => ['a.php', 3, ['generated/registry.php']];
+        yield 'later source preflight' => ['b.php', 1, []];
+        yield 'later source before staging' => ['b.php', 2, ['generated/registry.php', 'a.php']];
+        yield 'later source after staging' => ['b.php', 3, ['generated/registry.php', 'a.php']];
     }
 
     /** @param list<string> $applied */
@@ -358,7 +366,7 @@ final class RegistryApplicationFailureTest extends TestCase
             }, $result->changes);
             sort($plannedPaths);
             self::assertSame(['a.php', 'b.php', 'generated/registry.php'], $plannedPaths);
-            if (in_array('generated/registry.php', $applied, true)) {
+            if ($changedPath !== 'generated/registry.php' && in_array('generated/registry.php', $applied, true)) {
                 self::assertStringContainsString(
                     'MAGIC_VALUE',
                     (string) file_get_contents($root . '/generated/registry.php'),
@@ -445,12 +453,12 @@ final class RegistryApplicationFailureTest extends TestCase
                     if ($position === 'staging' && $registryChecks === 1) {
                         rename($root . '/generated', $root . '/moved');
                     }
-                    if ($position === 'registry' && $registryChecks === 2) {
+                    if ($position === 'registry' && $registryChecks === 3) {
                         $files = glob($root . '/generated/.disenchant-*');
                         $stagedAtFailure = $files !== false && count($files) === 1;
                         throw new RuntimeException('registry changed');
                     }
-                    if ($position === 'replacement' && $registryChecks === 2) {
+                    if ($position === 'replacement' && $registryChecks === 3) {
                         $files = glob($root . '/generated/.disenchant-*');
                         $stagedAtFailure = $files !== false && count($files) === 1;
                         rename($root . '/generated/registry.php', $root . '/generated/original.php');
@@ -459,7 +467,7 @@ final class RegistryApplicationFailureTest extends TestCase
                 }
                 $sourcePath = $position === 'first-source-replacement' ? 'a.php' : 'b.php';
                 if (in_array($position, ['source', 'source-replacement', 'first-source-replacement'], true)
-                    && $path === $sourcePath && ++$sourceChecks === 2) {
+                    && $path === $sourcePath && ++$sourceChecks === 3) {
                     $files = glob($root . '/.disenchant-*');
                     $stagedAtFailure = $files !== false && count($files) === 1;
                     if ($position === 'source') {
@@ -541,18 +549,22 @@ final class RegistryApplicationFailureTest extends TestCase
         }
     }
 
-    /** @return iterable<string, array{bool, bool}> */
+    /** @return iterable<string, array{bool, bool}|array{bool, bool, string}> */
     public static function applicationFailures(): iterable
     {
         yield 'new registry destination appears' => [false, false];
         yield 'existing registry changes' => [true, false];
         yield 'new registry applied before source failure' => [false, true];
         yield 'existing registry applied before source failure' => [true, true];
+        yield 'new registry changes before source' => [false, true, 'registry'];
+        yield 'existing registry changes before source' => [true, true, 'registry'];
+        yield 'new registry readback fails' => [false, true, 'readback'];
+        yield 'existing registry readback fails' => [true, true, 'readback'];
     }
 
     #[DataProvider('applicationFailures')]
     #[CodeceptionDataProvider('applicationFailures')]
-    public function testRegistryApplicationFailures(bool $existing, bool $failSource): void
+    public function testRegistryApplicationFailures(bool $existing, bool $failSource, string $failure = 'source'): void
     {
         $root = sys_get_temp_dir() . '/disenchant-registry-failure-' . bin2hex(random_bytes(8));
         mkdir($root);
@@ -574,9 +586,26 @@ final class RegistryApplicationFailureTest extends TestCase
         $factory->method('build')->willReturn($discovery);
         $actualReader = new SourceReader($root);
         $reader = self::createStub(SourceReaderInterface::class);
-        $reader->method('read')->willReturnCallback($actualReader->read(...));
+        $reader->method('read')->willReturnCallback(
+            static function (array $paths, int $fileLimit, int $totalLimit) use (
+                $actualReader,
+                $root,
+                $failure,
+            ): array {
+                if ($failure === 'readback' && $paths === ['registry.php']
+                    && str_contains((string) @file_get_contents($root . '/registry.php'), 'MAGIC_VALUE')) {
+                    throw new RuntimeException('readback failure');
+                }
+                $selected = $paths === ['registry.php'] ? ['registry.php'] : ['sample.php'];
+                return $actualReader->read($selected, $fileLimit, $totalLimit);
+            },
+        );
         $sourceChecks = 0;
-        $check = static function (string $path) use ($root, $existing, $failSource, &$sourceChecks): void {
+        $check = static function (string $path) use ($root, $existing, $failSource, $failure, &$sourceChecks): void {
+            if ($failure === 'registry' && $path === 'registry.php'
+                && str_contains((string) @file_get_contents($root . '/registry.php'), 'MAGIC_VALUE')) {
+                throw new RuntimeException('registry changed');
+            }
             if ($path === 'sample.php') {
                 ++$sourceChecks;
             }
@@ -586,7 +615,7 @@ final class RegistryApplicationFailureTest extends TestCase
                     throw new RuntimeException('sensitive failure');
                 }
             }
-            if ($failSource && $path === 'sample.php' && ($existing || $sourceChecks > 1)) {
+            if ($failSource && $path === 'sample.php' && $sourceChecks > ($existing ? 1 : 2)) {
                 throw new RuntimeException('sensitive failure');
             }
         };

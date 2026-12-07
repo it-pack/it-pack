@@ -175,10 +175,12 @@ rewritten code. The CLI does not modify or validate project autoload configurati
 New registry files use the process umask; existing file permissions are preserved by
 guarded replacement. Creating a new registry requires hard-link support in its parent
 filesystem. Multi-file application is not atomic; see recovery guidance below.
-An existing registry that the plan does not change is rechecked before each source
-write. A registry already written by the same run is not rechecked before later
-source writes; these checks do not provide race-free containment.
-The command requires SDK `^1.3.6` and CommandIt `^1.1`. Older SDK releases lack
+Planned destinations are rechecked before application. An unchanged registry and a
+registry written by the same run are rechecked before each source write. If the
+written registry cannot be read back or does not match the proposal, application
+stops and reports the registry as applied. These checks do not provide race-free
+containment.
+The command requires SDK `^1.3.7` and CommandIt `^1.1`. Older SDK releases lack
 some rewrite and collision safeguards; do not lower the SDK constraint without
 independently verifying those behaviors. A local path dependency alone does not
 establish compatibility with the published SDK or command package. An isolated

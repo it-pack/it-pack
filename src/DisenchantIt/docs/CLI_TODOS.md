@@ -1201,6 +1201,14 @@ and verifies the executable's default explanation.
 | SemConv registry and source aliases                              | Implemented                     | In-memory planning and guarded registry-first application pass local and targeted SDK 1.3.6 integration tests. Detection still rejects SemConv.                            |
 | Partial-write recovery                                           | Documented and partially tested | `RegistryApplicationFailureTest` covers destination changes and source failure after registry application; other filesystem failures remain to be tested.                  |
 
+**Inventory blocker (2026-12-07):** Installed `goaop/parser-reflection` 5.2.1
+registers a Composer autoload file that initializes its process-global reflection
+engine and locator. A supplied-AST metadata seam avoids the engine cache for those
+calls, but does not prevent this bootstrap side effect or provide a complete bounded
+inventory. The approved Phase 5 plan requires no global interference; inventory and
+dependent naming and collision-safety work remain blocked pending a safe integration
+or an explicit change to that requirement. The Phase 5 gate remains open.
+
 **Earlier verification (2026-12-05):** CLI and SDK test suites passed against the local SDK
 path repository. The CLI's style, static analysis, architecture, complexity and
 line-length checks pass. CLI unit statement coverage is 91.82% (required 95%); SDK

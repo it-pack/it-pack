@@ -51,7 +51,7 @@ final class NewRegistryParityTest extends TestCase
         $reader->method('read')->willReturnCallback(
             static fn (array $paths): array => in_array('sample.php', $paths, true)
                 ? ['sample.php' => ['content' => $source, 'fingerprint' => 'source', 'mode' => 0o100644]]
-                : [],
+                : new \ItPack\DisenchantItCommand\Adapter\SourceReader($root)->read(['registry.php'], 1048576, 1048576),
         );
         $verified = [];
         $verifier = self::createStub(SyntaxVerifierInterface::class);
