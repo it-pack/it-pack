@@ -7,6 +7,7 @@ namespace ItPack\DisenchantIt\Tests\Unit\Factory;
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Naming\DictionaryNameResolver;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
+use ItPack\DisenchantIt\Exception\MixedConstantGroupException;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use ItPack\DisenchantIt\ValueObject\Naming\NameCasing;
 use ItPack\DisenchantIt\ValueObject\Naming\NamePolicy;
@@ -125,5 +126,63 @@ final class DisenchanterFactoryTest extends Unit
         self::assertStringContainsString('self::STATE_ENABLED', $rewritten);
         self::assertStringContainsString("return 'ignored';", $rewritten);
         self::assertStringNotContainsString('STATE_EXCLUDED', $rewritten);
+    }
+
+    /** @dataProvider promotionOptions */
+    public function testPromotionOptionsHaveDefaultFactoryParity(bool $flags, bool $enums): void
+    {
+        $code = <<<'PHP'
+            <?php
+            final class Widget
+            {
+                public function permissions(): int
+                {
+                    $mode = 2 | 4 | 8;
+                    return $mode;
+                }
+            }
+            PHP;
+        $default = DisenchanterFactory::create(flagSets: $flags, backedEnums: $enums)->build();
+        $scoped = DisenchanterFactory::createWithScope(
+            DisenchantScope::default(),
+            flagSets: $flags,
+            backedEnums: $enums,
+        )->build();
+
+        self::assertEquals($default->detect($code, 'src/Widget.php'), $scoped->detect($code, 'src/Widget.php'));
+        self::assertSame($code, $default->rewrite($code, 1, 'tests/Widget.php'));
+        self::assertSame($code, $scoped->rewrite($code, 1, 'tests/Widget.php'));
+
+        if ($flags) {
+            $rewritten = $default->rewrite($code, 1, 'src/Widget.php');
+            self::assertStringContainsString('self::Mode2 | self::Mode4 | self::Mode8', $rewritten);
+            self::assertSame($rewritten, $scoped->rewrite($code, 1, 'src/Widget.php'));
+            self::assertSame($rewritten, $default->rewrite($rewritten, 1, 'src/Widget.php'));
+
+            return;
+        }
+
+        if ($enums) {
+            $rewritten = $default->rewrite($code, 1, 'src/Widget.php');
+            self::assertStringContainsString('Mode::V2->value | Mode::V4->value | Mode::V8->value', $rewritten);
+            self::assertSame($rewritten, $scoped->rewrite($code, 1, 'src/Widget.php'));
+            self::assertSame($rewritten, $scoped->rewrite($rewritten, 1, 'src/Widget.php'));
+
+            return;
+        }
+
+        foreach ([$default, $scoped] as $disenchanter) {
+            try {
+                $disenchanter->rewrite($code, 1, 'src/Widget.php');
+                self::fail('A heterogeneous group must not fall back to one class constant.');
+            } catch (MixedConstantGroupException) {
+                self::assertTrue(true);
+            }
+        }
+    }
+
+    public static function promotionOptions(): array
+    {
+        return [[true, true], [true, false], [false, true], [false, false]];
     }
 }

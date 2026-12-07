@@ -260,7 +260,10 @@ final class SemConvParityConsoleTest extends TestCase
         ];
     }
 
-    public function testSourceRegistryDestinationConflictDoesNotWrite(): void
+    /** @param list<string> $arguments */
+    #[DataProvider('registryOperations')]
+    #[CodeceptionDataProvider('registryOperations')]
+    public function testSourceRegistryDestinationConflictDoesNotWrite(array $arguments): void
     {
         $source = "<?php\nnamespace Generated;\ninterface SemConv {}\n";
         file_put_contents($this->root . '/sample.php', $source);
@@ -268,10 +271,61 @@ final class SemConvParityConsoleTest extends TestCase
             $this->root . '/disenchant.json',
             '{"version":1,"semconv":{"enabled":true,"path":"sample.php"}}',
         );
-        [$exit] = $this->runCommand('fix');
+        [$exit] = $this->runCommand(...$arguments);
         self::assertSame(3, $exit);
         self::assertSame($source, file_get_contents($this->root . '/sample.php'));
         self::assertSame([], glob($this->root . '/.disenchant-*'));
+    }
+
+    public function testExistingAliasAndNewEntryWithConfigurationRelativeRegistry(): void
+    {
+        mkdir($this->root . '/config');
+        mkdir($this->root . '/config/registries');
+        $source = "<?php\nclass Example {\n"
+            . " private const string EXISTING = \\Generated\\SemConv::EXISTING;\n"
+            . " public function existing(): string { return self::EXISTING; }\n"
+            . " public function value(): string { return 'new_value'; }\n}\n";
+        $registry = "<?php\nnamespace Generated;\ninterface SemConv {\n"
+            . " public const string EXISTING = 'existing';\n public const string KEEP = 'preserved';\n}\n";
+        file_put_contents($this->root . '/sample.php', $source);
+        file_put_contents($this->root . '/config/registries/custom.php', $registry);
+        file_put_contents(
+            $this->root . '/config/disenchant.json',
+            '{"version":1,"semconv":{"enabled":true,"path":"registries/custom.php"}}',
+        );
+
+        [$checkExit, , $error] = ConsoleProcess::run(
+            $this->root,
+            'check',
+            '--config=config/disenchant.json',
+            'sample.php',
+        );
+        self::assertSame(1, $checkExit, $error);
+        self::assertSame($source, file_get_contents($this->root . '/sample.php'));
+        self::assertSame($registry, file_get_contents($this->root . '/config/registries/custom.php'));
+
+        [$exit, , $error] = ConsoleProcess::run($this->root, 'fix', '--config=config/disenchant.json', 'sample.php');
+        self::assertSame(0, $exit, $error);
+        $fixedSource = (string) file_get_contents($this->root . '/sample.php');
+        $fixedRegistry = (string) file_get_contents($this->root . '/config/registries/custom.php');
+        self::assertSame(1, substr_count($fixedSource, '\\Generated\\SemConv::EXISTING'));
+        self::assertStringContainsString('return self::EXISTING;', $fixedSource);
+        self::assertStringContainsString('\\Generated\\SemConv::NEW_VALUE', $fixedSource);
+        self::assertStringContainsString("EXISTING = 'existing'", $fixedRegistry);
+        self::assertStringContainsString("KEEP = 'preserved'", $fixedRegistry);
+        self::assertStringContainsString("NEW_VALUE = 'new_value'", $fixedRegistry);
+        self::assertFileDoesNotExist($this->root . '/registries/custom.php');
+
+        [$exit, $output, $error] = ConsoleProcess::run(
+            $this->root,
+            'fix',
+            '--config=config/disenchant.json',
+            'sample.php',
+        );
+        self::assertSame(0, $exit, $error);
+        self::assertStringContainsString('changes: 0', $output);
+        self::assertSame($fixedSource, file_get_contents($this->root . '/sample.php'));
+        self::assertSame($fixedRegistry, file_get_contents($this->root . '/config/registries/custom.php'));
     }
 
     public function testLaterCrossFileCollisionPreventsAllWrites(): void

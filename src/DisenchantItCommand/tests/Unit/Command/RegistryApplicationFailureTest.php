@@ -123,11 +123,12 @@ final class RegistryApplicationFailureTest extends TestCase
         }
     }
 
-    /** @return iterable<string, array{string, int, list<string>}> */
+    /** @return iterable<string, array{string, int, list<string>}|array{string, int, list<string>, string}> */
     public static function fingerprintFailures(): iterable
     {
         yield 'registry before staging' => ['generated/registry.php', 1, []];
         yield 'registry after staging' => ['generated/registry.php', 2, []];
+        yield 'registry inode replaced with identical bytes' => ['generated/registry.php', 2, [], 'inode'];
         yield 'first source before staging' => ['a.php', 1, ['generated/registry.php']];
         yield 'first source after staging' => ['a.php', 2, ['generated/registry.php']];
         yield 'later source before staging' => ['b.php', 1, ['generated/registry.php', 'a.php']];
@@ -141,6 +142,7 @@ final class RegistryApplicationFailureTest extends TestCase
         string $changedPath,
         int $failureCheck,
         array $applied,
+        string $mutation = 'content',
     ): void {
         $root = sys_get_temp_dir() . '/disenchant-fingerprint-' . bin2hex(random_bytes(8));
         mkdir($root);
@@ -169,11 +171,17 @@ final class RegistryApplicationFailureTest extends TestCase
             $root,
             $changedPath,
             $failureCheck,
+            $mutation,
             $actualReader,
             &$checks,
         ): void {
             if ($path === $changedPath && ++$checks === $failureCheck) {
-                file_put_contents($root . '/' . $path, 'concurrent change');
+                if ($mutation === 'inode') {
+                    rename($root . '/' . $path, $root . '/original-registry.php');
+                    file_put_contents($root . '/' . $path, self::REGISTRY);
+                } else {
+                    file_put_contents($root . '/' . $path, 'concurrent change');
+                }
             }
             self::assertIsString($snapshot['content']);
             self::assertIsString($snapshot['fingerprint']);
@@ -209,7 +217,10 @@ final class RegistryApplicationFailureTest extends TestCase
                 static fn (DiagnosticInterface $diagnostic): DiagnosticCode => $diagnostic->code,
                 $result->diagnostics,
             ));
-            self::assertSame('concurrent change', file_get_contents($root . '/' . $changedPath));
+            self::assertSame(
+                $mutation === 'inode' ? self::REGISTRY : 'concurrent change',
+                file_get_contents($root . '/' . $changedPath),
+            );
             $plannedPaths = array_map(static function (ChangeInterface $change): string {
                 self::assertInstanceOf(Change::class, $change);
 
@@ -235,6 +246,7 @@ final class RegistryApplicationFailureTest extends TestCase
             @unlink($root . '/a.php');
             @unlink($root . '/b.php');
             @unlink($root . '/generated/registry.php');
+            @unlink($root . '/original-registry.php');
             @rmdir($root . '/generated');
             @rmdir($root);
         }
@@ -246,6 +258,9 @@ final class RegistryApplicationFailureTest extends TestCase
         yield 'registry staging directory disappears' => ['staging', DiagnosticCode::ApplyTempFailed, []];
         yield 'registry changes after staging' => ['registry', DiagnosticCode::ApplyCheckFailed, []];
         yield 'registry replacement fails' => ['replacement', DiagnosticCode::ApplyRenameFailed, []];
+        yield 'first source replacement fails' => [
+            'first-source-replacement', DiagnosticCode::ApplyRenameFailed, ['generated/registry.php'],
+        ];
         yield 'later source changes after staging' => [
             'source', DiagnosticCode::ApplyCheckFailed, ['generated/registry.php', 'a.php'],
         ];
@@ -312,15 +327,16 @@ final class RegistryApplicationFailureTest extends TestCase
                         mkdir($root . '/generated/registry.php');
                     }
                 }
-                if (in_array($position, ['source', 'source-replacement'], true)
-                    && $path === 'b.php' && ++$sourceChecks === 2) {
+                $sourcePath = $position === 'first-source-replacement' ? 'a.php' : 'b.php';
+                if (in_array($position, ['source', 'source-replacement', 'first-source-replacement'], true)
+                    && $path === $sourcePath && ++$sourceChecks === 2) {
                     $files = glob($root . '/.disenchant-*');
                     $stagedAtFailure = $files !== false && count($files) === 1;
                     if ($position === 'source') {
                         throw new RuntimeException('source changed');
                     }
-                    rename($root . '/b.php', $root . '/original-b.php');
-                    mkdir($root . '/b.php');
+                    rename($root . '/' . $sourcePath, $root . '/original-' . $sourcePath);
+                    mkdir($root . '/' . $sourcePath);
                 }
             },
         );
@@ -360,8 +376,12 @@ final class RegistryApplicationFailureTest extends TestCase
             self::assertSame($position !== 'staging', $stagedAtFailure);
             $secondPath = $position === 'source-replacement' ? '/original-b.php' : '/b.php';
             self::assertSame($second, file_get_contents($root . $secondPath));
-            if (in_array($position, ['source', 'source-replacement'], true)) {
-                self::assertNotSame(self::SOURCE, file_get_contents($root . '/a.php'));
+            if (in_array($position, ['source', 'source-replacement', 'first-source-replacement'], true)) {
+                if ($position === 'first-source-replacement') {
+                    self::assertSame(self::SOURCE, file_get_contents($root . '/original-a.php'));
+                } else {
+                    self::assertNotSame(self::SOURCE, file_get_contents($root . '/a.php'));
+                }
                 self::assertStringContainsString(
                     'MAGIC_VALUE',
                     (string) file_get_contents($root . '/generated/registry.php'),
@@ -376,6 +396,8 @@ final class RegistryApplicationFailureTest extends TestCase
             self::assertSame([], glob($root . '/generated/.disenchant-*'));
         } finally {
             @unlink($root . '/a.php');
+            @rmdir($root . '/a.php');
+            @unlink($root . '/original-a.php');
             @unlink($root . '/b.php');
             @rmdir($root . '/b.php');
             @unlink($root . '/original-b.php');

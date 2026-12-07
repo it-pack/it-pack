@@ -490,7 +490,13 @@ lack coverage attributes. The separately run unit coverage threshold also failed
   fails on the existing import order in `SourceDiscoveryTest.php`. CI execution itself
   was not observed. This does not complete the Phase 2 gate.
 - [ ] Exercise check and dry-run on the command's own source before fixes once those
-  Phase 4 operations exist; this follow-up does not block the Phase 2 gate.
+  Phase 4 operations exist; this follow-up does not block the Phase 2 gate. On
+  2026-12-07 both operations exited 3 with a planning failure on `src`; hashes of
+  105 regular source files were unchanged before and after. This is not a successful
+  preview. The first failure is a conflicting planned constant name for `/` and
+  `://` in `Adapter/ConfigurationFileSource.php`; both resolve to
+  `FUNCTION_ARG_SEPARATOR`. Rejecting the conflicting plan is intentional, but the
+  console diagnostic does not identify it. A direct SDK pass found other collisions.
 
 **Unit test coverage (2026-11-30):** 94.63% (617/652 statements). All reachable non-throw
 code paths are tested. The remaining 35 uncovered lines are throw/continue/catch/unset
@@ -896,6 +902,26 @@ in `FixUseCase` were corrected to match the implemented behavior.
 **Prerequisite:** Shared planning and guarded application pass Phase 4. Multi-file
 SemConv fixes are required for the initial release.
 
+**Increment (2026-12-07):** Registry tests cover an existing alias and a
+configuration-relative registry through a second fix, destination conflicts for
+check, dry-run and fix, a changed registry inode with identical bytes, and failure
+on the first source replacement after the registry was applied. SDK factory tests
+exercise all four flag-set/backed-enum settings with default-scope parity, a path
+exclusion and second-run idempotency. These are representative cases, not exhaustive
+filesystem or cross-file symbol safety evidence. Naming policies and dictionaries
+remain unavailable in the CLI pending the separate symbol-inventory decision.
+
+An isolated consumer mirrored the command checkout and resolved published SDK 1.3.7,
+CommandIt 1.1.1 and ConfigureIt 1.2.0 on PHP 8.5.13. SemConv preview, fix,
+preservation, collisions, idempotency and separate enum and flag-set cases passed.
+This focused probe did not install a published command artifact or test every
+permitted dependency version. The SDK's `composer quality` passed; its quality
+script does not include mutation. The command quality pipeline reached mutation
+after passing its preceding stages; it was stopped during mutation, so no final MSI
+or complete pipeline result is available. Production dependency audits passed
+separately for both packages. Phase 5 remains open: cross-file naming safety,
+complete failure coverage and the supported-feature gate have not been established.
+
 **Increment (2026-12-06, later):** Fix now revalidates an existing registry that
 is unchanged by the plan before each source write. If it changes, application fails
 and reports any paths already applied; tests cover failure before the first and a
@@ -1204,7 +1230,7 @@ of compatible dependencies and the remaining SDK fixes are still needed.
   promotion strategies independently and in meaningful combinations.
 - [ ] Extend SDK composition through approved public APIs where controls are missing;
   verify compatibility and default-factory parity, or document any lower-level boundary.
-- [ ] Test new and existing registries, identical and conflicting values, preservation,
+- [x] Test new and existing registries, identical and conflicting values, preservation,
   aliases, second-run idempotency, exclusions, alternate paths and destination conflicts.
 - [ ] Test failures at different write positions and accurately report known applied
   and unapplied paths; do not promise journaling or automatic recovery.
