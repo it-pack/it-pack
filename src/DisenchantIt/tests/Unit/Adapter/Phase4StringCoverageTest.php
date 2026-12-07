@@ -6,6 +6,7 @@ namespace ItPack\DisenchantIt\Tests\Unit\Adapter;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Detection\ContentClassifier;
+use ItPack\DisenchantIt\Adapter\Detection\MagicLiteralVisitor;
 use ItPack\DisenchantIt\Factory\DetectorFactory;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralSubkind;
@@ -14,6 +15,7 @@ use ItPack\DisenchantIt\ValueObject\Source\SourceCode;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 #[CoversClass(ContentClassifier::class)]
+#[CoversClass(MagicLiteralVisitor::class)]
 final class Phase4StringCoverageTest extends Unit
 {
     private function scan(string $code): array

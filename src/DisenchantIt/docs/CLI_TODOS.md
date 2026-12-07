@@ -896,6 +896,32 @@ in `FixUseCase` were corrected to match the implemented behavior.
 **Prerequisite:** Shared planning and guarded application pass Phase 4. Multi-file
 SemConv fixes are required for the initial release.
 
+**Increment (2026-12-06, later):** Fix now revalidates an existing registry that
+is unchanged by the plan before each source write. If it changes, application fails
+and reports any paths already applied; tests cover failure before the first and a
+later source write. A registry already applied by this run is not revalidated before
+subsequent source writes. These checks do not guarantee race-free containment or
+atomic multi-file application. A new multi-file console test covers a new registry,
+path and literal exclusions, preview non-mutation, deduplication and idempotency.
+SDK tests cover naming and dictionary factory parity with scope and exclusions, but
+CLI naming and dictionary configuration remain unavailable pending an approved
+cross-file symbol inventory and collision contract.
+
+An isolated copy of the command checkout with its path repositories removed and
+the SDK pinned to published 1.3.6 resolved CommandIt 1.1.1 and ConfigureIt 1.2.0
+on PHP 8.5.13. Platform checks and targeted SemConv parity, check/fix and registry
+failure suites passed (55 tests / 672 assertions). The published SDK source tree
+matched the local SDK source at comparison time. This was not an installation of a
+published command artifact or a full compatibility matrix. The Phase 5 gate and the
+remaining filesystem failure coverage stay open.
+
+The SDK suite passed 1,090 tests / 2,184 assertions; style, static analysis and
+architecture checks passed. SDK quality stopped at two Rector dry-run findings in
+existing rewriter code and its test. Command quality passed style, static analysis,
+architecture, length, complexity, tests and coverage gates, then was stopped during
+mutation testing after more than ten minutes; no final MSI was obtained. Production
+dependency audits passed separately for both packages.
+
 **Increment (2026-12-06):** Generated top-level types now fail closed when their
 names collide with class imports or aliases, including grouped imports. The check is
 conservative across namespace blocks and does not resolve declarations in other files.
@@ -1127,8 +1153,8 @@ and verifies the executable's default explanation.
 |------------------------------------------------------------------|---------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Scope path and literal exclusions, test filtering, heredoc limit | Supported                       | `DisenchantItCommand/tests/Integration/ConfiguredDiscoveryConsoleTest.php`; namespace filtering is not implemented.                                                        |
 | Naming policies and dictionaries                                 | Not exposed                     | Collision safety and CLI configuration remain open.                                                                                                                        |
-| Independent flag-set and backed-enum controls                    | Configurable, safety incomplete | Both default to enabled; the local SDK uses enum backing values, but published behavior and insertion collisions remain concerns. Disabling one target can select another. |
-| SemConv registry and source aliases                              | Implemented against local SDK   | In-memory planning and guarded registry-first application pass local integration tests. Detection still rejects SemConv; published 1.3.1 lacks a required raw-token fix.   |
+| Independent flag-set and backed-enum controls                    | Configurable, safety incomplete | Both default to enabled; SDK 1.3.6 uses enum backing values. Some cross-file collisions remain unresolved. Disabling one target can select another.                        |
+| SemConv registry and source aliases                              | Implemented                     | In-memory planning and guarded registry-first application pass local and targeted SDK 1.3.6 integration tests. Detection still rejects SemConv.                            |
 | Partial-write recovery                                           | Documented and partially tested | `RegistryApplicationFailureTest` covers destination changes and source failure after registry application; other filesystem failures remain to be tested.                  |
 
 **Earlier verification (2026-12-05):** CLI and SDK test suites passed against the local SDK

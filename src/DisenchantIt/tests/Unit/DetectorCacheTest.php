@@ -9,13 +9,18 @@ use ItPack\DisenchantIt\Adapter\Detection\Detector;
 use ItPack\DisenchantIt\Adapter\Detection\ParsedSourceCache;
 use ItPack\DisenchantIt\Adapter\Detection\RoleClassifier;
 use ItPack\DisenchantIt\Contract\Detection\ParsedSourceCacheInterface;
+use ItPack\DisenchantIt\Contract\Detection\ParserFactoryInterface;
 use ItPack\DisenchantIt\Contract\Detection\StringLiteralDetectorInterface;
 use ItPack\DisenchantIt\Exception\InvalidCacheConfigurationException;
+use ItPack\DisenchantIt\Exception\ParseFailureException;
 use ItPack\DisenchantIt\Exception\SourceTooLargeException;
 use ItPack\DisenchantIt\Factory\MagicStringVisitorFactory;
 use ItPack\DisenchantIt\Factory\NikicTraverserFactory;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralInterface;
 use ItPack\DisenchantIt\ValueObject\Source\SourceCode;
+use PhpParser\Error;
+use PhpParser\Parser;
+use PhpParser\ParserFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 #[CoversClass(ParsedSourceCache::class)]
@@ -70,6 +75,83 @@ final class DetectorCacheTest extends Unit
         // Two distinct sources, two traversals, but the (expensive) parser is
         // built only once and reused.
         $this->assertSame(1, $this->parsers->builds, 'parser is reused across different sources');
+    }
+
+    public function testParserInvocationsFollowContentIdentityAndEviction(): void
+    {
+        $actualParser = new ParserFactory()->createForNewestSupportedVersion();
+        $calls = 0;
+        $parser = $this->createMock(Parser::class);
+        $parser->expects($this->exactly(3))->method('parse')
+            ->willReturnCallback(static function (string $code) use ($actualParser, &$calls): ?array {
+                ++$calls;
+
+                return $actualParser->parse($code);
+            });
+        $factory = $this->createMock(ParserFactoryInterface::class);
+        $factory->expects($this->once())->method('build')->willReturn($parser);
+        $detector = new Detector(
+            new RoleClassifier(),
+            $factory,
+            new NikicTraverserFactory(),
+            new MagicStringVisitorFactory(),
+            new ParsedSourceCache(maxEntries: 1),
+        );
+        $a = '<?php class A { public function f(): string { return "alpha"; } }';
+        $b = '<?php class B { public function f(): string { return "beta"; } }';
+
+        $first = $detector->scanSource(new SourceCode($a));
+        $this->assertNotEmpty($first);
+        $this->assertSame(1, $calls);
+        $this->assertSame($first, $detector->scanSource(new SourceCode($a)));
+        $this->assertSame(1, $calls);
+        $this->assertNotEmpty($detector->scanSource(new SourceCode($b)));
+        $this->assertSame(2, $calls);
+        $this->assertEquals($first, $detector->scanSource(new SourceCode($a)));
+        $this->assertSame(3, $calls);
+    }
+
+    public function testParserFailureIsNotCachedAndRetrySucceeds(): void
+    {
+        $actualParser = new ParserFactory()->createForNewestSupportedVersion();
+        $failure = new Error('Transient parser failure');
+        $calls = 0;
+        $parser = $this->createMock(Parser::class);
+        $parser->expects($this->exactly(2))->method('parse')
+            ->willReturnCallback(static function (string $code) use ($actualParser, $failure, &$calls): ?array {
+                if (++$calls === 1) {
+                    throw $failure;
+                }
+
+                return $actualParser->parse($code);
+            });
+        $factory = $this->createMock(ParserFactoryInterface::class);
+        $factory->expects($this->once())->method('build')->willReturn($parser);
+        $cache = new ParsedSourceCache();
+        $detector = new Detector(
+            new RoleClassifier(),
+            $factory,
+            new NikicTraverserFactory(),
+            new MagicStringVisitorFactory(),
+            $cache,
+        );
+        $source = new SourceCode('<?php class C { public function f(): string { return "alpha"; } }');
+
+        try {
+            $detector->scanSource($source);
+            $this->fail('The parser failure should be propagated.');
+        } catch (ParseFailureException $parseFailureException) {
+            $this->assertSame($failure, $parseFailureException->getPrevious());
+        }
+
+        $this->assertSame(1, $calls);
+        $this->assertFalse($cache->has($source));
+        $result = $detector->scanSource($source);
+        $this->assertNotEmpty($result);
+        $this->assertSame(2, $calls);
+        $this->assertTrue($cache->has($source));
+        $this->assertSame($result, $detector->scanSource($source));
+        $this->assertSame(2, $calls);
     }
 
     public function testStreamingYieldsEveryLiteral(): void

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ItPack\DisenchantIt\Tests\Unit;
+namespace ItPack\DisenchantIt\Tests\Unit\ValueObject;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
@@ -102,10 +102,28 @@ final class DisenchantScopeTest extends Unit
 
     public function testWithConvertFqcnToClassConstIsImmutable(): void
     {
-        $scope = DisenchantScope::default();
+        $scope = new DisenchantScope(
+            includePaths: ['src/**'],
+            excludePaths: ['src/generated/**'],
+            includeNamespaces: ['App\\'],
+            excludeNamespaces: ['Vendor\\'],
+            excludeLiteralValues: ['ignored'],
+            ignoreTests: true,
+            maxHeredocBodyChars: 123,
+        );
         $next = $scope->withConvertFqcnToClassConst(true);
+        $disabled = $next->withConvertFqcnToClassConst(false);
 
+        $this->assertNotSame($scope, $next);
         $this->assertFalse($scope->isConvertFqcnToClassConst());
         $this->assertTrue($next->isConvertFqcnToClassConst());
+        $this->assertEquals($scope, $disabled);
+        $this->assertSame(['src/**'], $next->getIncludePaths());
+        $this->assertSame(['src/generated/**'], $next->getExcludePaths());
+        $this->assertSame(['App\\'], $next->getIncludeNamespaces());
+        $this->assertSame(['Vendor\\'], $next->getExcludeNamespaces());
+        $this->assertSame(['ignored'], $next->getExcludeLiteralValues());
+        $this->assertTrue($next->isIgnoreTests());
+        $this->assertSame(123, $next->getMaxHeredocBodyChars());
     }
 }

@@ -86,7 +86,7 @@ final class FixUseCase implements UseCaseInterface
             return $this->failure(Status::Failed, DiagnosticCode::PlanLimit);
         }
         $sources = $this->includeRegistrySnapshot($sources, $registry);
-        return $this->verifyAndApply($planned, $verifySyntax, $dryRun, $sources);
+        return $this->verifyAndApply($planned, $verifySyntax, $dryRun, $sources, $registry);
     }
 
     /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
@@ -104,9 +104,15 @@ final class FixUseCase implements UseCaseInterface
     /**
      * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
      */
-    private function verifyAndApply(array $planned, mixed $verifySyntax, bool $dryRun, array $sources): ResultInterface
-    {
+    private function verifyAndApply(
+        array $planned,
+        mixed $verifySyntax,
+        bool $dryRun,
+        array $sources,
+        ?array $registry,
+    ): ResultInterface {
         $verification = $this->verifyProposed($planned['proposed'], (bool) $verifySyntax);
         if ($verification instanceof ResultInterface) {
             return $verification;
@@ -117,19 +123,21 @@ final class FixUseCase implements UseCaseInterface
         if ($dryRun) {
             return $this->buildResult(Status::Success, $planned, $verification, 0, ApplicationStatus::NotAttempted);
         }
-        return $this->applyPlan($sources, $planned, $verification);
+        return $this->applyPlan($sources, $planned, $verification, $registry);
     }
 
     /**
      * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
      */
     private function applyPlan(
         array $sources,
         array $planned,
         VerificationStatus $verification,
+        ?array $registry,
     ): ResultInterface {
-        $outcome = $this->applyProposed($sources, $planned['proposed']);
+        $outcome = $this->applyProposed($sources, $planned['proposed'], $registry);
         if ($outcome['failure'] === null) {
             return $this->buildResult(
                 Status::Success,
@@ -146,20 +154,23 @@ final class FixUseCase implements UseCaseInterface
     /**
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
      * @param array<string, string> $proposed
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
      * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}
      */
     private function applyProposed(
         array $sources,
         array $proposed,
+        ?array $registry,
     ): array {
         $applied = [];
         foreach ($proposed as $relativePath => $rewritten) {
             if ($this->interrupted()) {
                 return $this->outcome($applied, DiagnosticCode::Interrupted, true);
             }
-            $failure = isset($sources[$relativePath])
-                ? $this->applyOne($relativePath, $rewritten, $sources[$relativePath])
-                : $this->createRegistry($relativePath, $rewritten, $sources);
+            if (!$this->unchangedRegistryIsValid($registry, $proposed)) {
+                return $this->outcome($applied, DiagnosticCode::ApplyCheckFailed, false);
+            }
+            $failure = $this->applyDestination($relativePath, $rewritten, $sources);
             if ($failure instanceof DiagnosticCode) {
                 return $this->outcome($applied, $failure, false);
             }
@@ -167,6 +178,35 @@ final class FixUseCase implements UseCaseInterface
         }
 
         return $this->outcome($applied, null, false);
+    }
+
+    /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources */
+    private function applyDestination(string $path, string $bytes, array $sources): ?DiagnosticCode
+    {
+        return isset($sources[$path])
+            ? $this->applyOne($path, $bytes, $sources[$path])
+            : $this->createRegistry($path, $bytes, $sources);
+    }
+
+    /**
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array<string, string> $proposed
+     */
+    private function unchangedRegistryIsValid(?array $registry, array $proposed): bool
+    {
+        if ($registry === null || $registry['snapshot'] === null || isset($proposed[$registry['path']])) {
+            return true;
+        }
+        try {
+            $this->reader->assertUnchanged(
+                $registry['path'],
+                $registry['snapshot'],
+                $this->limits->maxFileBytes,
+            );
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources */

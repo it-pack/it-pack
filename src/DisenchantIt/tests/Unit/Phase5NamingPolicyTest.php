@@ -92,6 +92,67 @@ final class Phase5NamingPolicyTest extends Unit
         $this->assertStringContainsString('self::APP_ADMIN_ACCOUNT', $rewritten);
     }
 
+    public function testScopedCompositionCombinesNamingAndExclusions(): void
+    {
+        $disenchanter = DisenchanterFactory::createWithScope(
+            new DisenchantScope(includePaths: ['src/**'], excludeLiteralValues: ['blocked-value']),
+            namePolicy: new NamePolicy(prefix: 'APP_', casing: NameCasing::LowerSnake),
+            dictionary: DictionaryNameResolver::create(['admin-user' => 'ACCOUNT']),
+            flagSets: false,
+            backedEnums: false,
+        )->build();
+        $code = <<<'PHP'
+            <?php
+            class C {
+                public function a(): string { return 'admin-user'; }
+                public function b(): string { return 'admin-user'; }
+                public function c(): string { return 'blocked-value'; }
+            }
+            PHP;
+
+        $candidates = $disenchanter->detect($code, 'src/C.php');
+        $this->assertSame('APP_account', $candidates['admin-user']->constantName);
+        $this->assertArrayNotHasKey('blocked-value', $candidates);
+        $this->assertSame([], $disenchanter->detect($code, 'tests/C.php'));
+        $this->assertSame($code, $disenchanter->rewrite($code, 1, 'tests/C.php'));
+
+        $rewritten = $disenchanter->rewrite($code, 1, 'src/C.php');
+        $this->assertStringContainsString("private const string APP_account = 'admin-user';", $rewritten);
+        $this->assertStringContainsString("return 'blocked-value';", $rewritten);
+        $this->assertSame($rewritten, $disenchanter->rewrite($rewritten, 1, 'src/C.php'));
+    }
+
+    public function testDefaultAndScopedFactoriesHaveParityWithNamingOptions(): void
+    {
+        $policy = new NamePolicy(prefix: 'APP_');
+        $dictionary = DictionaryNameResolver::create(['admin-user' => 'ACCOUNT']);
+        $default = DisenchanterFactory::create(
+            namePolicy: $policy,
+            dictionary: $dictionary,
+            flagSets: false,
+            backedEnums: false,
+        )->build();
+        $scoped = DisenchanterFactory::createWithScope(
+            DisenchantScope::default(),
+            namePolicy: $policy,
+            dictionary: $dictionary,
+            flagSets: false,
+            backedEnums: false,
+        )->build();
+        $code = <<<'PHP'
+            <?php
+            class C {
+                public function a(): string { return 'admin-user'; }
+                public function b(): string { return 'admin-user'; }
+            }
+            PHP;
+
+        foreach (['src/C.php', 'tests/C.php'] as $path) {
+            $this->assertEquals($default->detect($code, $path), $scoped->detect($code, $path));
+            $this->assertSame($default->rewrite($code, 1, $path), $scoped->rewrite($code, 1, $path));
+        }
+    }
+
     /** @dataProvider rewriteModes */
     public function testDictionaryCollisionIsRejectedDuringRewrite(bool $dryRun): void
     {

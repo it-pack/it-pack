@@ -6,6 +6,8 @@ namespace ItPack\DisenchantIt\Tests\Unit\Adapter;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\SemConv\SemConvAliasRewriter;
+use ItPack\DisenchantIt\Contract\Reporting\ExecutionRecorderInterface;
+use ItPack\DisenchantIt\ValueObject\Execution\DisenchantOccurrence;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralKind;
 use ItPack\DisenchantIt\ValueObject\Rewrite\ConstantPlacement;
 use ItPack\DisenchantIt\ValueObject\SemConv\SemConvConfig;
@@ -99,6 +101,31 @@ final class SemConvAliasRewriterTest extends Unit
         $this->assertSame($ambiguous, $this->rewriter()->rewrite($ambiguous, [$this->placement('FOO')]));
     }
 
+    public function testAmbiguousClassRecordsOccurrenceAndDoesNotRewrite(): void
+    {
+        $code = "<?php\nnamespace A { class C { const FOO = 'x'; } }\n"
+            . "namespace B { class C { const FOO = 'x'; } }\n";
+        $recorder = $this->createMock(ExecutionRecorderInterface::class);
+        $recorder->expects($this->once())->method('record')->with($this->equalTo(new DisenchantOccurrence(
+            'disenchant.it.semconv.ambiguous_class.v1',
+            ['className' => 'C', 'matches' => 2],
+        )));
+
+        $this->assertSame($code, $this->rewriter()->rewrite($code, [$this->placement('FOO')], $recorder));
+    }
+
+    public function testMissingOrUniqueClassDoesNotRecordAmbiguity(): void
+    {
+        $code = "<?php\nclass C { const FOO = 'x'; }\n";
+        $recorder = $this->createMock(ExecutionRecorderInterface::class);
+        $recorder->expects($this->never())->method('record');
+
+        $this->assertSame(
+            "<?php\nclass C { const FOO = \\Generated\\SemConv::FOO; }\n",
+            $this->rewriter()->rewrite($code, [$this->placement('FOO', 'Missing'), $this->placement('FOO')], $recorder),
+        );
+    }
+
     public function testMultiplePlacementsAndImportConflict(): void
     {
         $code = "<?php\nnamespace App;\nuse Other\\SemConv;\n"
@@ -115,6 +142,7 @@ final class SemConvAliasRewriterTest extends Unit
     {
         $literal = '0.12345678901234567';
         $code = "<?php\nclass C {\n    private const float RATIO = $literal;\n}\n";
+        /** @noinspection PrintfScanfArgumentsInspection */
         $placement = new ConstantPlacement(
             'C',
             'RATIO',

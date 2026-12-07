@@ -6,6 +6,7 @@ namespace ItPack\DisenchantIt\Tests\Unit\Adapter;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Reporting\JsonReportRecorder;
+use ItPack\DisenchantIt\ValueObject\Execution\DisenchantOccurrence;
 use ItPack\DisenchantIt\ValueObject\Execution\ExecutionArtifactInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use RuntimeException;
@@ -36,6 +37,16 @@ final class JsonReportRecorderTest extends Unit
         $recorder->record($artifact);
         $this->expectException(RuntimeException::class);
 
+        $recorder->toJson();
+    }
+
+    public function testToJsonRejectsInvalidUtf8InOccurrencePayload(): void
+    {
+        $recorder = new JsonReportRecorder();
+        $recorder->record(new DisenchantOccurrence('disenchant.it.detected.v1', ['value' => "\xFF"]));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Failed to encode the run report as JSON.');
         $recorder->toJson();
     }
 }

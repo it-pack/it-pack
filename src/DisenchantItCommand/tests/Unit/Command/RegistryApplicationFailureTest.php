@@ -36,6 +36,93 @@ final class RegistryApplicationFailureTest extends TestCase
 
     private const string REGISTRY = "<?php\nnamespace Generated;\ninterface SemConv {}\n";
 
+    /** @return iterable<string, array{int, list<string>}> */
+    public static function unchangedRegistryFailures(): iterable
+    {
+        yield 'before first source' => [1, []];
+        yield 'before second source' => [2, ['a.php']];
+    }
+
+    /** @param list<string> $applied */
+    #[DataProvider('unchangedRegistryFailures')]
+    #[CodeceptionDataProvider('unchangedRegistryFailures')]
+    public function testUnchangedRegistryIsGuardedBeforeEachSource(int $failureCheck, array $applied): void
+    {
+        $root = sys_get_temp_dir() . '/disenchant-registry-dependency-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $second = str_replace('Example', 'Second', self::SOURCE);
+        file_put_contents($root . '/a.php', self::SOURCE);
+        file_put_contents($root . '/b.php', $second);
+        $registry = \ItPack\DisenchantIt\Factory\DisenchanterFactory::create()->build()
+            ->rewriteWithSemConv(self::SOURCE, 1, null, 'a.php')->semconvSource;
+        file_put_contents($root . '/registry.php', $registry);
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willReturn(['values' => [
+            'output' => ['format' => 'text', 'includeSourceDetails' => false],
+            'promotion' => ['fqcn' => false],
+            'verification' => ['syntax' => false],
+            'semconv' => ['enabled' => true, 'path' => $root . '/registry.php'],
+            'minOccurrences' => 1,
+        ], 'origins' => []]);
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['a.php', 'b.php']);
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $actualReader = new SourceReader($root);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturnCallback($actualReader->read(...));
+        $checks = 0;
+        $check = static function (string $path, array $snapshot, int $limit) use (
+            $root,
+            $failureCheck,
+            $actualReader,
+            &$checks,
+        ): void {
+            if ($path === 'registry.php' && ++$checks === $failureCheck) {
+                file_put_contents($root . '/registry.php', 'concurrent change');
+            }
+            self::assertIsString($snapshot['content']);
+            self::assertIsString($snapshot['fingerprint']);
+            self::assertIsInt($snapshot['device']);
+            self::assertIsInt($snapshot['inode']);
+            self::assertIsInt($snapshot['mode']);
+            $actualReader->assertUnchanged($path, $snapshot, $limit);
+        };
+        $reader->method('assertUnchanged')->willReturnCallback($check);
+
+        try {
+            $result = new FixUseCase(
+                $resolver,
+                $factory,
+                $reader,
+                new DisenchanterFactory(),
+                $root,
+                $root,
+                new ResultFactory('text'),
+                new ScopeConfigurationFactory(),
+            )(new Request(CommandName::Fix));
+
+            self::assertSame(Status::Failed, $result->status);
+            self::assertSame(
+                $applied === [] ? ApplicationStatus::NotAttempted : ApplicationStatus::Partial,
+                $result->application,
+            );
+            self::assertInstanceOf(AppliedPathsInterface::class, $result);
+            self::assertSame($applied, $result->appliedPaths);
+            self::assertSame(count($applied), $result->counts['applied']);
+            self::assertSame(DiagnosticCode::ApplyCheckFailed, $result->diagnostics[1]->code);
+            self::assertSame('concurrent change', file_get_contents($root . '/registry.php'));
+            self::assertSame($second, file_get_contents($root . '/b.php'));
+            self::assertSame($applied === [], file_get_contents($root . '/a.php') === self::SOURCE);
+            self::assertSame([], glob($root . '/.disenchant-*'));
+        } finally {
+            @unlink($root . '/a.php');
+            @unlink($root . '/b.php');
+            @unlink($root . '/registry.php');
+            @rmdir($root);
+        }
+    }
+
     /** @return iterable<string, array{string, int, list<string>}> */
     public static function fingerprintFailures(): iterable
     {

@@ -516,9 +516,9 @@ final class LineBasedRewriterTest extends Unit
         try {
             new LineBasedRewriter()->rewrite($code, [$artifact], $dryRun);
             $this->fail('Invalid source must be rejected.');
-        } catch (ParseFailureException $exception) {
-            $this->assertSame('Source could not be parsed into an AST.', $exception->getMessage());
-            $this->assertInstanceOf(ParserError::class, $exception->getPrevious());
+        } catch (ParseFailureException $parseFailureException) {
+            $this->assertSame('Source could not be parsed into an AST.', $parseFailureException->getMessage());
+            $this->assertInstanceOf(ParserError::class, $parseFailureException->getPrevious());
         }
     }
 

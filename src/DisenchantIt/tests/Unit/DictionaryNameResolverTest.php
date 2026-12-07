@@ -10,6 +10,7 @@ use ItPack\DisenchantIt\Adapter\Naming\DictionaryNameResolver;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralRole;
 use ItPack\DisenchantIt\ValueObject\Literal\LiteralSubkind;
 use ItPack\DisenchantIt\ValueObject\Literal\StringLiteral;
+use JsonException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use RuntimeException;
 
@@ -69,6 +70,34 @@ final class DictionaryNameResolverTest extends Unit
         DictionaryNameResolver::fromFile('/path/that/does/not/exist.json');
     }
 
+    public function testFromFileReadFailureThrows(): void
+    {
+        $scheme = 'dictionaryfailread';
+        self::assertTrue(stream_wrapper_register($scheme, DictionaryFailReadStreamWrapper::class));
+        $path = $scheme . '://dictionary.json';
+        set_error_handler(static fn (int $errno, string $errstr): bool => true);
+        try {
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage("Naming dictionary could not be read: {$path}");
+            DictionaryNameResolver::fromFile($path);
+        } finally {
+            restore_error_handler();
+            stream_wrapper_unregister($scheme);
+        }
+    }
+
+    public function testFromFileRejectsMalformedJson(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'dict');
+        file_put_contents($path, '{invalid');
+        try {
+            $this->expectException(JsonException::class);
+            DictionaryNameResolver::fromFile($path);
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function testFromFileRejectsNonObjectJson(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'dict');
@@ -106,5 +135,18 @@ final class DictionaryNameResolverTest extends Unit
         } finally {
             unlink($path);
         }
+    }
+}
+
+final class DictionaryFailReadStreamWrapper
+{
+    public function url_stat(): array
+    {
+        return ['mode' => 0o100000];
+    }
+
+    public function stream_open(): bool
+    {
+        return false;
     }
 }
