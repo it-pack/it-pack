@@ -87,7 +87,6 @@
             "@architecture",
             "@lint:length",
             "@lint:types",
-            "@assumptions",
             "@test",
             "@benchmark",
             "@security:audit"
