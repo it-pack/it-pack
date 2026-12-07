@@ -147,6 +147,20 @@ An adapter is valid only when it passes the `AsyncRuntimeVerifier` suite. Mandat
 
 A single leaked descriptor or one context-bleed is a conformance failure.
 
+### Test Runtime Compatibility
+
+PHP 8.5.13 with Swoole 6.2.3 and Xdebug 3.5.3 in `develop` mode can
+segfault when Swoole coroutines suspend and resume, including outside AsyncIt.
+For this combination, run the full suite with Xdebug instrumentation disabled:
+
+```bash
+XDEBUG_MODE=off composer test
+```
+
+This retains the Swoole tests but does not collect Xdebug coverage. Use a
+separately verified runtime configuration for coverage; the native extension
+interaction is not fixed by this workaround.
+
 ---
 
 ## 6. Relationship to RunIt

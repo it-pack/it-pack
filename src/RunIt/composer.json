@@ -41,7 +41,7 @@
         "just-bases/php-unit-test-base": "^1.0",
         "nyholm/psr7": "^1.8",
         "open-telemetry/api": "^1.9",
-        "open-telemetry/sdk": "^1.0",
+        "open-telemetry/sdk": "^1.16",
         "openswoole/ide-helper": "^4.11",
         "phparkitect/phparkitect": "^1.2",
         "psr/clock": "^1.0",

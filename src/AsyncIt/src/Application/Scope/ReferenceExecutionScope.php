@@ -6,6 +6,8 @@ namespace ItPack\AsyncIt\Application\Scope;
 
 use BadMethodCallException;
 use ItPack\RunIt\Contract\Application\ExecutionScopeInterface;
+use ItPack\RunIt\Contract\Domain\ActivityIdInterface;
+use ItPack\RunIt\Contract\Domain\ActivityInterface;
 
 /**
  * Lightweight RunIt execution scope used by the reference runtime.
@@ -22,42 +24,79 @@ use ItPack\RunIt\Contract\Application\ExecutionScopeInterface;
   */
 final readonly class ReferenceExecutionScope implements ExecutionScopeInterface
 {
+    private const string MESSAGE = 'ReferenceExecutionScope is a scheduling stand-in.';
+
     public function __construct(public string $discriminant)
     {
     }
 
     public function execution(): never
     {
-        throw new BadMethodCallException('ReferenceExecutionScope is a scheduling stand-in.');
+        $this->throwException();
     }
 
     public function context(): never
     {
-        throw new BadMethodCallException('ReferenceExecutionScope is a scheduling stand-in.');
+        $this->throwException();
     }
 
     public function activities(): never
     {
-        throw new BadMethodCallException('ReferenceExecutionScope is a scheduling stand-in.');
+        $this->throwException();
     }
 
     public function measurements(): never
     {
-        throw new BadMethodCallException('ReferenceExecutionScope is a scheduling stand-in.');
+        $this->throwException();
     }
 
     public function observations(): never
     {
-        throw new BadMethodCallException('ReferenceExecutionScope is a scheduling stand-in.');
+        $this->throwException();
     }
 
     public function occurrences(): never
     {
-        throw new BadMethodCallException('ReferenceExecutionScope is a scheduling stand-in.');
+        $this->throwException();
     }
 
     public function snapshots(): never
     {
-        throw new BadMethodCallException('ReferenceExecutionScope is a scheduling stand-in.');
+        $this->throwException();
+    }
+
+    public function currentActivityId(): ?ActivityIdInterface
+    {
+        $this->throwException();
+    }
+
+    public function setCurrentActivityId(?ActivityIdInterface $currentActivityId): void
+    {
+        $this->throwException();
+    }
+
+    public function trackOpenActivity(ActivityInterface $activity): void
+    {
+        $this->throwException();
+    }
+
+    public function clearOpenActivity(ActivityIdInterface $activityId): void
+    {
+        $this->throwException();
+    }
+
+    public function openActivities(): array
+    {
+        $this->throwException();
+    }
+
+    public function runWithoutActivityContext(callable $operation): mixed
+    {
+        $this->throwException();
+    }
+
+    private function throwException(): never
+    {
+        throw new BadMethodCallException(self::MESSAGE);
     }
 }

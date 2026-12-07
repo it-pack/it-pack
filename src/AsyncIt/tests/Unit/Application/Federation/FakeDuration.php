@@ -17,9 +17,24 @@ final readonly class FakeDuration implements DurationInterface
         return $this->nanos;
     }
 
+    public function microseconds(): int
+    {
+        return (int) floor($this->nanos / 1_000);
+    }
+
+    public function milliseconds(): int
+    {
+        return (int) floor($this->nanos / 1_000_000);
+    }
+
     public function seconds(): int
     {
         return (int) floor($this->nanos / 1_000_000_000);
+    }
+
+    public function plus(DurationInterface $other): self
+    {
+        return new self($this->nanos + $other->nanoseconds());
     }
 
     public function toString(): string

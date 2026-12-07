@@ -63,8 +63,7 @@ final class RevoltPollerTest extends TestCase
     {
         $poller = new RevoltPoller();
         $pair = stream_socket_pair(STREAM_PF_UNIX, SOCK_STREAM, STREAM_IPPROTO_IP);
-        self::assertIsResource($pair[0]);
-        self::assertIsResource($pair[1]);
+        self::assertNotFalse($pair);
 
         fwrite($pair[0], 'ready');
 

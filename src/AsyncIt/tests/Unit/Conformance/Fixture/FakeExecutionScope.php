@@ -11,6 +11,8 @@ use ItPack\RunIt\Contract\Application\MeasurementRecorderInterface;
 use ItPack\RunIt\Contract\Application\ObservationRecorderInterface;
 use ItPack\RunIt\Contract\Application\OccurrenceRecorderInterface;
 use ItPack\RunIt\Contract\Application\SnapshotRecorderInterface;
+use ItPack\RunIt\Contract\Domain\ActivityIdInterface;
+use ItPack\RunIt\Contract\Domain\ActivityInterface;
 use ItPack\RunIt\Contract\Domain\ExecutionContextInterface;
 use ItPack\RunIt\Contract\Domain\ExecutionInterface;
 
@@ -55,6 +57,39 @@ final class FakeExecutionScope implements ExecutionScopeInterface
     }
 
     public function snapshots(): SnapshotRecorderInterface
+    {
+        throw new BadMethodCallException('FakeExecutionScope is an identity stand-in.');
+    }
+
+    public function currentActivityId(): ?ActivityIdInterface
+    {
+        throw new BadMethodCallException('FakeExecutionScope is an identity stand-in.');
+    }
+
+    public function setCurrentActivityId(?ActivityIdInterface $currentActivityId): void
+    {
+        throw new BadMethodCallException('FakeExecutionScope is an identity stand-in.');
+    }
+
+    public function trackOpenActivity(ActivityInterface $activity): void
+    {
+        throw new BadMethodCallException('FakeExecutionScope is an identity stand-in.');
+    }
+
+    public function clearOpenActivity(ActivityIdInterface $activityId): void
+    {
+        throw new BadMethodCallException('FakeExecutionScope is an identity stand-in.');
+    }
+
+    /**
+     * @return list<ActivityInterface>
+     */
+    public function openActivities(): array
+    {
+        throw new BadMethodCallException('FakeExecutionScope is an identity stand-in.');
+    }
+
+    public function runWithoutActivityContext(callable $operation): mixed
     {
         throw new BadMethodCallException('FakeExecutionScope is an identity stand-in.');
     }

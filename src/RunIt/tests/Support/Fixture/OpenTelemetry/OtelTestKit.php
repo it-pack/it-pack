@@ -15,6 +15,7 @@ use OpenTelemetry\SDK\Metrics\Data\Metric;
 use OpenTelemetry\SDK\Metrics\MeterProviderBuilder;
 use OpenTelemetry\SDK\Metrics\MetricExporter\InMemoryExporter as MetricInMemoryExporter;
 use OpenTelemetry\SDK\Metrics\MetricReader\ExportingReader;
+use OpenTelemetry\SDK\Metrics\TemporalityPreference;
 use OpenTelemetry\SDK\Trace\SpanDataInterface;
 use OpenTelemetry\SDK\Trace\SpanExporter\InMemoryExporter as TraceInMemoryExporter;
 use OpenTelemetry\SDK\Trace\SpanProcessor\SimpleSpanProcessor;
@@ -45,7 +46,7 @@ final class OtelTestKit
         $this->spanExporter = new TraceInMemoryExporter();
         $this->tracerProvider = new TracerProvider(new SimpleSpanProcessor($this->spanExporter));
 
-        $this->metricExporter = new MetricInMemoryExporter();
+        $this->metricExporter = new MetricInMemoryExporter(temporality: TemporalityPreference::cumulative());
         $this->metricReader = new ExportingReader($this->metricExporter);
         $this->meterProvider = new MeterProviderBuilder()->addReader($this->metricReader)->build();
 
