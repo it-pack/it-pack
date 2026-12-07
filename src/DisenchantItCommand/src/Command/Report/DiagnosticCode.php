@@ -15,6 +15,7 @@ enum DiagnosticCode: string
     case InputLimit = 'DIC_INPUT_LIMIT';
     case ParseFailed = 'DIC_PARSE_FAILED';
     case PlanFailed = 'DIC_PLAN_FAILED';
+    case NameCollision = 'DIC_NAME_COLLISION';
     case PlanLimit = 'DIC_PLAN_LIMIT';
     case VerifyFailed = 'DIC_VERIFY_FAILED';
     case ConcurrentChange = 'DIC_CONCURRENT_CHANGE';
@@ -42,6 +43,7 @@ enum DiagnosticCode: string
             self::InputLimit->value => 'The input exceeds the allowed limit.',
             self::ParseFailed->value => 'A source file could not be parsed.',
             self::PlanFailed->value => 'The changes could not be planned.',
+            self::NameCollision->value => 'The changes would produce conflicting names or values.',
             self::PlanLimit->value => 'The planned changes exceed the allowed limit.',
             self::VerifyFailed->value => 'The changes could not be verified.',
             self::ConcurrentChange->value => 'A file changed during the operation.',

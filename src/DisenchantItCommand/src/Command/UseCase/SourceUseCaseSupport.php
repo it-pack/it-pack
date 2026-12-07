@@ -7,7 +7,10 @@ namespace ItPack\DisenchantItCommand\Command\UseCase;
 use Closure;
 use InvalidArgumentException;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
+use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
+use ItPack\DisenchantIt\Exception\MixedConstantGroupException;
 use ItPack\DisenchantIt\Exception\ParseFailureException;
+use ItPack\DisenchantIt\Exception\TypeNameCollisionException;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
 use ItPack\DisenchantItCommand\Command\Report\Change;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
@@ -85,6 +88,8 @@ trait SourceUseCaseSupport
                 $registry,
                 $this->buildForPromotion($scope, $promotion),
             );
+        } catch (ConstantNameCollisionException | MixedConstantGroupException | TypeNameCollisionException) {
+            return $this->failure(Status::Failed, DiagnosticCode::NameCollision);
         } catch (Throwable) {
             return $this->failure(Status::Failed, DiagnosticCode::PlanFailed);
         }

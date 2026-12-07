@@ -46,6 +46,41 @@ final class DisenchanterFactoryTest extends Unit
         $this->assertInstanceOf(DisenchanterInterface::class, $factory->build());
     }
 
+    public function testDefaultFactoryMatchesDefaultScopedFactoryAcrossOperations(): void
+    {
+        $code = <<<'PHP'
+            <?php
+            class Example
+            {
+                public function value(): string { return 'shared_token'; }
+            }
+            PHP;
+        $existing = "<?php\nnamespace Generated;\ninterface SemConv {\n"
+            . " public const string KEEP = 'preserved';\n}\n";
+        $default = DisenchanterFactory::create()->build();
+        $scoped = DisenchanterFactory::createWithScope(DisenchantScope::default())->build();
+
+        self::assertNotEmpty($default->detect($code, 'src/Example.php'));
+        self::assertEquals($default->detect($code, 'src/Example.php'), $scoped->detect($code, 'src/Example.php'));
+        self::assertSame([], $default->detect($code, 'tests/Example.php'));
+        self::assertSame([], $scoped->detect($code, 'tests/Example.php'));
+        $rewritten = $default->rewrite($code, relativePath: 'src/Example.php');
+        self::assertStringContainsString('self::SHARED_TOKEN', $rewritten);
+        self::assertSame($rewritten, $scoped->rewrite($code, relativePath: 'src/Example.php'));
+        self::assertSame($rewritten, $scoped->rewrite($rewritten, relativePath: 'src/Example.php'));
+
+        $result = $default->rewriteWithSemConv($code, existingSemConvSource: $existing, relativePath: 'src/Example.php');
+        $scopedResult = $scoped->rewriteWithSemConv(
+            $code,
+            existingSemConvSource: $existing,
+            relativePath: 'src/Example.php',
+        );
+        self::assertStringContainsString('SemConv::SHARED_TOKEN', $result->code);
+        self::assertStringContainsString("KEEP = 'preserved'", $result->semconvSource);
+        self::assertSame($result->code, $scopedResult->code);
+        self::assertSame($result->semconvSource, $scopedResult->semconvSource);
+    }
+
     public function testNamingPolicyAndDictionaryApplyToDetectionAndRewrite(): void
     {
         $code = <<<'PHP'

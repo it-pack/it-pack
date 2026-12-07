@@ -25,6 +25,7 @@ use ItPack\DisenchantItCommand\Factory\DisenchanterFactory;
 use ItPack\DisenchantItCommand\Factory\ScopeConfigurationFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -35,6 +36,135 @@ final class RegistryApplicationFailureTest extends TestCase
         . "    public function value(): string { return 'magic_value'; }\n}\n";
 
     private const string REGISTRY = "<?php\nnamespace Generated;\ninterface SemConv {}\n";
+
+    /** @return iterable<string, array{bool, string}> */
+    public static function registryWriteFailures(): iterable
+    {
+        yield 'new registry short write' => [false, 'short'];
+        yield 'existing registry short write' => [true, 'short'];
+        yield 'new registry directory permission' => [false, 'permission'];
+        yield 'existing registry directory permission' => [true, 'permission'];
+    }
+
+    #[DataProvider('registryWriteFailures')]
+    #[CodeceptionDataProvider('registryWriteFailures')]
+    #[RunInSeparateProcess]
+    public function testRegistryStagingFailureLeavesDestinationsUntouched(bool $existing, string $failure): void
+    {
+        if ($failure === 'short'
+            && (!function_exists('posix_setrlimit') || !function_exists('pcntl_signal_get_handler'))) {
+            self::markTestSkipped('POSIX resource limits and signal handling are required.');
+        }
+        $root = sys_get_temp_dir() . '/disenchant-registry-write-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        mkdir($root . '/generated');
+        file_put_contents($root . '/sample.php', self::SOURCE);
+        if ($existing) {
+            file_put_contents($root . '/generated/registry.php', self::REGISTRY);
+        }
+        try {
+            if ($failure === 'permission') {
+                chmod($root . '/generated', 0o500);
+                clearstatcache(true, $root . '/generated');
+                $writable = is_writable($root . '/generated');
+                chmod($root . '/generated', 0o700);
+                if ($writable) {
+                    self::markTestSkipped('The executing account bypasses directory permissions.');
+                }
+            }
+            $resolver = self::createStub(ConfigurationResolverInterface::class);
+            $resolver->method('resolve')->willReturn(['values' => [
+                'output' => ['format' => 'text', 'includeSourceDetails' => false],
+                'promotion' => ['fqcn' => false],
+                'verification' => ['syntax' => false],
+                'semconv' => ['enabled' => true, 'path' => $root . '/generated/registry.php'],
+                'minOccurrences' => 1,
+            ], 'origins' => []]);
+            $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+            $discovery->method('discover')->willReturn(['sample.php']);
+            $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+            $factory->method('build')->willReturn($discovery);
+            $actualReader = new SourceReader($root);
+            $reader = self::createStub(SourceReaderInterface::class);
+            $reader->method('read')->willReturnCallback($actualReader->read(...));
+            $limits = $failure === 'short' ? posix_getrlimit() : null;
+            $signalHandler = $failure === 'short' ? pcntl_signal_get_handler(SIGXFSZ) : null;
+            $soft = $hard = POSIX_RLIMIT_INFINITY;
+            if ($failure === 'short') {
+                self::assertIsArray($limits);
+                $soft = $limits['soft filesize'] === 'unlimited' ? POSIX_RLIMIT_INFINITY : $limits['soft filesize'];
+                $hard = $limits['hard filesize'] === 'unlimited' ? POSIX_RLIMIT_INFINITY : $limits['hard filesize'];
+                self::assertIsInt($soft);
+                self::assertIsInt($hard);
+            }
+            $reader->method('assertUnchanged')->willReturnCallback(
+                static function (string $path, array $snapshot, int $limit) use (
+                    $actualReader,
+                    $existing,
+                    $failure,
+                    $root,
+                    $hard,
+                ): void {
+                    self::assertIsString($snapshot['content']);
+                    self::assertIsString($snapshot['fingerprint']);
+                    self::assertIsInt($snapshot['device']);
+                    self::assertIsInt($snapshot['inode']);
+                    self::assertIsInt($snapshot['mode']);
+                    $actualReader->assertUnchanged($path, $snapshot, $limit);
+                    if ($path !== ($existing ? 'generated/registry.php' : 'sample.php')) {
+                        return;
+                    }
+                    if ($failure === 'permission') {
+                        chmod($root . '/generated', 0o500);
+                    } else {
+                        pcntl_signal(SIGXFSZ, SIG_IGN);
+                        self::assertTrue(posix_setrlimit(POSIX_RLIMIT_FSIZE, 1, $hard));
+                    }
+                },
+            );
+            try {
+                $result = new FixUseCase(
+                    $resolver,
+                    $factory,
+                    $reader,
+                    new DisenchanterFactory(),
+                    $root,
+                    $root,
+                    new ResultFactory('text'),
+                    new ScopeConfigurationFactory(),
+                )(new Request(CommandName::Fix));
+            } finally {
+                chmod($root . '/generated', 0o700);
+                if ($failure === 'short') {
+                    posix_setrlimit(POSIX_RLIMIT_FSIZE, $soft, $hard);
+                    self::assertNotNull($signalHandler);
+                    pcntl_signal(SIGXFSZ, $signalHandler);
+                }
+            }
+            self::assertSame(Status::Failed, $result->status);
+            self::assertSame(ApplicationStatus::NotAttempted, $result->application);
+            self::assertInstanceOf(AppliedPathsInterface::class, $result);
+            self::assertSame([], $result->appliedPaths);
+            self::assertSame(0, $result->counts['applied']);
+            self::assertSame(
+                $failure === 'short' ? DiagnosticCode::ApplyWriteFailed : DiagnosticCode::ApplyTempFailed,
+                $result->diagnostics[1]->code,
+            );
+            self::assertSame(self::SOURCE, file_get_contents($root . '/sample.php'));
+            if ($existing) {
+                self::assertSame(self::REGISTRY, file_get_contents($root . '/generated/registry.php'));
+            } else {
+                self::assertFileDoesNotExist($root . '/generated/registry.php');
+            }
+            self::assertSame([], glob($root . '/generated/.disenchant-*'));
+        } finally {
+            @chmod($root . '/generated', 0o700);
+            @unlink($root . '/sample.php');
+            @unlink($root . '/generated/registry.php');
+            @rmdir($root . '/generated');
+            @rmdir($root);
+        }
+    }
 
     /** @return iterable<string, array{int, list<string>}> */
     public static function unchangedRegistryFailures(): iterable

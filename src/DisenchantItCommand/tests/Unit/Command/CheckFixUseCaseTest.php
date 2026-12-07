@@ -265,6 +265,21 @@ final class CheckFixUseCaseTest extends TestCase
             yield $command->value . ' raw parser error' => [
                 $command, new ParserError('secret'), DiagnosticCode::PlanFailed,
             ];
+            yield $command->value . ' constant collision' => [
+                $command,
+                new \ItPack\DisenchantIt\Exception\ConstantNameCollisionException('secret', 'secret'),
+                DiagnosticCode::NameCollision,
+            ];
+            yield $command->value . ' type collision' => [
+                $command,
+                new \ItPack\DisenchantIt\Exception\TypeNameCollisionException('secret'),
+                DiagnosticCode::NameCollision,
+            ];
+            yield $command->value . ' mixed constant group' => [
+                $command,
+                new \ItPack\DisenchantIt\Exception\MixedConstantGroupException(),
+                DiagnosticCode::NameCollision,
+            ];
         }
     }
 

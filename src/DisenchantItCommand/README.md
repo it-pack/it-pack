@@ -281,6 +281,11 @@ application status and lists the paths that were applied, so callers can tell wh
 changed on disk. Apply failures also include a stage-specific diagnostic without file
 paths or source contents.
 
+Check and fix report known generated-name collisions and mixed-value constant groups
+as `DIC_NAME_COLLISION` without exposing source paths, identifiers, or literal values.
+The diagnostic does not identify the affected file or resolve the conflict; planning
+fails before any changes are applied.
+
 ### Checkpoint And Recovery
 
 Multi-file fixes are not atomic and have no journal or automatic rollback. Before a

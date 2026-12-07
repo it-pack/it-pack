@@ -902,6 +902,25 @@ in `FixUseCase` were corrected to match the implemented behavior.
 **Prerequisite:** Shared planning and guarded application pass Phase 4. Multi-file
 SemConv fixes are required for the initial release.
 
+**Further verification (2026-12-07):** Representative multi-file tests now compare
+the source and registry bytes proposed by check and dry-run with fix for both new and
+existing registries, and verify a clean second run. SDK factory coverage compares
+default detection, scope, rewriting, idempotency and existing-registry output. These
+tests use the local SDK and do not establish all released dependency combinations.
+The command reports a payload-free `DIC_NAME_COLLISION` for conflicting constant
+groups and constant or type names. Self-check and dry-run still stop on a collision;
+they do not produce a complete preview. Naming and dictionary controls remain rejected:
+single-file planning cannot establish inherited, trait, external or generated symbol
+collisions. A bounded source-only inventory and an explicit closed-world contract,
+including rejection of unresolved relationships, require design and implementation.
+
+**Registry failure coverage (2026-12-07):** Focused tests exercise short staging
+writes and denied staging-directory permissions for both new and existing registry
+destinations. They check diagnostics, unchanged destination bytes, applied-path
+reporting and staging cleanup. Short-write cases require POSIX resource limits and
+signal handling; permission cases skip when the executing account bypasses directory
+permissions. These cases do not establish exhaustive filesystem failure coverage.
+
 **Increment (2026-12-07):** Registry tests cover an existing alias and a
 configuration-relative registry through a second fix, destination conflicts for
 check, dry-run and fix, a changed registry inode with identical bytes, and failure
@@ -966,9 +985,8 @@ a separate API and architecture decision.
 An isolated consumer of the command checkout resolved published SDK 1.3.5 and passed
 platform and configuration smoke checks. A constructed rewriter regression confirmed
 that 1.3.5 lacks the new import-collision guard. A release containing that guard and
-subsequent clean-consumer verification remain necessary; no publication is implied.
-See [CLI_PHASE_5_SUMMARY.md](CLI_PHASE_5_SUMMARY.md) for this increment's detailed
-changes, verification and outstanding work. The Phase 5 gate remains open.
+subsequent clean-consumer verification remain necessary; no publication is implied. 
+The Phase 5 gate remains open.
 
 **Increment (2026-12-06):** The SDK now rejects out-of-range replacement spans and
 class-body constant insertions when the opening line has trailing content or shares
