@@ -64,9 +64,12 @@ trait SourceUseCaseSupport
 
     /**
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param DisenchantScopeInterface $scope
+     * @param int $minimum
      * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
-     * @param array $promotion
+     * @param array<mixed> $promotion
      * @return array{changes: list<Change>, files: int, proposed: array<string, string>}|ResultInterface
+     * @noinspection PhpPluralMixedCanBeReplacedWithArrayInspection
      */
     private function planSources(
         array $sources,
