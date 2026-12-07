@@ -7,12 +7,15 @@ namespace ItPack\DisenchantIt\Tests\Unit;
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Reporting\PhpLintObserver;
 use ItPack\DisenchantIt\Contract\Reporting\VerificationObserverInterface;
+use ItPack\DisenchantIt\Core\Disenchanter;
 use ItPack\DisenchantIt\Exception\SemConvCollisionException;
 use ItPack\DisenchantIt\Exception\VerificationException;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
+use RuntimeException;
 
 #[CoversClass(PhpLintObserver::class)]
+#[CoversClass(Disenchanter::class)]
 final class Phase5VerifyObserverTest extends Unit
 {
     public function testObserverIsInvokedAfterRewrite(): void
@@ -107,9 +110,56 @@ final class Phase5VerifyObserverTest extends Unit
         $existingSemConv = "<?php\nnamespace Generated;\ninterface SemConv {\n"
             . "    public const string ADMIN_USER = 'DIFFERENT';\n}\n";
 
-        $this->expectException(SemConvCollisionException::class);
-        $disenchanter->rewriteWithSemConv($code, 1, $existingSemConv);
+        try {
+            $disenchanter->rewriteWithSemConv($code, 1, $existingSemConv);
+            $this->fail('Expected a SemConv collision.');
+        } catch (SemConvCollisionException $semConvCollisionException) {
+            $this->assertNotSame('', $semConvCollisionException->getMessage());
+        }
 
         $this->assertFalse($observer->called, 'observer must not run when rewrite failed');
+    }
+
+    public function testDryRunDoesNotInvokeObserver(): void
+    {
+        $observer = $this->createMock(VerificationObserverInterface::class);
+        $observer->expects($this->never())->method('afterRewrite');
+        $code = "<?php\nclass C {\n function a() { return 'admin-user'; }\n}";
+
+        $result = DisenchanterFactory::create(observer: $observer)->build()->rewrite($code, dryRun: true);
+
+        $this->assertSame($code, $result);
+    }
+
+    public function testObserverReceivesFinalAliasedSource(): void
+    {
+        $observer = new class () implements VerificationObserverInterface {
+            public ?string $source = null;
+
+            public function afterRewrite(string $rewrittenSource): void
+            {
+                $this->source = $rewrittenSource;
+            }
+        };
+        $code = "<?php\nclass C {\n function a() { return 'admin-user'; }\n}";
+
+        $result = DisenchanterFactory::create(observer: $observer)->build()->rewriteWithSemConv($code);
+
+        $this->assertSame($result->code, $observer->source);
+        $this->assertStringContainsString('\\Generated\\SemConv::ADMIN_USER', $result->code);
+    }
+
+    public function testObserverFailurePropagatesUnchanged(): void
+    {
+        $failure = new RuntimeException('verification failed');
+        $observer = $this->createMock(VerificationObserverInterface::class);
+        $observer->expects($this->once())->method('afterRewrite')->willThrowException($failure);
+
+        try {
+            DisenchanterFactory::create(observer: $observer)->build()->rewrite('<?php class C {}');
+            $this->fail('Expected the observer failure.');
+        } catch (RuntimeException $runtimeException) {
+            $this->assertSame($failure, $runtimeException);
+        }
     }
 }

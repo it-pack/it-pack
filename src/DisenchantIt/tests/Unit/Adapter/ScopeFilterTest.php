@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ItPack\DisenchantIt\Tests\Unit;
+namespace ItPack\DisenchantIt\Tests\Unit\Adapter;
 
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Detection\ScopeFilter;
@@ -58,5 +58,28 @@ final class ScopeFilterTest extends Unit
 
         $this->assertTrue($filter->isAllowed($this->literal('x'), 'src/Foo.php'));
         $this->assertFalse($filter->isAllowed($this->literal('x'), 'tests/Foo.php'));
+    }
+
+    public function testDenyRulesTakePrecedenceOverMatchingIncludePaths(): void
+    {
+        $filter = new ScopeFilter(new DisenchantScope(
+            includePaths: ['src/**', 'tests/**'],
+            excludePaths: ['src/generated/**'],
+            excludeLiteralValues: ['blocked'],
+            ignoreTests: true,
+        ));
+
+        $this->assertTrue($filter->isAllowed($this->literal('allowed'), 'src/Foo.php'));
+        $this->assertFalse($filter->isAllowed($this->literal('allowed'), 'tests/Foo.php'));
+        $this->assertFalse($filter->isAllowed($this->literal('allowed'), 'src/generated/Foo.php'));
+        $this->assertFalse($filter->isAllowed($this->literal('blocked'), 'src/Foo.php'));
+        $this->assertFalse($filter->isAllowed($this->literal('allowed'), 'other/Foo.php'));
+    }
+
+    public function testConverterFlagIsDelegatedToScope(): void
+    {
+        $this->assertFalse(new ScopeFilter(new DisenchantScope())->isConvertFqcnEnabled());
+        $this->assertTrue(new ScopeFilter(new DisenchantScope(convertFqcnToClassConst: true))
+            ->isConvertFqcnEnabled());
     }
 }

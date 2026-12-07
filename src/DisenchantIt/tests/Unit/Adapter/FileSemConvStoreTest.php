@@ -124,6 +124,33 @@ final class FileSemConvStoreTest extends Unit
             @rmdir($resolvedDir);
         }
     }
+
+    public function testSaveCleansUpTemporaryFileWhenRenameFails(): void
+    {
+        $dir = sys_get_temp_dir() . '/semconv_rename_' . bin2hex(random_bytes(8));
+        mkdir($dir);
+        $path = $dir . '/registry.php';
+        mkdir($path);
+        set_error_handler(static fn (int $errno, string $errstr): bool => true);
+        try {
+            try {
+                new FileSemConvStore($path)->save('registry');
+                self::fail('Expected rename failure');
+            } catch (RuntimeException $exception) {
+                self::assertSame("Failed to write SemConv store: {$path}", $exception->getMessage());
+            }
+
+            self::assertDirectoryExists($path);
+            self::assertSame([], glob($path . '.tmp.*'));
+        } finally {
+            restore_error_handler();
+            foreach (glob($path . '.tmp.*') ?: [] as $tmp) {
+                unlink($tmp);
+            }
+            rmdir($path);
+            rmdir($dir);
+        }
+    }
 }
 
 final class FailReadStreamWrapper

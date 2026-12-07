@@ -341,8 +341,8 @@ final class LineBasedRewriter implements RewriterInterface
         $this->parser ??= new ParserFactory()->createForNewestSupportedVersion();
         try {
             $statements = $this->parser->parse(implode("\n", $lines)) ?? [];
-        } catch (ParserError $error) {
-            throw new ParseFailureException($error->getCode(), $error);
+        } catch (ParserError $parserError) {
+            throw new ParseFailureException($parserError->getCode(), $parserError);
         }
         $names = [];
         foreach ($statements as $statement) {
