@@ -71,6 +71,7 @@
         "benchmark": "vendor/bin/phpbench run benchmarks/",
         "cs:check": "vendor/bin/php-cs-fixer fix --dry-run --diff",
         "cs:fix": "vendor/bin/php-cs-fixer fix",
+        "format": "@cs:fix",
         "lint:length": "php tools/lint/line-length.php",
         "lint:types": "php tools/lint/single-type-per-file.php",
         "mutation": "vendor/bin/infection --configuration=infection.json5 --only-covering-test-cases --no-interaction",

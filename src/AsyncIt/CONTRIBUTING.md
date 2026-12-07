@@ -101,15 +101,13 @@ composer quality
 This runs, in order:
 
 1. `composer validate --strict`
-2. `composer assumptions` (PHP arch)
-3. `composer refactor:check` (Rector dry-run)
-4. `composer cs:check` (PHP-CS-Fixer dry-run)
-5. `composer analyse` (PHPStan, max level)
-6. `composer architecture` (phparkitect)
-7. `composer lint:length` and `composer lint:types`
-8. `composer test` (all Codeception suites)
-9. `composer benchmark` (phpbench hot-path benchmarks)
-10. `composer security:audit` (composer audit)
+2. `composer refactor:check` (Rector dry-run)
+3. `composer cs:check` (PHP-CS-Fixer dry-run)
+4. `composer analyse` (PHPStan, max level)
+5. `composer architecture` (phparkitect)
+6. `composer lint:length` and `composer lint:types`
+7. `composer test` (all Codeception suites)
+8. `composer benchmark` (phpbench hot-path benchmarks)9.`composer security:audit` (composer audit)
 
 Individual lanes can be run separately (`composer analyse`, `composer architecture`,
 `composer cs:check`, `composer test`, `composer benchmark`). `composer cs:check` / `composer
