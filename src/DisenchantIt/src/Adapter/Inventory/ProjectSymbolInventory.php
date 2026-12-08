@@ -334,7 +334,10 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
         foreach ($node->stmts as $statement) {
             if ($statement instanceof TraitUse) {
                 // TraitUse relations are collected in collectRelations, not here
-            } elseif ($statement instanceof ClassConst) {
+                continue;
+            }
+
+            if ($statement instanceof ClassConst) {
                 foreach ($statement->consts as $constant) {
                     $name = $constant->name->toString();
                     if (isset($constants[$name])) {
@@ -342,7 +345,11 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
                     }
                     $constants[$name] = true;
                 }
-            } elseif ($statement instanceof EnumCase) {
+
+                continue;
+            }
+
+            if ($statement instanceof EnumCase) {
                 $name = $statement->name->toString();
                 if (isset($constants[$name])) {
                     throw new RuntimeException('Duplicate enum member in project inventory: ' . $name);
