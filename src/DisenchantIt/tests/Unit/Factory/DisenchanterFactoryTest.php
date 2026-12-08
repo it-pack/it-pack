@@ -69,7 +69,11 @@ final class DisenchanterFactoryTest extends Unit
         self::assertSame($rewritten, $scoped->rewrite($code, relativePath: 'src/Example.php'));
         self::assertSame($rewritten, $scoped->rewrite($rewritten, relativePath: 'src/Example.php'));
 
-        $result = $default->rewriteWithSemConv($code, existingSemConvSource: $existing, relativePath: 'src/Example.php');
+        $result = $default->rewriteWithSemConv(
+            $code,
+            existingSemConvSource: $existing,
+            relativePath: 'src/Example.php',
+        );
         $scopedResult = $scoped->rewriteWithSemConv(
             $code,
             existingSemConvSource: $existing,

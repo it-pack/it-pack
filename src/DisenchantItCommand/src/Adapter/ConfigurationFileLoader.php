@@ -37,9 +37,28 @@ final readonly class ConfigurationFileLoader implements ConfigurationLoaderInter
         $data = $this->decoder->decode($raw);
         $this->validateKeys($data);
         $this->removeEmptyObjects($data);
+        $this->encodeDictionaryKeys($data);
         $this->normalizePaths($data);
 
         return new ConfigurationDocument($data, Format::JSON, 'file');
+    }
+
+    /** @param array<string, mixed> $data */
+    private function encodeDictionaryKeys(array &$data): void
+    {
+        if (!isset($data['dictionary']) || !is_array($data['dictionary'])) {
+            return;
+        }
+        $encoded = [];
+        // ConfigureIt treats dots in graph keys as path separators.
+        foreach ($data['dictionary'] as $key => $value) {
+            $key = (string) $key;
+            if (strlen($key) > 4096) {
+                throw new InvalidArgumentException('Invalid configuration.');
+            }
+            $encoded['d_' . bin2hex($key)] = $value;
+        }
+        $data['dictionary'] = $encoded;
     }
 
     /** @param array<string, mixed> $data */

@@ -10,12 +10,14 @@ use ItPack\DisenchantIt\Contract\DisenchanterInterface;
 use ItPack\DisenchantIt\Contract\Reporting\ExecutionRecorderInterface;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
 use ItPack\DisenchantItCommand\Adapter\DetectionRecorder;
+use ItPack\DisenchantItCommand\Contract\NamingDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\PromotionDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
 
 final readonly class DetectionDisenchanterFactory implements
     ScopedDisenchanterFactoryInterface,
-    PromotionDisenchanterFactoryInterface
+    PromotionDisenchanterFactoryInterface,
+    NamingDisenchanterFactoryInterface
 {
     public const int DEFAULT_LIMIT = 10000;
 
@@ -89,5 +91,12 @@ final readonly class DetectionDisenchanterFactory implements
         $recorder = $this->recorder instanceof ExecutionRecorderInterface
             ? new DetectionRecorder($this->recorder, $this->limit, $this->health, $this->deliveryGuard) : null;
         return new DisenchanterFactory($recorder)->buildWithPromotion($scope, $flagSets, $backedEnums);
+    }
+
+    public function buildWithNaming(DisenchantScopeInterface $scope, array $values): DisenchanterInterface
+    {
+        $recorder = $this->recorder instanceof ExecutionRecorderInterface
+            ? new DetectionRecorder($this->recorder, $this->limit, $this->health, $this->deliveryGuard) : null;
+        return new DisenchanterFactory($recorder)->buildWithNaming($scope, $values);
     }
 }

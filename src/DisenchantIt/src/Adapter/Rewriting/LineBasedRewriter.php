@@ -16,9 +16,13 @@ use ItPack\DisenchantIt\ValueObject\Result\PromotionArtifactInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\InsertionInterface;
 use ItPack\DisenchantIt\ValueObject\Rewrite\ReplacementInterface;
 use PhpParser\Error as ParserError;
+use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\GroupUse;
 use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Node\Stmt\Use_;
+use PhpParser\NodeFinder;
+use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor\NameResolver;
 use PhpParser\Parser;
 use PhpParser\ParserFactory;
 use PhpToken;
@@ -42,6 +46,9 @@ use PhpToken;
  */
 final class LineBasedRewriter implements RewriterInterface
 {
+    /** @var array<string, array<string, list<int>>> */
+    private array $qualifiedPositions = [];
+
     public function __construct(private ?Parser $parser = null)
     {
     }
@@ -54,6 +61,8 @@ final class LineBasedRewriter implements RewriterInterface
         if ($items === []) {
             return $code;
         }
+
+        $this->qualifiedPositions = [];
 
         $lines = explode("\n", $code);
         $originalLines = $lines;
@@ -194,12 +203,15 @@ final class LineBasedRewriter implements RewriterInterface
         $importedNames = null;
         foreach ($insertionsByClass as $classInsertions) {
             $className = $classInsertions[0]->className;
-            if (($typeNames[strtolower($className)] ?? 0) > 1) {
+            if (!str_starts_with($className, '\\') && ($typeNames[strtolower($className)] ?? 0) > 1) {
                 throw new AmbiguousClassNameException($className);
             }
             if ($classInsertions[0]->topLevel) {
                 $braces = $this->findClassBodyBraces($lines, $className);
                 if ($braces === null || $braces['closing'] === null) {
+                    if (str_starts_with($className, '\\')) {
+                        throw new UnsafeInsertionException($className);
+                    }
                     continue; // class not found in this file — not this file's insertion to apply
                 }
                 $importedNames ??= $this->importedTypeNames($originalLines);
@@ -241,6 +253,9 @@ final class LineBasedRewriter implements RewriterInterface
             // Class-body insertion: consts go right after the opening brace.
             $braceLineIndex = $this->findClassOpeningBraceLine($lines, $className);
             if ($braceLineIndex === null) {
+                if (str_starts_with($className, '\\')) {
+                    throw new UnsafeInsertionException($className);
+                }
                 continue;
             }
 
@@ -369,6 +384,11 @@ final class LineBasedRewriter implements RewriterInterface
      */
     private function findExistingConstants(array $lines, string $className): array
     {
+        $position = $this->qualifiedNamePosition($lines, $className);
+        if (str_starts_with($className, '\\') && $position === null) {
+            return [];
+        }
+        $shortName = substr($className, (int) strrpos('\\' . $className, '\\'));
         $tokens = PhpToken::tokenize(implode("\n", $lines));
         $count = count($tokens);
         foreach ($tokens as $i => $iValue) {
@@ -379,7 +399,8 @@ final class LineBasedRewriter implements RewriterInterface
             while ($j < $count && $tokens[$j]->isIgnorable()) {
                 ++$j;
             }
-            if ($j >= $count || $tokens[$j]->id !== T_STRING || $tokens[$j]->text !== $className) {
+            if ($j >= $count || $tokens[$j]->id !== T_STRING || $tokens[$j]->text !== $shortName
+                || ($position !== null && $tokens[$j]->pos !== $position)) {
                 continue;
             }
             while ($j < $count && $tokens[$j]->text !== '{') {
@@ -520,6 +541,11 @@ final class LineBasedRewriter implements RewriterInterface
      */
     private function findClassBodyBraces(array $lines, string $className): ?array
     {
+        $position = $this->qualifiedNamePosition($lines, $className);
+        if (str_starts_with($className, '\\') && $position === null) {
+            return null;
+        }
+        $shortName = substr($className, (int) strrpos('\\' . $className, '\\'));
         $code = implode("\n", $lines);
         $tokens = PhpToken::tokenize($code);
         $count = count($tokens);
@@ -531,7 +557,8 @@ final class LineBasedRewriter implements RewriterInterface
                 ++$index;
             } while (isset($tokens[$index]) && $tokens[$index]->isIgnorable());
             if (!isset($tokens[$index]) || $tokens[$index]->id !== T_STRING
-                || $tokens[$index]->text !== $className) {
+                || $tokens[$index]->text !== $shortName
+                || ($position !== null && $tokens[$index]->pos !== $position)) {
                 continue;
             }
             $opening = null;
@@ -584,5 +611,40 @@ final class LineBasedRewriter implements RewriterInterface
         $braces = $this->findClassBodyBraces($lines, $className);
 
         return $braces === null ? null : $braces['opening'];
+    }
+
+    /** @param list<string> $lines */
+    private function qualifiedNamePosition(array $lines, string $className): ?int
+    {
+        if (!str_starts_with($className, '\\')) {
+            return null;
+        }
+
+        $code = implode("\n", $lines);
+        $key = hash('sha256', $code);
+        if (!isset($this->qualifiedPositions[$key])) {
+            $this->parser ??= new ParserFactory()->createForNewestSupportedVersion();
+            try {
+                $statements = $this->parser->parse($code) ?? [];
+            } catch (ParserError $error) {
+                throw new ParseFailureException($error->getCode(), $error);
+            }
+            $traverser = new NodeTraverser();
+            $traverser->addVisitor(new NameResolver());
+            $statements = $traverser->traverse($statements);
+            $positions = [];
+            foreach (new NodeFinder()->findInstanceOf($statements, ClassLike::class) as $type) {
+                if ($type->name !== null && $type->namespacedName !== null) {
+                    $positions[strtolower($type->namespacedName->toString())][] = $type->name->getStartFilePos();
+                }
+            }
+            $this->qualifiedPositions[$key] = $positions;
+        }
+        $matches = $this->qualifiedPositions[$key][strtolower(ltrim($className, '\\'))] ?? [];
+        if (count($matches) > 1 || ($matches !== [] && $matches[0] < 0)) {
+            throw new AmbiguousClassNameException($className);
+        }
+
+        return $matches[0] ?? null;
     }
 }

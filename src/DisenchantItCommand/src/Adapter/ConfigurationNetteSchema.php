@@ -101,6 +101,23 @@ final readonly class ConfigurationNetteSchema
                 'minOccurrences must be between ' . ConfigurationLimits::MIN_OCCURRENCES_MIN . ' and '
                     . ConfigurationLimits::MIN_OCCURRENCES_MAX,
             ),
+            'naming' => Expect::structure([
+                'prefix' => Expect::string()->assert(self::validAffix(...), 'invalid naming prefix'),
+                'suffix' => Expect::string()->assert(self::validAffix(...), 'invalid naming suffix'),
+                'casing' => Expect::anyOf('none', 'upper_snake', 'lower_snake'),
+            ])->before($rejectNullSection),
+            'dictionary' => Expect::arrayOf(Expect::string()->assert(
+                static fn (mixed $value): bool => is_string($value) && strlen($value) <= 128
+                    && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $value) === 1,
+                'invalid dictionary name',
+            ))->before($rejectNullSection)->assert(
+                static fn (mixed $value): bool => is_array($value)
+                    && count($value) <= ConfigurationLimits::LIST_MAX_ITEMS,
+                'dictionary exceeds the item limit',
+            )->assert(
+                static fn (mixed $value): bool => is_array($value) && self::validDictionaryKeys($value),
+                'invalid dictionary key',
+            ),
             'scope' => Expect::structure([
                 'includePaths' => $scopeList(),
                 'excludePaths' => $scopeList(),
@@ -174,5 +191,21 @@ final readonly class ConfigurationNetteSchema
             new Processor(),
             new ValidationResultFactory(),
         );
+    }
+
+    private static function validAffix(mixed $value): bool
+    {
+        return is_string($value) && strlen($value) <= 128 && preg_match('/^[A-Za-z0-9_]*$/D', $value) === 1;
+    }
+
+    /** @param array<mixed> $values */
+    private static function validDictionaryKeys(array $values): bool
+    {
+        foreach (array_keys($values) as $key) {
+            if (!is_string($key) || preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $key) !== 1) {
+                return false;
+            }
+        }
+        return true;
     }
 }

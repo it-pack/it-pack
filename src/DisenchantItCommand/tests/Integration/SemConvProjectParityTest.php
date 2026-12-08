@@ -31,6 +31,56 @@ use Tests\Support\ConsoleProcess;
 #[CoversNothing]
 final class SemConvProjectParityTest extends TestCase
 {
+    public function testNamingFixRevalidatesUnselectedInventoryBeforeWriting(): void
+    {
+        $root = sys_get_temp_dir() . '/naming-root-revalidation-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $source = "<?php\nclass Example {\n public function value(): string { return 'private_token'; }\n}\n";
+        file_put_contents($root . '/source.php', $source);
+        file_put_contents($root . '/other.php', "<?php\nclass Other {}\n");
+        file_put_contents($root . '/disenchant.json', '{"version":1,"paths":["source.php"],'
+            . '"verification":{"syntax":true},"naming":{"prefix":"APP_"}}');
+        try {
+            $verifier = new class ($root . '/other.php') implements SyntaxVerifierInterface {
+                public function __construct(private string $path)
+                {
+                }
+
+                public function isSyntaxValid(string $content): bool
+                {
+                    file_put_contents($this->path, "<?php\nclass Other { const NEW_VALUE = 2; }\n");
+                    return true;
+                }
+            };
+            $resolver = new ConfigurationResolver(
+                new ConfigurationJsonDecoder(new Validator()),
+                new ConfigurationDocumentFactory(),
+                new ConfigurationPipeline(),
+            );
+            $fix = new FixUseCase(
+                $resolver,
+                ProductionSourceDiscovery::factory(),
+                new SourceReader($root),
+                new DisenchanterFactory(),
+                $root,
+                $root,
+                new ResultFactory('text'),
+                new ScopeConfigurationFactory(),
+                [],
+                new SourceLimits(),
+                $verifier,
+            );
+            $result = $fix(new Request(CommandName::Fix, config: 'disenchant.json'));
+            self::assertSame(Status::Failed, $result->status);
+            self::assertSame($source, file_get_contents($root . '/source.php'));
+        } finally {
+            unlink($root . '/source.php');
+            unlink($root . '/other.php');
+            unlink($root . '/disenchant.json');
+            rmdir($root);
+        }
+    }
+
     public function testNewRegistryRespectsProjectExclusionsAcrossPreviewAndFix(): void
     {
         $root = sys_get_temp_dir() . '/semconv-scoped-project-' . bin2hex(random_bytes(8));
@@ -204,6 +254,29 @@ final class SemConvProjectParityTest extends TestCase
             self::assertStringContainsString("OTHER_TOKEN = 'other_token'", $registry);
             self::assertSame($original['app/Unchanged.php'], file_get_contents($root . '/app/Unchanged.php'));
             self::assertSame($original['disenchant.json'], file_get_contents($root . '/disenchant.json'));
+
+            $consumer = <<<'PHP'
+                spl_autoload_register(static function (string $class): void {
+                    $paths = [
+                        'First' => 'app/First.php',
+                        'Second' => 'app/Second.php',
+                        'Generated\\SemConv' => 'generated/registry.php',
+                    ];
+                    if (isset($paths[$class])) {
+                        require $paths[$class];
+                    }
+                });
+                echo json_encode([(new First())->value(), (new Second())->shared(), (new Second())->other()],
+                    JSON_THROW_ON_ERROR);
+                PHP;
+            [$consumerExit, $consumerOutput, $consumerError] = ConsoleProcess::runProcess(
+                [PHP_BINARY, '-r', $consumer],
+                $root,
+                [],
+                60,
+            );
+            self::assertSame(0, $consumerExit, $consumerError);
+            self::assertSame('["shared_token","shared_token","other_token"]', $consumerOutput);
 
             [$secondExit, $secondOutput, $secondError] = ConsoleProcess::run($root, 'fix', '--config=disenchant.json');
             self::assertSame(0, $secondExit, $secondError);

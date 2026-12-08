@@ -166,6 +166,126 @@ final class RegistryApplicationFailureTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{bool, int, list<string>}> */
+    public static function registryInterruptions(): iterable
+    {
+        yield 'new registry before application' => [false, 0, []];
+        yield 'existing registry before application' => [true, 0, []];
+        yield 'new registry after preflight' => [false, -1, []];
+        yield 'existing registry after preflight' => [true, -1, []];
+        yield 'new registry applied' => [false, 1, ['registry.php']];
+        yield 'existing registry applied' => [true, 1, ['registry.php']];
+        yield 'new registry and first source applied' => [false, 2, ['registry.php', 'a.php']];
+        yield 'existing registry and first source applied' => [true, 2, ['registry.php', 'a.php']];
+    }
+
+    /** @param list<string> $applied */
+    #[DataProvider('registryInterruptions')]
+    #[CodeceptionDataProvider('registryInterruptions')]
+    public function testInterruptionReportsRegistryApplicationBoundary(
+        bool $existing,
+        int $stopAfter,
+        array $applied,
+    ): void {
+        $root = sys_get_temp_dir() . '/disenchant-registry-interrupt-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $second = str_replace(['Example', 'magic_value'], ['Second', 'other_value'], self::SOURCE);
+        file_put_contents($root . '/a.php', self::SOURCE);
+        file_put_contents($root . '/b.php', $second);
+        if ($existing) {
+            file_put_contents($root . '/registry.php', self::REGISTRY);
+        }
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willReturn(['values' => [
+            'output' => ['format' => 'text', 'includeSourceDetails' => false],
+            'promotion' => ['fqcn' => false],
+            'verification' => ['syntax' => false],
+            'semconv' => ['enabled' => true, 'path' => $root . '/registry.php'],
+            'minOccurrences' => 1,
+        ], 'origins' => []]);
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['a.php', 'b.php']);
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $actualReader = new SourceReader($root);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturnCallback($actualReader->read(...));
+        $preflightFinished = false;
+        $reader->method('assertUnchanged')->willReturnCallback(
+            static function (string $path, array $snapshot, int $limit) use ($actualReader, &$preflightFinished): void {
+                /** @var array{content: string, fingerprint: string, device: int, inode: int, mode: int} $snapshot */
+                $actualReader->assertUnchanged($path, $snapshot, $limit);
+                if ($path === 'b.php') {
+                    $preflightFinished = true;
+                }
+            },
+        );
+
+        try {
+            $result = new FixUseCase(
+                $resolver,
+                $factory,
+                $reader,
+                new DisenchanterFactory(),
+                $root,
+                $root,
+                new ResultFactory('text'),
+                new ScopeConfigurationFactory(),
+                interrupt: static function () use ($root, $stopAfter, &$preflightFinished): bool {
+                    if ($stopAfter === -1) {
+                        return $preflightFinished;
+                    }
+                    if ($stopAfter === 0) {
+                        return true;
+                    }
+                    $registry = (string) @file_get_contents($root . '/registry.php');
+                    if (!str_contains($registry, 'MAGIC_VALUE')) {
+                        return false;
+                    }
+                    return $stopAfter === 1 || file_get_contents($root . '/a.php') !== self::SOURCE;
+                },
+            )(new Request(CommandName::Fix));
+
+            self::assertSame(Status::Interrupted, $result->status);
+            self::assertFalse($result->complete);
+            self::assertSame(
+                $applied === [] ? ApplicationStatus::NotAttempted : ApplicationStatus::Partial,
+                $result->application,
+            );
+            self::assertInstanceOf(AppliedPathsInterface::class, $result);
+            self::assertSame($applied, $result->appliedPaths);
+            self::assertSame(count($applied), $result->counts['applied']);
+            if ($stopAfter !== 0) {
+                $paths = array_map(static function (ChangeInterface $change): string {
+                    self::assertInstanceOf(Change::class, $change);
+
+                    return $change->path;
+                }, $result->changes);
+                sort($paths);
+                self::assertSame(['a.php', 'b.php', 'registry.php'], $paths);
+            }
+            self::assertSame([DiagnosticCode::Interrupted], array_map(
+                static fn (DiagnosticInterface $diagnostic): DiagnosticCode => $diagnostic->code,
+                $result->diagnostics,
+            ));
+            if ($stopAfter <= 0 && !$existing) {
+                self::assertFileDoesNotExist($root . '/registry.php');
+            } elseif ($stopAfter <= 0) {
+                self::assertSame(self::REGISTRY, file_get_contents($root . '/registry.php'));
+            } else {
+                self::assertStringContainsString('MAGIC_VALUE', (string) file_get_contents($root . '/registry.php'));
+            }
+            self::assertSame($stopAfter < 2, file_get_contents($root . '/a.php') === self::SOURCE);
+            self::assertSame($second, file_get_contents($root . '/b.php'));
+            self::assertSame([], glob($root . '/.disenchant-*'));
+        } finally {
+            @unlink($root . '/a.php');
+            @unlink($root . '/b.php');
+            @unlink($root . '/registry.php');
+            @rmdir($root);
+        }
+    }
+
     /** @return iterable<string, array{int, list<string>}> */
     public static function unchangedRegistryFailures(): iterable
     {

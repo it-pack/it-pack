@@ -101,6 +101,60 @@ final class PhaseTwoGateTest extends TestCase
 
     #[DataProvider('formats')]
     #[CodeceptionDataProvider('formats')]
+    public function testExplainNamingAndDictionaryPrivacy(string $format): void
+    {
+        $config = $this->root . '/config/settings.json';
+        file_put_contents($config, '{"version":1,"naming":{"prefix":"PRIVATE_PREFIX",'
+            . '"suffix":"PRIVATE_SUFFIX","casing":"upper_snake"},'
+            . '"dictionary":{"private.key":"PRIVATE_VALUE"}}');
+        $process = new Process(
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:explain', '--config=' . $config,
+                '--format=' . $format],
+            $this->root,
+        );
+        $process->run();
+        $output = $process->getOutput();
+        self::assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        self::assertSame('', $process->getErrorOutput());
+        $secrets = ['PRIVATE_PREFIX', 'PRIVATE_SUFFIX', 'private.key', 'PRIVATE_VALUE', bin2hex('private.key')];
+        foreach ($secrets as $secret) {
+            self::assertStringNotContainsString($secret, $output);
+        }
+        if ($format === 'json') {
+            $result = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($result);
+            self::assertIsArray($result['configuration']);
+            self::assertSame(['value' => '[redacted]', 'origin' => 'file'], $result['configuration']['naming.prefix']);
+            self::assertSame(['value' => '[redacted]', 'origin' => 'file'], $result['configuration']['naming.suffix']);
+            self::assertSame(['value' => 'upper_snake', 'origin' => 'file'], $result['configuration']['naming.casing']);
+            self::assertSame(['value' => '[redacted]', 'origin' => 'file'], $result['configuration']['dictionary']);
+        } else {
+            self::assertStringContainsString('naming.prefix: "[redacted]" (file)', $output);
+            self::assertStringContainsString('naming.suffix: "[redacted]" (file)', $output);
+            self::assertStringContainsString('naming.casing: "upper_snake" (file)', $output);
+            self::assertStringContainsString('dictionary: "[redacted]" (file)', $output);
+        }
+    }
+
+    public function testExplainDistinguishesEmptyDictionaryFromOmittedDictionary(): void
+    {
+        $config = $this->root . '/config/settings.json';
+        file_put_contents($config, '{"version":1,"dictionary":{}}');
+        $process = new Process(
+            [PHP_BINARY, __DIR__ . '/../../bin/disenchant', 'config:explain', '--config=' . $config, '--format=json'],
+            $this->root,
+        );
+        $process->run();
+        self::assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        $result = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($result);
+        self::assertIsArray($result['configuration']);
+        self::assertSame(['value' => '[redacted]', 'origin' => 'file'], $result['configuration']['dictionary']);
+        self::assertSame(['value' => null, 'origin' => 'default'], $result['configuration']['naming.prefix']);
+    }
+
+    #[DataProvider('formats')]
+    #[CodeceptionDataProvider('formats')]
     public function testExplainRedactsFilePathsInBothFormats(string $format): void
     {
         $config = $this->root . '/config/settings.json';

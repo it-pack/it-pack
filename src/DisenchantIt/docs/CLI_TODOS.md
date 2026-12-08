@@ -902,6 +902,21 @@ in `FixUseCase` were corrected to match the implemented behavior.
 **Prerequisite:** Shared planning and guarded application pass Phase 4. Multi-file
 SemConv fixes are required for the initial release.
 
+**Further verification (2026-12-07):** `ConfiguredPromotionConsoleTest` covers both
+FQCN promotion settings alongside ordinary constant promotion, comparing CLI fix
+output with the SDK and checking read-only previews and second-run idempotency. This
+uses the local SDK and does not establish cross-file collision safety. The SDK's
+`composer quality` passed before the subsequent inventory work after correcting a test
+line-length violation; its separate
+mutation command could not start because `vendor/bin/infection` is not installed.
+`RegistryApplicationFailureTest` also covers interruption before writes, after a new
+or existing registry is applied, and after the first source is applied, including
+reported paths and staging cleanup. The CLI quality pipeline passed through coverage
+and timed out during mutation; its production dependency audit passed separately.
+`SemConvProjectParityTest` additionally runs a separate consumer process with explicit
+autoload mappings for the rewritten classes and both new and existing generated
+registries, checking the resulting values. This is not a published-package test.
+
 **Further verification (2026-12-07):** Representative multi-file tests now compare
 the source and registry bytes proposed by check and dry-run with fix for both new and
 existing registries, and verify a clean second run. SDK factory coverage compares
@@ -1193,21 +1208,46 @@ An empty `scope` object is treated like an omitted object, while explicitly empt
 scope lists remain file-origin values. `ConfigurationResolverTest` covers both cases
 and verifies the executable's default explanation.
 
-| Feature                                                          | Status                          | Evidence or remaining work                                                                                                                                                 |
-|------------------------------------------------------------------|---------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Scope path and literal exclusions, test filtering, heredoc limit | Supported                       | `DisenchantItCommand/tests/Integration/ConfiguredDiscoveryConsoleTest.php`; namespace filtering is not implemented.                                                        |
-| Naming policies and dictionaries                                 | Not exposed                     | Collision safety and CLI configuration remain open.                                                                                                                        |
-| Independent flag-set and backed-enum controls                    | Configurable, safety incomplete | Both default to enabled; SDK 1.3.6 uses enum backing values. Some cross-file collisions remain unresolved. Disabling one target can select another.                        |
-| SemConv registry and source aliases                              | Implemented                     | In-memory planning and guarded registry-first application pass local and targeted SDK 1.3.6 integration tests. Detection still rejects SemConv.                            |
-| Partial-write recovery                                           | Documented and partially tested | `RegistryApplicationFailureTest` covers destination changes and source failure after registry application; other filesystem failures remain to be tested.                  |
+| Feature                                                          | Status                          | Evidence or remaining work                                                                                                                                |
+|------------------------------------------------------------------|---------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Scope path and literal exclusions, test filtering, heredoc limit | Supported                       | `DisenchantItCommand/tests/Integration/ConfiguredDiscoveryConsoleTest.php`; namespace filtering is not implemented.                                       |
+| Naming policies and dictionaries                                 | Partially supported             | Check and fix inventory the bounded root before applying changes; SemConv combination and published SDK compatibility remain open.                        |
+| Independent flag-set and backed-enum controls                    | Configurable, safety incomplete | Both default to enabled; SDK 1.3.6 uses enum backing values. Some cross-file collisions remain unresolved. Disabling one target can select another.       |
+| SemConv registry and source aliases                              | Implemented                     | In-memory planning and guarded registry-first application pass local and targeted SDK 1.3.6 integration tests. Detection still rejects SemConv.           |
+| Partial-write recovery                                           | Documented and partially tested | `RegistryApplicationFailureTest` covers destination changes and source failure after registry application; other filesystem failures remain to be tested. |
 
-**Inventory blocker (2026-12-07):** Installed `goaop/parser-reflection` 5.2.1
+**Inventory integration (2026-12-07):** Installed `goaop/parser-reflection` 5.2.1
 registers a Composer autoload file that initializes its process-global reflection
 engine and locator. A supplied-AST metadata seam avoids the engine cache for those
-calls, but does not prevent this bootstrap side effect or provide a complete bounded
-inventory. The approved Phase 5 plan requires no global interference; inventory and
-dependent naming and collision-safety work remain blocked pending a safe integration
-or an explicit change to that requirement. The Phase 5 gate remains open.
+calls, but does not prevent this bootstrap side effect or by itself provide a complete
+bounded inventory. The user clarified that dependency global state is acceptable and
+directed use of parser-reflection; source execution or autoloading remains forbidden.
+The CLI now inventories bounded root PHP sources, including excluded files, for
+naming-enabled check and fix. Unresolved relationships and unsupported dynamic
+declarations fail closed; dependencies outside the root and dynamically created
+relationships are not proven safe. Naming combined with SemConv remains unsupported,
+and the published SDK constraint does not yet guarantee the new inventory API. The
+Phase 5 gate remains open.
+
+**Implementation update (2026-12-08):** Naming and dictionary options are wired to
+the SDK for non-SemConv runs. Check and fix inventory the bounded root before and
+after planning, including unselected and excluded PHP sources, and recheck snapshots
+before application. Qualified declaration identities distinguish global and
+namespaced classes. Tests cover excluded descendant and generated-type collisions,
+dynamic callable rejection, valid interface diamonds, configuration privacy and
+registry interruption positions. The inventory cannot prove all runtime-generated
+aliases or external declarations; the SemConv combination remains fail-closed. The
+new SDK API is not guaranteed by the command's current published version constraint.
+CLI unit coverage reached 95.89% in a focused coverage run. The final CLI quality
+run passed tests and coverage but mutation testing exceeded Composer's 300-second
+process timeout, so the complete quality gate remains unverified.
+
+**Release check (2026-12-08):** Packagist lists SDK 1.3.7 as the latest stable
+release. Its published source at `e1490c294804e1a07201002993621cc3d3f1b034`
+does not contain `Adapter/Inventory/ProjectSymbolInventory.php`. The local path
+repository labels the modified checkout as 1.3.7, so it cannot establish that the
+command's `^1.3.7` constraint supplies the inventory API. A later SDK release and
+clean-consumer verification remain necessary before selecting a minimum version.
 
 **Earlier verification (2026-12-05):** CLI and SDK test suites passed against the local SDK
 path repository. The CLI's style, static analysis, architecture, complexity and
@@ -1262,6 +1302,22 @@ of compatible dependencies and the remaining SDK fixes are still needed.
   and unapplied paths; do not promise journaling or automatic recovery.
 - [x] Document manual checkpoint and recovery guidance covering tracked, untracked and
   ignored affected files, and warn against overwriting pre-existing work on restore.
+
+**Feature evidence**
+
+Paths below are relative to `src/DisenchantItCommand/tests/`. These are focused
+examples, not evidence that every cross-file collision or dependency version is safe.
+
+| Feature                                                       | Evidence                                                                                                                                   |
+|---------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------|
+| Scope and literal exclusions                                  | `Integration/ConfiguredDiscoveryConsoleTest.php`, `Integration/ScopePromotionMatrixTest.php`                                               |
+| Flag sets and backed enums                                    | `Integration/ConfiguredPromotionConsoleTest.php`, `Integration/ScopePromotionMatrixTest.php`                                               |
+| FQCN conversion enabled and disabled                          | `Integration/ConfiguredPromotionConsoleTest.php`                                                                                           |
+| Registry preservation, collisions, exclusions and idempotency | `Integration/SemConvParityConsoleTest.php`                                                                                                 |
+| Multi-file preview/fix parity and registry autoload           | `Integration/SemConvProjectParityTest.php`                                                                                                 |
+| Registry and source application failures and interruptions    | `Unit/Command/RegistryApplicationFailureTest.php`, `Integration/ApplicationFailureTest.php`                                                |
+| Naming and dictionary controls                                | `Integration/ConfigurationBoundaryConsoleTest.php`, `Integration/ConfigurationResolverTest.php`; naming combined with SemConv is rejected. |
+| Namespace filtering                                           | Not supported.                                                                                                                             |
 
 **Gate**
 

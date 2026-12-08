@@ -254,7 +254,20 @@ final readonly class SourceReader implements SourceReaderInterface
         $current = $this->root === '/' ? '/' : rtrim($this->root, '/');
         $this->rootIdentity->assertUnchanged($current, 'Unsafe source root.');
 
-        return $this->walkComponents($current, $path);
+        $absolute = $this->walkComponents($current, $path);
+
+        // Final containment check: ensure resolved absolute path is still under root
+        $resolvedAbsolute = realpath($absolute);
+        $resolvedRoot = realpath($this->root);
+        if ($resolvedAbsolute === false || $resolvedRoot === false) {
+            throw new RuntimeException('Unable to resolve source path.');
+        }
+        if (!str_starts_with($resolvedAbsolute, $resolvedRoot . DIRECTORY_SEPARATOR)
+            && $resolvedAbsolute !== $resolvedRoot) {
+            throw new RuntimeException('Source path escaped root directory.');
+        }
+
+        return $absolute;
     }
 
     private function walkComponents(string $current, string $path): string

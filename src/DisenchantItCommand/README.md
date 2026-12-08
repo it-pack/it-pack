@@ -219,6 +219,29 @@ lists; an omitted list leaves the lower-priority value intact. Schema acceptance
 promotion, verification or SemConv settings does not mean all operations support
 those settings.
 
+**Naming and dictionary:** `naming.prefix`, `naming.suffix`, and `naming.casing`
+(`none`, `upper_snake`, or `lower_snake`) configure generated names. `dictionary`
+maps literal values to identifier-shaped names. Dictionary keys are limited to
+4,096 bytes and the dictionary to 1,000 entries. `config:explain` reports the
+settings and origins while redacting affixes and dictionary contents. `detect` is
+read-only and reports findings rather than proposed names.
+
+When naming or a dictionary is configured, `check` and `fix` inventory PHP sources
+across the bounded discovery root, including files excluded from rewriting. They
+validate both the original snapshot and the combined proposed sources before writes;
+excluded files are not changed. The inventory conservatively rejects unresolved
+relationships, anonymous or conditional declarations, and other unsupported dynamic
+constructs, so some otherwise valid projects cannot use these settings. Sources and
+dependencies outside the root and runtime-created aliases cannot be proven safe.
+Naming and dictionary settings cannot currently be combined with SemConv. As with
+other discovery and write guards, concurrent filesystem changes are not a race-free
+security boundary.
+
+The naming preflight requires the new SDK project-inventory API, which is not present
+in the released SDK version `1.3.7` allowed by the current dependency constraint. Local
+path-repository tests do not establish published-package compatibility; this must be
+resolved before releasing the command package.
+
 **Promotion safety limitation:** `promotion.flagSets` and `promotion.backedEnums`
 independently enable SDK targets and default to `true`. The SDK uses enum backing
 values for scalar replacements and rejects float or mixed-kind enum groups. Disabling

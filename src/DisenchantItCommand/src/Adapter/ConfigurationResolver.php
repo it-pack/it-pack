@@ -59,7 +59,38 @@ final readonly class ConfigurationResolver implements ConfigurationResolverInter
 
         $origins = array_map(fn (ConfigurationNodeInterface $node): string => $node->source(), $graph->nodes());
 
-        return ['values' => $graph->toArray(), 'origins' => $origins];
+        $values = $graph->toArray();
+        $this->decodeDictionaryKeys($values);
+
+        return ['values' => $values, 'origins' => $origins];
+    }
+
+    /** @param array<string, mixed> $values */
+    private function decodeDictionaryKeys(array &$values): void
+    {
+        if (!array_key_exists('dictionary', $values)) {
+            return;
+        }
+        if (!is_array($values['dictionary'])) {
+            throw new InvalidArgumentException('Invalid configuration.');
+        }
+        $decoded = [];
+        foreach ($values['dictionary'] as $key => $value) {
+            $decoded[$this->decodeDictionaryKey($key)] = $value;
+        }
+        $values['dictionary'] = $decoded;
+    }
+
+    private function decodeDictionaryKey(int|string $key): string
+    {
+        if (!is_string($key) || !str_starts_with($key, 'd_')) {
+            throw new InvalidArgumentException('Invalid configuration.');
+        }
+        $literal = @hex2bin(substr($key, 2));
+        if ($literal === false || strlen($literal) > 4096) {
+            throw new InvalidArgumentException('Invalid configuration.');
+        }
+        return $literal;
     }
 
     /**

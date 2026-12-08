@@ -150,7 +150,7 @@ class ResultFactoryTest extends Unit
             },
         ];
         $configuration = new class () implements ConfigurationExplanationInterface {
-            /** @return array<string, array{value: bool|int|string|null, origin: string}> */
+            /** @return array<string, array{value: mixed, origin: 'default'|'file'|'environment'|'cli'}> */
             public function jsonSerialize(): array
             {
                 return [];
@@ -231,7 +231,7 @@ class ResultFactoryTest extends Unit
             },
         ];
         $configuration = new class () implements ConfigurationExplanationInterface {
-            /** @return array<string, array{value: bool|int|string|null, origin: string}> */
+            /** @return array<string, array{value: mixed, origin: 'default'|'file'|'environment'|'cli'}> */
             public function jsonSerialize(): array
             {
                 return [];

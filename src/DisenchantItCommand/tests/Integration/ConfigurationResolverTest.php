@@ -23,6 +23,46 @@ final class ConfigurationResolverTest extends TestCase
 {
     private string $directory;
 
+    public function testNamingAndDictionarySurviveResolution(): void
+    {
+        file_put_contents(
+            $this->directory . '/disenchant.json',
+            '{"version":1,"naming":{"prefix":"APP_","casing":"upper_snake"},'
+                . '"dictionary":{"a.b":"DOT","d_612e62":"PREFIX","42":"NUMBER",'
+                . '"":"EMPTY","a/b":"SLASH","\\u00e9":"ACCENT","active":"ENABLED"}}',
+        );
+        $result = $this->resolver()->resolve($this->directory, null);
+        self::assertSame(['prefix' => 'APP_', 'casing' => 'upper_snake'], $result['values']['naming']);
+        self::assertSame([
+            'a.b' => 'DOT', 'd_612e62' => 'PREFIX', 42 => 'NUMBER', '' => 'EMPTY',
+            'a/b' => 'SLASH', "\u{e9}" => 'ACCENT', 'active' => 'ENABLED',
+        ], $result['values']['dictionary']);
+        [$exit, , $error] = $this->execute('config:validate');
+        self::assertSame(0, $exit, $error);
+    }
+
+    public function testDictionaryKeyAtByteLimitSurvivesResolution(): void
+    {
+        $key = str_repeat('a', 4096);
+        file_put_contents($this->directory . '/disenchant.json', json_encode([
+            'version' => 1, 'dictionary' => [$key => 'NAME'],
+        ], JSON_THROW_ON_ERROR));
+
+        self::assertSame([$key => 'NAME'], $this->resolver()->resolve($this->directory, null)['values']['dictionary']);
+        [$exit, , $error] = $this->execute('config:validate');
+        self::assertSame(0, $exit, $error);
+    }
+
+    public function testDictionaryKeyAboveByteLimitIsRejected(): void
+    {
+        file_put_contents($this->directory . '/disenchant.json', json_encode([
+            'version' => 1, 'dictionary' => [str_repeat('a', 4097) => 'NAME'],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->resolver()->resolve($this->directory, null);
+    }
+
     public function testScopeValuesSurviveResolution(): void
     {
         file_put_contents(

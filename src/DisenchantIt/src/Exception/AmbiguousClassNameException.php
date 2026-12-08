@@ -13,7 +13,7 @@ final class AmbiguousClassNameException extends RuntimeException implements Dise
     {
         parent::__construct(
             sprintf(
-                'Cannot resolve insertion target %s: multiple types have that name.',
+                'Cannot resolve declaration %s: multiple types have that name.',
                 $name,
             ),
         );
