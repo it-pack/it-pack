@@ -139,4 +139,97 @@ final class ProjectSymbolInventoryTest extends Unit
         $this->expectExceptionMessage('token limit');
         new ProjectSymbolInventory()->validate(['a' => '<?php ' . str_repeat('$a;', 50001)]);
     }
+
+    public function testRejectsNestingWithAttributes(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('nesting limit');
+        // Attributes with deep nesting
+        new ProjectSymbolInventory()->validate(['a' => '<?php ' . str_repeat('#[', 257) . str_repeat(']', 257)]);
+    }
+
+    public function testRejectsDynamicClassAliasInString(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Dynamic class alias in project inventory');
+        new ProjectSymbolInventory()->validate(['a' => '<?php $x = "class_alias";']);
+    }
+
+    public function testRejectsDynamicMethodName(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Dynamic callable in project inventory: dynamic method name');
+        new ProjectSymbolInventory()->validate(['a' => '<?php class C { function test() { $obj->{$method}(); } }']);
+    }
+
+    public function testRejectsClosureFromCallable(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Closure::fromCallable');
+        new ProjectSymbolInventory()->validate(['a' => '<?php Closure::fromCallable("foo");']);
+    }
+
+    public function testRejectsReflectionFunctionFromCallable(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('ReflectionFunction::fromCallable');
+        new ProjectSymbolInventory()->validate(['a' => '<?php ReflectionFunction::fromCallable("foo");']);
+    }
+
+    public function testAcceptsEnum(): void
+    {
+        new ProjectSymbolInventory()->validate(['a' => '<?php enum Status { case Active; case Inactive; }']);
+        self::assertTrue(true);
+    }
+
+    public function testRejectsSymbolLimit(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('symbol limit');
+        // Create multiple files with many classes to exceed symbol limit (MAX_SYMBOLS = 100000)
+        // Stay under MAX_FILES (10000) and MAX_FILE_BYTES (1000000)
+        $classes = [];
+        for ($i = 0; $i < 5000; $i++) {
+            $code = '<?php ';
+            for ($j = 0; $j < 25; $j++) {
+                $code .= "class Class{$i}_{$j} {} ";
+            }
+            $classes["file$i"] = $code;
+        }
+        new ProjectSymbolInventory()->validate($classes);
+    }
+
+    public function testRejectsDuplicateEnumMember(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Duplicate enum member');
+        new ProjectSymbolInventory()->validate(['a' => '<?php enum E { case A; case A; }']);
+    }
+
+    public function testRejectsByteLimit(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('byte limit');
+        // Create a source that exceeds the total byte limit (MAX_BYTES = 50000000)
+        $largeSource = '<?php ' . str_repeat('x', 25000000);
+        new ProjectSymbolInventory()->validate(['a' => $largeSource, 'b' => $largeSource]);
+    }
+
+    public function testRejectsInvalidRelationshipStructure(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Unresolved project type relationship');
+        new ProjectSymbolInventory()->validate([
+            'a' => '<?php class A {}',
+            'b' => '<?php class B extends NonExistent {}',
+        ]);
+    }
+
+    public function testRejectsKindMismatchInRelationship(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Invalid project type relationship');
+        // Class extending interface (kind mismatch)
+        new ProjectSymbolInventory()->validate(['a' => '<?php interface I {} class C extends I {}']);
+    }
 }

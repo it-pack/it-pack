@@ -72,4 +72,19 @@ final class StringLiteralTest extends Unit
 
         $this->assertSame('"f\\x6fo"', $lit->needle());
     }
+
+    public function testNeedleFallsBackToVarExportWhenRawEmpty(): void
+    {
+        // When raw is empty string, needle() falls back to var_export($value, true)
+        $lit = new StringLiteral(
+            value: "foo\nbar",
+            line: 1,
+            role: LiteralRole::Unclassified,
+            className: 'C',
+            methodName: 'm',
+            raw: '',
+        );
+
+        $this->assertSame(var_export("foo\nbar", true), $lit->needle());
+    }
 }

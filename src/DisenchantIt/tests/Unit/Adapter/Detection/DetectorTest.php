@@ -222,4 +222,51 @@ final class DetectorTest extends Unit
         $this->assertCount(1, $literals);
         $this->assertSame('hello', $literals[0]->value);
     }
+
+    public function testScanSourceCacheHitReturnsCachedResult(): void
+    {
+        $cache = new ParsedSourceCache();
+        $detector = new Detector(
+            new RoleClassifier(),
+            NikicParserFactory::create(),
+            NikicTraverserFactory::create(),
+            MagicStringVisitorFactory::create(),
+            $cache,
+        );
+
+        $code = new SourceCode('<?php class C { public function f(): string { return "hello"; } }');
+
+        // First call populates cache
+        $first = $detector->scanSource($code);
+        $this->assertCount(1, $first);
+
+        // Second call should hit cache (line 80-82 in Detector.php)
+        $second = $detector->scanSource($code);
+
+        $this->assertSame($first, $second);
+        // Verify cache was actually used by checking the cache directly
+        $this->assertSame($first, $cache->get($code));
+    }
+
+    public function testScanSourceStreamingYieldsFromScanSource(): void
+    {
+        $detector = new Detector(
+            new RoleClassifier(),
+            NikicParserFactory::create(),
+            NikicTraverserFactory::create(),
+            MagicStringVisitorFactory::create(),
+            new ParsedSourceCache(),
+        );
+
+        $code = new SourceCode('<?php class C { public function f(): string { return "hello"; } }');
+
+        // scanSourceStreaming uses yield from scanSource (line 106)
+        $literals = [];
+        foreach ($detector->scanSourceStreaming($code) as $literal) {
+            $literals[] = $literal;
+        }
+
+        $this->assertCount(1, $literals);
+        $this->assertSame('hello', $literals[0]->value);
+    }
 }
