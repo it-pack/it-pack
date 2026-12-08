@@ -209,10 +209,14 @@ final class ProjectSymbolInventoryTest extends Unit
     public function testRejectsByteLimit(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIsOrContains('byte limit');
-        // Create a source that exceeds the total byte limit (MAX_BYTES = 50000000)
-        $largeSource = '<?php ' . str_repeat('x', 25000000);
-        new ProjectSymbolInventory()->validate(['a' => $largeSource, 'b' => $largeSource]);
+        $this->expectExceptionMessage('Project inventory byte limit exceeded.');
+        // Create 51 sources each ~981KB (individually below MAX_FILE_BYTES=1MB) to exceed MAX_BYTES=50MB
+        $sources = [];
+        $content = '<?php ' . str_repeat(' ', 981000);
+        for ($i = 0; $i < 51; $i++) {
+            $sources["file{$i}.php"] = $content;
+        }
+        new ProjectSymbolInventory()->validate($sources);
     }
 
     public function testRejectsInvalidRelationshipStructure(): void

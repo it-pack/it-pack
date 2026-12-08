@@ -112,11 +112,12 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
         $depth = 0;
         foreach ($tokens as $token) {
             if (is_array($token)) {
-                if (
-                    ++$depth > self::MAX_NESTING
-                    && in_array($token[0], [T_ATTRIBUTE, T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES], true)
-                ) {
-                    throw new RuntimeException('Project inventory nesting limit exceeded.');
+                $id = $token[0];
+                if (in_array($id, [T_ATTRIBUTE, T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES], true)) {
+                    $depth++;
+                    if ($depth > self::MAX_NESTING) {
+                        throw new RuntimeException('Project inventory nesting limit exceeded.');
+                    }
                 }
                 continue;
             }
@@ -312,8 +313,8 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
                 $relations[] = [$interface->toString(), 'interface'];
             }
         }
-        // Collect trait uses for classes and traits
-        if ($node instanceof Class_ || $node instanceof Trait_) {
+        // Collect trait uses for classes, enums, and traits
+        if ($node instanceof Class_ || $node instanceof Enum_ || $node instanceof Trait_) {
             foreach ($node->stmts as $statement) {
                 if ($statement instanceof TraitUse) {
                     foreach ($statement->traits as $trait) {

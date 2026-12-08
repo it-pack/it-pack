@@ -12,8 +12,7 @@ final class InventoryNodeTraverserFactory implements InventoryNodeTraverserFacto
     public function build(): NodeTraverser
     {
         $traverser = new NodeTraverser();
-
-        new NodeTraverser()->addVisitor(
+        $traverser->addVisitor(
             new InventoryNodeVisitor(
                 ProjectSymbolInventoryInterface::MAX_NESTING,
             ),

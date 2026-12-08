@@ -64,10 +64,11 @@ final class RegistryApplicationFailureTest extends TestCase
         }
         try {
             if ($failure === 'permission') {
-                chmod($root . '/generated', 0o500);
-                clearstatcache(true, $root . '/generated');
-                $writable = is_writable($root . '/generated');
-                chmod($root . '/generated', 0o700);
+                // Make the project root unwritable before FixUseCase creates the staging directory
+                chmod($root, 0o500);
+                clearstatcache(true, $root);
+                $writable = is_writable($root);
+                chmod($root, 0o700);
                 if ($writable) {
                     self::markTestSkipped('The executing account bypasses directory permissions.');
                 }
@@ -134,6 +135,7 @@ final class RegistryApplicationFailureTest extends TestCase
                     new ScopeConfigurationFactory(),
                 )(new Request(CommandName::Fix));
             } finally {
+                chmod($root, 0o700);
                 chmod($root . '/generated', 0o700);
                 if ($failure === 'short') {
                     posix_setrlimit(POSIX_RLIMIT_FSIZE, $soft, $hard);
@@ -735,7 +737,7 @@ final class RegistryApplicationFailureTest extends TestCase
                     throw new RuntimeException('sensitive failure');
                 }
             }
-            if ($failSource && $path === 'sample.php' && $sourceChecks > ($existing ? 1 : 2)) {
+            if ($failSource && $path === 'sample.php' && $sourceChecks >= 2) {
                 throw new RuntimeException('sensitive failure');
             }
         };

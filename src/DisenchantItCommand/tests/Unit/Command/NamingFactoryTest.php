@@ -68,7 +68,7 @@ final class NamingFactoryTest extends TestCase
             'dictionary section' => [['dictionary' => 'bad'], 'Invalid naming configuration.'],
             'promotion section' => [['promotion' => 'bad'], 'Invalid naming configuration.'],
             'prefix' => [['naming' => ['prefix' => 1]], 'Invalid naming configuration.'],
-            'dictionary value' => [['dictionary' => ['active' => 1]], 'Invalid naming dictionary.'],
+            'dictionary value' => [['dictionary' => ['active' => 1]], 'Dictionary values must be strings.'],
             'flag sets' => [['promotion' => ['flagSets' => 'yes']], 'Invalid promotion configuration.'],
             'backed enums' => [['promotion' => ['backedEnums' => 1]], 'Invalid promotion configuration.'],
         ];

@@ -66,7 +66,7 @@ final class FixUseCase implements UseCaseInterface
      * all temporary files are cleaned up and no originals are modified.
      *
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
-     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
      * @param array<string, mixed> $values
      */
     private function planAndApply(
@@ -90,7 +90,7 @@ final class FixUseCase implements UseCaseInterface
     }
 
     /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
-     *  @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     *  @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
      *  @return array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}>
      */
     private function includeRegistrySnapshot(array $sources, ?array $registry): array
@@ -104,7 +104,7 @@ final class FixUseCase implements UseCaseInterface
     /**
      * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
-     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
      */
     private function verifyAndApply(
         array $planned,
@@ -129,7 +129,7 @@ final class FixUseCase implements UseCaseInterface
     /**
      * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
-     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
      */
     private function applyPlan(
         array $sources,
@@ -156,7 +156,7 @@ final class FixUseCase implements UseCaseInterface
      *
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
      * @param array<string, string> $proposed
-     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
      * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}
      */
     private function applyProposedTwoPhase(
@@ -166,6 +166,14 @@ final class FixUseCase implements UseCaseInterface
     ): array {
         if (!$this->inventorySourcesUnchanged()) {
             return $this->outcome([], DiagnosticCode::ApplyCheckFailed, false);
+        }
+        // Pre-publication validation: revalidate registry values used to derive aliases
+        if ($registry !== null && $registry['snapshot'] !== null) {
+            try {
+                $this->reader->assertUnchanged($registry['path'], $registry['snapshot'], $this->limits->maxFileBytes);
+            } catch (Throwable) {
+                return $this->outcome([], DiagnosticCode::ApplyCheckFailed, false);
+            }
         }
         $failure = $this->destinationsUnchanged($sources, $proposed);
         if ($failure !== null) {
@@ -189,15 +197,16 @@ final class FixUseCase implements UseCaseInterface
             if ($this->interrupted()) {
                 throw new \RuntimeException('Interrupted');
             }
-            $tempPath = $stagingDir . '/' . str_replace('/', '_', $relativePath);
-            $tempDir = dirname($tempPath);
-            if (!is_dir($tempDir)) {
-                @mkdir($tempDir, 0o700, true);
+            // Use a unique filename to prevent collisions (e.g., a/b.php vs a_b.php)
+            $uniqueName = bin2hex(random_bytes(8)) . '.php';
+            $tempPath = $stagingDir . '/' . $uniqueName;
+            if (!is_dir($stagingDir)) {
+                @mkdir($stagingDir, 0o700, true);
             }
             if (@file_put_contents($tempPath, $rewritten) !== strlen($rewritten)) {
                 throw new \RuntimeException('Write failed');
             }
-            $sourceMode = $sources[$relativePath]['mode'] ?? 0o644;
+            $sourceMode = $sources[$relativePath]['mode'] ?? (0o666 & ~umask());
             if (!@chmod($tempPath, $sourceMode & 0o7777)) {
                 throw new \RuntimeException('Chmod failed');
             }
@@ -215,6 +224,7 @@ final class FixUseCase implements UseCaseInterface
      * @param array{content: string, fingerprint: string, device: int, inode: int, mode: int}|null $source
      * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
      * @param string $rewritten
+     * @param bool $registryWasAbsent
      * @return ?DiagnosticCode null on success, failure code on error
      */
     private function moveSingleStagedFile(
@@ -224,6 +234,7 @@ final class FixUseCase implements UseCaseInterface
         ?array $source,
         ?array $registry,
         string $rewritten,
+        bool $registryWasAbsent = false,
     ): ?DiagnosticCode {
         // Revalidate source before move
         if ($source !== null) {
@@ -240,16 +251,41 @@ final class FixUseCase implements UseCaseInterface
             @mkdir($targetDir, 0o755, true);
         }
 
-        if (!@rename($tempPath, $target)) {
-            return DiagnosticCode::ApplyRenameFailed;
-        }
-
-        // Capture registry if this is the registry file
-        if (!$this->captureWrittenRegistry($registry, $relativePath, $rewritten)) {
-            return DiagnosticCode::ApplyCheckFailed;
+        // Handle registry publication when registry was absent at preflight
+        if ($registry !== null && $registryWasAbsent && $relativePath === $registry['path']) {
+            // Revalidate parent path as safeMissingRegistry does
+            if (!$this->safeMissingRegistry($relativePath)) {
+                return DiagnosticCode::ApplyCheckFailed;
+            }
+            // Use rename after confirming target does not exist (equivalent to link() failure-if-exists)
+            if (file_exists($target)) {
+                return DiagnosticCode::ApplyRenameFailed;
+            }
+            if (!@rename($tempPath, $target)) {
+                return DiagnosticCode::ApplyRenameFailed;
+            }
+        } else {
+            if (!@rename($tempPath, $target)) {
+                return DiagnosticCode::ApplyRenameFailed;
+            }
         }
 
         return null;
+    }
+
+    /**
+     * Capture registry after successful rename and validate readback.
+     *
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @return bool true if capture succeeded or not a registry file, false if readback validation failed
+     */
+    private function captureAndValidateRegistry(?array $registry, string $relativePath, string $rewritten): bool
+    {
+        if ($registry === null || $relativePath !== $registry['path']) {
+            return true;
+        }
+        $registry['snapshot'] = $this->writtenRegistrySnapshot($relativePath, $rewritten);
+        return $registry['snapshot'] !== null;
     }
 
     /**
@@ -268,6 +304,7 @@ final class FixUseCase implements UseCaseInterface
         ?array $registry,
     ): array {
         $applied = [];
+        $registryWasAbsent = $registry !== null && $registry['snapshot'] === null;
         foreach ($proposed as $relativePath => $rewritten) {
             if ($this->interrupted()) {
                 return $this->outcome($applied, DiagnosticCode::Interrupted, true);
@@ -276,11 +313,28 @@ final class FixUseCase implements UseCaseInterface
             $tempPath = $tempFiles[$relativePath];
             $source = $sources[$relativePath] ?? null;
 
-            $failure = $this->moveSingleStagedFile($relativePath, $tempPath, $target, $source, $registry, $rewritten);
+            // Restore registry validation immediately before each source move
+            if ($registry !== null && !$registryWasAbsent) {
+                $registrySnapshot = $registry['snapshot'];
+                assert($registrySnapshot !== null);
+                try {
+                    $this->reader->assertUnchanged($registry['path'], $registrySnapshot, $this->limits->maxFileBytes);
+                } catch (Throwable) {
+                    return $this->outcome($applied, DiagnosticCode::ApplyCheckFailed, false);
+                }
+            }
+
+            $failure = $this->moveSingleStagedFile($relativePath, $tempPath, $target, $source, $registry, $rewritten, $registryWasAbsent);
             if ($failure !== null) {
                 return $this->outcome($applied, $failure, false);
             }
+            // Record as applied immediately after successful rename
             $applied[$relativePath] = true;
+
+            // Capture and validate registry readback after recording as applied
+            if (!$this->captureAndValidateRegistry($registry, $relativePath, $rewritten)) {
+                return $this->outcome($applied, DiagnosticCode::ApplyCheckFailed, false);
+            }
         }
         return $this->outcome($applied, null, false);
     }
@@ -291,7 +345,7 @@ final class FixUseCase implements UseCaseInterface
      * @param string $stagingDir
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
      * @param array<string, string> $proposed
-     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
      * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}
      */
     private function executeTwoPhaseCommit(
@@ -303,10 +357,8 @@ final class FixUseCase implements UseCaseInterface
         try {
             $tempFiles = $this->writeProposedToStaging($sources, $proposed, $stagingDir);
             $result = $this->moveStagingToDestinations($sources, $proposed, $tempFiles, $registry);
-            @rmdir($stagingDir);
             return $result;
         } catch (\RuntimeException $e) {
-            $this->removeDirectoryRecursive($stagingDir);
             $failure = match ($e->getMessage()) {
                 'Interrupted' => DiagnosticCode::Interrupted,
                 'Write failed' => DiagnosticCode::ApplyWriteFailed,
@@ -315,8 +367,9 @@ final class FixUseCase implements UseCaseInterface
             };
             return $this->outcome([], $failure, $e->getMessage() === 'Interrupted');
         } catch (Throwable) {
-            $this->removeDirectoryRecursive($stagingDir);
             return $this->outcome([], DiagnosticCode::ApplyTempFailed, false);
+        } finally {
+            $this->removeDirectoryRecursive($stagingDir);
         }
     }
 
@@ -326,7 +379,7 @@ final class FixUseCase implements UseCaseInterface
      *
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
      * @param array<string, string> $proposed
-     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
      * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}
      */
     private function applyDestinationsTwoPhase(array $sources, array $proposed, ?array $registry): array
@@ -336,16 +389,6 @@ final class FixUseCase implements UseCaseInterface
             return $this->outcome([], DiagnosticCode::ApplyTempFailed, false);
         }
         return $this->executeTwoPhaseCommit($stagingDir, $sources, $proposed, $registry);
-    }
-
-    /** @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry */
-    private function captureWrittenRegistry(?array &$registry, string $path, string $bytes): bool
-    {
-        if ($registry === null || $path !== $registry['path']) {
-            return true;
-        }
-        $registry['snapshot'] = $this->writtenRegistrySnapshot($path, $bytes);
-        return $registry['snapshot'] !== null;
     }
 
     /**

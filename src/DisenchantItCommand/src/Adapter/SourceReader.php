@@ -262,7 +262,8 @@ final readonly class SourceReader implements SourceReaderInterface
         if ($resolvedAbsolute === false || $resolvedRoot === false) {
             throw new RuntimeException('Unable to resolve source path.');
         }
-        if (!str_starts_with($resolvedAbsolute, $resolvedRoot . DIRECTORY_SEPARATOR)
+        $rootPrefix = rtrim($resolvedRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        if (!str_starts_with($resolvedAbsolute, $rootPrefix)
             && $resolvedAbsolute !== $resolvedRoot) {
             throw new RuntimeException('Source path escaped root directory.');
         }

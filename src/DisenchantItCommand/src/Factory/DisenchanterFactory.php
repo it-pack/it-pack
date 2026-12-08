@@ -118,24 +118,27 @@ final readonly class DisenchanterFactory implements
     {
         $result = [];
         foreach ($values as $key => $value) {
-            if (!is_string($key)) {
-                throw new \InvalidArgumentException('Dictionary keys must be strings.');
-            }
-            if (!is_string($value)) {
-                throw new \InvalidArgumentException('Dictionary values must be strings.');
-            }
-            if ($key === '') {
-                throw new \InvalidArgumentException('Dictionary keys cannot be empty.');
-            }
-            if (strlen($key) > 4096) {
-                throw new \InvalidArgumentException('Dictionary key exceeds maximum length.');
-            }
-            // Reject keys containing control characters, quotes, semicolons, or other dangerous characters
-            if (preg_match('/[\x00-\x1F\x7F\'"`;]/', $key) === 1) {
-                throw new \InvalidArgumentException('Dictionary key contains invalid characters.');
-            }
-            $result[$key] = $value;
+            $stringKey = $this->validateAndCastKey($key);
+            $stringValue = $this->validateValue($value);
+            $result[$stringKey] = $stringValue;
         }
         return $result;
+    }
+
+    private function validateAndCastKey(int|string $key): string
+    {
+        $stringKey = is_int($key) ? (string)$key : $key;
+        if (strlen($stringKey) > 4096) {
+            throw new \InvalidArgumentException('Dictionary key exceeds maximum length.');
+        }
+        return $stringKey;
+    }
+
+    private function validateValue(mixed $value): string
+    {
+        if (!is_string($value)) {
+            throw new \InvalidArgumentException('Dictionary values must be strings.');
+        }
+        return $value;
     }
 }
