@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Closure;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use ItPack\DisenchantIt\ValueObject\Naming\NamePolicy;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
@@ -19,7 +20,7 @@ final class InventoryCallableConsoleTest extends TestCase
         $source = "<?php\nclass Order {\n public function status(bool \$open): string {\n"
             . "  \$status = 'new';\n  if (!\$open) { \$status = 'closed'; }\n  return \$status;\n }\n}\n";
         $excluded = '<?php class Original {} '
-            . '\Closure::fromCallable("class_" . "alias")->__invoke(Original::class, "Status");';
+            . (Closure::class . '::fromCallable("class_" . "alias")->__invoke(Original::class, "Status");');
         $sdk = DisenchanterFactory::createWithScope(
             new DisenchantScope(),
             namePolicy: new NamePolicy(prefix: 'APP_'),

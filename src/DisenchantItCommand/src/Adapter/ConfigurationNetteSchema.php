@@ -201,11 +201,9 @@ final readonly class ConfigurationNetteSchema
     /** @param array<mixed> $values */
     private static function validDictionaryKeys(array $values): bool
     {
-        foreach (array_keys($values) as $key) {
-            if (!is_string($key) || preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $key) !== 1) {
-                return false;
-            }
-        }
-        return true;
+        return array_all(
+            array_keys($values),
+            fn (int|string $key): bool => is_string($key) && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $key) === 1,
+        );
     }
 }

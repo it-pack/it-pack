@@ -38,44 +38,9 @@ final readonly class DetectionDisenchanterFactory implements
         if ($limit < 1 || $limit > self::MAX_LIMIT) {
             throw new InvalidArgumentException('Invalid recorder delivery limit.');
         }
-        $state = new class () {
-            public bool $reporting = false;
-
-            public bool $delivering = false;
-
-            public bool $reentryReported = false;
-        };
-        $this->deliveryGuard = static function (string $action) use ($state): bool {
-            if ($action === 'leave') {
-                $state->delivering = false;
-                $state->reentryReported = false;
-                return true;
-            }
-            if ($action === 'notice') {
-                if ($state->reentryReported) {
-                    return false;
-                }
-                $state->reentryReported = true;
-                return true;
-            }
-            if ($state->delivering) {
-                return false;
-            }
-            $state->delivering = true;
-            return true;
-        };
-        $this->health = $health instanceof Closure ? static function (string $code) use ($health, $state): void {
-            if ($state->reporting) {
-                DetectionRecorder::fallback($code);
-                return;
-            }
-            $state->reporting = true;
-            try {
-                $health($code);
-            } finally {
-                $state->reporting = false;
-            }
-        } : null;
+        $state = new DeliveryState();
+        $this->deliveryGuard = $this->createDeliveryGuard($state);
+        $this->health = $this->createHealthHandler($health, $state);
     }
 
     public function buildWithScope(DisenchantScopeInterface $scope): DisenchanterInterface
@@ -99,4 +64,56 @@ final readonly class DetectionDisenchanterFactory implements
             ? new DetectionRecorder($this->recorder, $this->limit, $this->health, $this->deliveryGuard) : null;
         return new DisenchanterFactory($recorder)->buildWithNaming($scope, $values);
     }
+
+    private function createDeliveryGuard(DeliveryState $state): Closure
+    {
+        return static function (string $action) use ($state): bool {
+            if ($action === 'leave') {
+                $state->delivering = false;
+                $state->reentryReported = false;
+                return true;
+            }
+            if ($action === 'notice') {
+                if ($state->reentryReported) {
+                    return false;
+                }
+                $state->reentryReported = true;
+                return true;
+            }
+            if ($state->delivering) {
+                return false;
+            }
+            $state->delivering = true;
+            return true;
+        };
+    }
+
+    /** @param ?Closure(string): void $health */
+    private function createHealthHandler(?Closure $health, DeliveryState $state): ?Closure
+    {
+        if ($health instanceof Closure) {
+            return static function (string $code) use ($health, $state): void {
+                if ($state->reporting) {
+                    DetectionRecorder::fallback($code);
+                    return;
+                }
+                $state->reporting = true;
+                try {
+                    $health($code);
+                } finally {
+                    $state->reporting = false;
+                }
+            };
+        }
+        return null;
+    }
+}
+
+final class DeliveryState
+{
+    public bool $reporting = false;
+
+    public bool $delivering = false;
+
+    public bool $reentryReported = false;
 }

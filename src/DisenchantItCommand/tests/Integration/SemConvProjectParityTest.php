@@ -41,7 +41,7 @@ final class SemConvProjectParityTest extends TestCase
         file_put_contents($root . '/disenchant.json', '{"version":1,"paths":["source.php"],'
             . '"verification":{"syntax":true},"naming":{"prefix":"APP_"}}');
         try {
-            $verifier = new class ($root . '/other.php') implements SyntaxVerifierInterface {
+            $verifier = new readonly class ($root . '/other.php') implements SyntaxVerifierInterface {
                 public function __construct(private string $path)
                 {
                 }

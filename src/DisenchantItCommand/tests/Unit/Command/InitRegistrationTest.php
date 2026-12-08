@@ -12,6 +12,7 @@ use ItPack\DisenchantItCommand\Command\Report\ResultInterface;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(Registration::class)]
@@ -25,7 +26,7 @@ final class InitRegistrationTest extends TestCase
             static fn (CommandName $name, $useCase): Handler => new Handler($name, $useCase),
         );
         $result = self::createStub(ResultInterface::class);
-        $registration->register($registry, CommandName::Init, static fn (RequestInterface $request) => $result);
+        $registration->register($registry, CommandName::Init, static fn (RequestInterface $request): Stub => $result);
         $definition = $registry->definition('init');
         self::assertCount(1, $definition->arguments());
         self::assertSame('dir', $definition->arguments()[0]->name()->toString());

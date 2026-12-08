@@ -10,7 +10,10 @@ use InvalidArgumentException;
 use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
+use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
+use ItPack\DisenchantIt\Exception\MixedConstantGroupException;
 use ItPack\DisenchantIt\Exception\ParseFailureException;
+use ItPack\DisenchantIt\Exception\TypeNameCollisionException;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Adapter\PhpSyntaxVerifier;
@@ -267,17 +270,17 @@ final class CheckFixUseCaseTest extends TestCase
             ];
             yield $command->value . ' constant collision' => [
                 $command,
-                new \ItPack\DisenchantIt\Exception\ConstantNameCollisionException('secret', 'secret'),
+                new ConstantNameCollisionException('secret', 'secret'),
                 DiagnosticCode::NameCollision,
             ];
             yield $command->value . ' type collision' => [
                 $command,
-                new \ItPack\DisenchantIt\Exception\TypeNameCollisionException('secret'),
+                new TypeNameCollisionException('secret'),
                 DiagnosticCode::NameCollision,
             ];
             yield $command->value . ' mixed constant group' => [
                 $command,
-                new \ItPack\DisenchantIt\Exception\MixedConstantGroupException(),
+                new MixedConstantGroupException(),
                 DiagnosticCode::NameCollision,
             ];
         }

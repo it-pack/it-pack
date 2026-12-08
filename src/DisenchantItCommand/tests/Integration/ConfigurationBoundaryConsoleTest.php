@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
+use ItPack\DisenchantIt\Factory\DisenchanterFactory;
+use ItPack\DisenchantIt\ValueObject\Naming\NamePolicy;
+use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\ConsoleProcess;
@@ -193,9 +196,9 @@ final class ConfigurationBoundaryConsoleTest extends TestCase
         $source = "<?php\nclass Order {\n public function status(bool \$open): string {\n"
             . "  \$status = 'new';\n  if (!\$open) { \$status = 'closed'; }\n  return \$status;\n }\n}\n";
         $excluded = "<?php\nenum Status: string { case Existing = 'existing'; }\n";
-        $sdk = \ItPack\DisenchantIt\Factory\DisenchanterFactory::createWithScope(
-            new \ItPack\DisenchantIt\ValueObject\Scope\DisenchantScope(),
-            namePolicy: new \ItPack\DisenchantIt\ValueObject\Naming\NamePolicy(prefix: 'APP_'),
+        $sdk = DisenchanterFactory::createWithScope(
+            new DisenchantScope(),
+            namePolicy: new NamePolicy(prefix: 'APP_'),
         )->build();
         self::assertStringContainsString('enum Status:', $sdk->rewrite($source, relativePath: 'source.php'));
         file_put_contents($root . '/source.php', $source);

@@ -113,6 +113,7 @@ final class PhaseTwoGateTest extends TestCase
             $this->root,
         );
         $process->run();
+
         $output = $process->getOutput();
         self::assertSame(0, $process->getExitCode(), $process->getErrorOutput());
         self::assertSame('', $process->getErrorOutput());

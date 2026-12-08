@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ItPack\DisenchantItCommand\Factory;
 
+use InvalidArgumentException;
 use ItPack\DisenchantIt\Adapter\Naming\DictionaryNameResolver;
 use ItPack\DisenchantIt\Contract\DisenchanterFactoryInterface;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
@@ -84,7 +85,7 @@ final readonly class DisenchanterFactory implements
     {
         $value = $values[$key] ?? $default;
         if (!is_string($value)) {
-            throw new \InvalidArgumentException('Invalid naming configuration.');
+            throw new InvalidArgumentException('Invalid naming configuration.');
         }
         return $value;
     }
@@ -94,7 +95,7 @@ final readonly class DisenchanterFactory implements
     {
         $value = $values[$key] ?? true;
         if (!is_bool($value)) {
-            throw new \InvalidArgumentException('Invalid promotion configuration.');
+            throw new InvalidArgumentException('Invalid promotion configuration.');
         }
         return $value;
     }
@@ -106,7 +107,7 @@ final readonly class DisenchanterFactory implements
     {
         $section = $values[$key] ?? [];
         if (!is_array($section)) {
-            throw new \InvalidArgumentException('Invalid naming configuration.');
+            throw new InvalidArgumentException('Invalid naming configuration.');
         }
         return $section;
     }
@@ -129,7 +130,7 @@ final readonly class DisenchanterFactory implements
     {
         $stringKey = is_int($key) ? (string)$key : $key;
         if (strlen($stringKey) > 4096) {
-            throw new \InvalidArgumentException('Dictionary key exceeds maximum length.');
+            throw new InvalidArgumentException('Dictionary key exceeds maximum length.');
         }
         return $stringKey;
     }
@@ -137,7 +138,7 @@ final readonly class DisenchanterFactory implements
     private function validateValue(mixed $value): string
     {
         if (!is_string($value)) {
-            throw new \InvalidArgumentException('Dictionary values must be strings.');
+            throw new InvalidArgumentException('Dictionary values must be strings.');
         }
         return $value;
     }

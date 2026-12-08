@@ -90,7 +90,8 @@ final class RegistryApplicationFailureTest extends TestCase
             $reader->method('read')->willReturnCallback($actualReader->read(...));
             $limits = $failure === 'short' ? posix_getrlimit() : null;
             $signalHandler = $failure === 'short' ? pcntl_signal_get_handler(SIGXFSZ) : null;
-            $soft = $hard = POSIX_RLIMIT_INFINITY;
+            $soft = POSIX_RLIMIT_INFINITY;
+            $hard = POSIX_RLIMIT_INFINITY;
             if ($failure === 'short') {
                 self::assertIsArray($limits);
                 $soft = $limits['soft filesize'] === 'unlimited' ? POSIX_RLIMIT_INFINITY : $limits['soft filesize'];

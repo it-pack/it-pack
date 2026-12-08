@@ -11,6 +11,7 @@ use ItPack\DisenchantItCommand\Contract\SourceDiscoveryInterface;
 use ItPack\DisenchantItCommand\Core\ResolvedSourceDiscovery;
 use ItPack\DisenchantItCommand\Factory\ResolvedSourceDiscoveryFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -61,7 +62,7 @@ final class DiscoveryPathCoverageTest extends TestCase
     public function testFactoryAcceptsFilesystemRoot(): void
     {
         $expected = self::createStub(ResolvedSourceDiscoveryInterface::class);
-        $factory = new ResolvedSourceDiscoveryFactory(static function (string $root) use ($expected) {
+        $factory = new ResolvedSourceDiscoveryFactory(static function (string $root) use ($expected): Stub {
             self::assertSame('/', $root);
             return $expected;
         });
@@ -71,7 +72,9 @@ final class DiscoveryPathCoverageTest extends TestCase
     #[DataProvider('invalidRoots')]
     public function testFactoryRejectsInvalidRoots(string $root): void
     {
-        $factory = new ResolvedSourceDiscoveryFactory(static fn () => throw new RuntimeException('Unexpected builder'));
+        $factory = new ResolvedSourceDiscoveryFactory(
+            static fn (): never => throw new RuntimeException('Unexpected builder'),
+        );
         $this->expectException(RuntimeException::class);
         $factory->build($root);
     }

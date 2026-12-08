@@ -6,6 +6,7 @@ namespace Tests\Unit\Command;
 
 use Closure;
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
+use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
 use ItPack\DisenchantItCommand\Command\Report\AppliedPathsInterface;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
@@ -510,7 +511,7 @@ final class SemConvRegistryTest extends TestCase
                         continue;
                     }
                     if (!isset($sources[$path]) && is_file($root . '/' . $path)) {
-                        $result[$path] = new \ItPack\DisenchantItCommand\Adapter\SourceReader($root)
+                        $result[$path] = new SourceReader($root)
                             ->read([$path], 1048576, 1048576)[$path];
 
                         continue;

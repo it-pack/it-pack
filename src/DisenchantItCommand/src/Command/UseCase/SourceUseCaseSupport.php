@@ -74,8 +74,6 @@ trait SourceUseCaseSupport
      * Execute the planning with proper error handling.
      *
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
-     * @param DisenchantScopeInterface $scope
-     * @param int $minimum
      * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
      * @param array<string, mixed> $values
      * @return array{changes: list<Change>, files: int, proposed: array<string, string>}|ResultInterface
@@ -108,8 +106,6 @@ trait SourceUseCaseSupport
 
     /**
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
-     * @param DisenchantScopeInterface $scope
-     * @param int $minimum
      * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
      * @param array<string, mixed> $values
      * @return array{changes: list<Change>, files: int, proposed: array<string, string>}|ResultInterface
@@ -131,7 +127,7 @@ trait SourceUseCaseSupport
         }
     }
 
-    private function createInventory(): ?ProjectSymbolInventory
+    private function createInventory(): ProjectSymbolInventory
     {
         if (!class_exists(ProjectSymbolInventory::class)) {
             throw new InvalidArgumentException('Naming/dictionary need SDK ProjectSymbolInventory. Upgrade SDK.');
@@ -195,7 +191,7 @@ trait SourceUseCaseSupport
         array $snapshot,
         array|ResultInterface $planned,
     ): void {
-        if ($inventory !== null && is_array($planned)) {
+        if ($inventory instanceof ProjectSymbolInventory && is_array($planned)) {
             $inventory->validate(array_replace($snapshot, $planned['proposed']));
         }
     }

@@ -30,9 +30,9 @@ final class DiscoveryFilesystemCoverageTest extends TestCase
         try {
             $filesystem->children('', 1);
             self::fail('Expected discovery failure.');
-        } catch (PathException $exception) {
-            self::assertSame('Cannot enumerate discovery directory.', $exception->getMessage());
-            self::assertInstanceOf(DirectoryNotFoundException::class, $exception->getPrevious());
+        } catch (PathException $pathException) {
+            self::assertSame('Cannot enumerate discovery directory.', $pathException->getMessage());
+            self::assertInstanceOf(DirectoryNotFoundException::class, $pathException->getPrevious());
         }
     }
 
