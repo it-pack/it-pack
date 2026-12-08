@@ -12,7 +12,7 @@
         "php": "^8.5",
         "goaop/parser-reflection": "^5.2",
         "nette/php-generator": "^4.2",
-        "nikic/php-parser": "^5.8"
+        "nikic/php-parser": "^5.10"
     },
     "require-dev": {
         "codeception/codeception": "^5.1",
