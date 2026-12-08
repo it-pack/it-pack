@@ -48,7 +48,7 @@ final class ProjectSymbolInventoryTest extends Unit
     public function testRejectsUnsafeProjects(array $sources, string $message): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage($message);
+        $this->expectExceptionMessageIsOrContains($message);
         new ProjectSymbolInventory()->validate($sources);
     }
 
@@ -114,7 +114,7 @@ final class ProjectSymbolInventoryTest extends Unit
     public function testRejectsFileLimit(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('file limit');
+        $this->expectExceptionMessageIsOrContains('file limit');
 
         new ProjectSymbolInventory()->validate(array_fill_keys(range(0, 10000), '<?php'));
     }
@@ -122,28 +122,28 @@ final class ProjectSymbolInventoryTest extends Unit
     public function testRejectsOversizedSourceBeforeParsing(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('per-file byte limit');
+        $this->expectExceptionMessageIsOrContains('per-file byte limit');
         new ProjectSymbolInventory()->validate(['a' => '<?php ' . str_repeat(' ', 1000000)]);
     }
 
     public function testRejectsExcessiveNestingBeforeParsing(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('nesting limit');
+        $this->expectExceptionMessageIsOrContains('nesting limit');
         new ProjectSymbolInventory()->validate(['a' => '<?php ' . str_repeat('(', 257)]);
     }
 
     public function testRejectsExcessiveTokensBeforeParsing(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('token limit');
+        $this->expectExceptionMessageIsOrContains('token limit');
         new ProjectSymbolInventory()->validate(['a' => '<?php ' . str_repeat('$a;', 50001)]);
     }
 
     public function testRejectsNestingWithAttributes(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('nesting limit');
+        $this->expectExceptionMessageIsOrContains('nesting limit');
         // Attributes with deep nesting
         new ProjectSymbolInventory()->validate(['a' => '<?php ' . str_repeat('#[', 257) . str_repeat(']', 257)]);
     }
@@ -151,28 +151,28 @@ final class ProjectSymbolInventoryTest extends Unit
     public function testRejectsDynamicClassAliasInString(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Dynamic class alias in project inventory');
+        $this->expectExceptionMessageIsOrContains('Dynamic class alias in project inventory');
         new ProjectSymbolInventory()->validate(['a' => '<?php $x = "class_alias";']);
     }
 
     public function testRejectsDynamicMethodName(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Dynamic callable in project inventory: dynamic method name');
+        $this->expectExceptionMessageIsOrContains('Dynamic callable in project inventory: dynamic method name');
         new ProjectSymbolInventory()->validate(['a' => '<?php class C { function test() { $obj->{$method}(); } }']);
     }
 
     public function testRejectsClosureFromCallable(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Closure::fromCallable');
+        $this->expectExceptionMessageIsOrContains('Closure::fromCallable');
         new ProjectSymbolInventory()->validate(['a' => '<?php Closure::fromCallable("foo");']);
     }
 
     public function testRejectsReflectionFunctionFromCallable(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('ReflectionFunction::fromCallable');
+        $this->expectExceptionMessageIsOrContains('ReflectionFunction::fromCallable');
         new ProjectSymbolInventory()->validate(['a' => '<?php ReflectionFunction::fromCallable("foo");']);
     }
 
@@ -185,7 +185,7 @@ final class ProjectSymbolInventoryTest extends Unit
     public function testRejectsSymbolLimit(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('symbol limit');
+        $this->expectExceptionMessageIsOrContains('symbol limit');
         // Create multiple files with many classes to exceed symbol limit (MAX_SYMBOLS = 100000)
         // Stay under MAX_FILES (10000) and MAX_FILE_BYTES (1000000)
         $classes = [];
@@ -202,14 +202,14 @@ final class ProjectSymbolInventoryTest extends Unit
     public function testRejectsDuplicateEnumMember(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Duplicate enum member');
+        $this->expectExceptionMessageIsOrContains('Duplicate enum member');
         new ProjectSymbolInventory()->validate(['a' => '<?php enum E { case A; case A; }']);
     }
 
     public function testRejectsByteLimit(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('byte limit');
+        $this->expectExceptionMessageIsOrContains('byte limit');
         // Create a source that exceeds the total byte limit (MAX_BYTES = 50000000)
         $largeSource = '<?php ' . str_repeat('x', 25000000);
         new ProjectSymbolInventory()->validate(['a' => $largeSource, 'b' => $largeSource]);
@@ -218,7 +218,7 @@ final class ProjectSymbolInventoryTest extends Unit
     public function testRejectsInvalidRelationshipStructure(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Unresolved project type relationship');
+        $this->expectExceptionMessageIsOrContains('Unresolved project type relationship');
         new ProjectSymbolInventory()->validate([
             'a' => '<?php class A {}',
             'b' => '<?php class B extends NonExistent {}',
@@ -228,7 +228,7 @@ final class ProjectSymbolInventoryTest extends Unit
     public function testRejectsKindMismatchInRelationship(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Invalid project type relationship');
+        $this->expectExceptionMessageIsOrContains('Invalid project type relationship');
         // Class extending interface (kind mismatch)
         new ProjectSymbolInventory()->validate(['a' => '<?php interface I {} class C extends I {}']);
     }
