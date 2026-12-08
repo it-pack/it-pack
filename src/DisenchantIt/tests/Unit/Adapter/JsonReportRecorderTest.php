@@ -46,7 +46,7 @@ final class JsonReportRecorderTest extends Unit
         $recorder->record(new DisenchantOccurrence('disenchant.it.detected.v1', ['value' => "\xFF"]));
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Failed to encode the run report as JSON.');
+        $this->expectExceptionMessageIsOrContains('Failed to encode the run report as JSON.');
         $recorder->toJson();
     }
 }
