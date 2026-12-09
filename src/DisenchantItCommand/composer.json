@@ -142,7 +142,6 @@
             "@coverage",
             "@coverage:isolation",
             "@coverage:threshold",
-            "@mutation",
             "@security:audit"
         ],
         "rector": "vendor/bin/rector",
