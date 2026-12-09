@@ -180,6 +180,10 @@ trait SourceUseCaseSupport
 
     private function inventorySourcesUnchanged(): bool
     {
+        // If no inventory snapshots were taken (no naming/semconv), the check passes
+        if ($this->inventorySnapshots === null) {
+            return true;
+        }
         try {
             // Rerun bounded root discovery and compare discovered path set with inventorySnapshots
             $discovery = $this->discoveryFactory->build(
@@ -195,14 +199,14 @@ trait SourceUseCaseSupport
                 $this->root,
                 $this->root,
             );
-            $snapshotPaths = array_keys($this->inventorySnapshots ?? []);
+            $snapshotPaths = array_keys($this->inventorySnapshots);
             sort($paths);
             sort($snapshotPaths);
             if ($paths !== $snapshotPaths) {
                 return false;
             }
             // Verify saved snapshots with assertUnchanged
-            foreach ($this->inventorySnapshots ?? [] as $path => $snapshot) {
+            foreach ($this->inventorySnapshots as $path => $snapshot) {
                 $this->reader->assertUnchanged($path, $snapshot, $this->limits->maxFileBytes);
             }
             return true;

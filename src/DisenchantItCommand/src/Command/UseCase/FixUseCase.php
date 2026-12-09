@@ -186,14 +186,17 @@ final class FixUseCase implements UseCaseInterface
 
     /**
      * Phase 1: Write all proposed content to temporary files on their destination filesystems.
+     * Records each temp path before writing so partial files are cleaned up on failure.
      *
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
      * @param array<string, string> $proposed
-     * @return array<string, string> tempFiles
+     * @param array<string, string> $tempFiles output map, populated before each write
      */
-    private function writeProposedToStaging(array $sources, array $proposed): array
-    {
-        $tempFiles = [];
+    private function writeProposedToStaging(
+        array $sources,
+        array $proposed,
+        array &$tempFiles,
+    ): void {
         foreach ($proposed as $relativePath => $rewritten) {
             if ($this->interrupted()) {
                 throw new RuntimeException('Interrupted');
@@ -202,29 +205,40 @@ final class FixUseCase implements UseCaseInterface
                 $sources,
                 $relativePath,
                 $rewritten,
+                $tempFiles,
             );
         }
-        return $tempFiles;
     }
 
     /**
      * Write a single proposed file to a temporary location on the destination filesystem.
+     * Records the temp path in $tempFiles before writing so it can be cleaned up if the write fails.
      *
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array<string, string> $tempFiles output map, updated before write
      * @return string temp file path
      */
     private function writeSingleProposedFile(
         array $sources,
         string $relativePath,
         string $rewritten,
+        array &$tempFiles,
     ): string {
         $target = rtrim($this->root, '/') . '/' . $relativePath;
         $targetDir = dirname($target);
         // Use a unique filename in the target directory to ensure same-filesystem rename
         $uniqueName = '.disenchant-tmp-' . bin2hex(random_bytes(8)) . '.php';
         $tempPath = $targetDir . '/' . $uniqueName;
+        // Record the temp path before any write attempt so cleanup can find it
+        $tempFiles[$relativePath] = $tempPath;
         $this->ensureDirectoryExists($targetDir, 0o755);
-        $this->writeFile($tempPath, $rewritten);
+        // Create file with restrictive permissions first, then apply source mode
+        $oldUmask = umask(0o077);
+        try {
+            $this->writeFile($tempPath, $rewritten);
+        } finally {
+            umask($oldUmask);
+        }
         $sourceMode = $sources[$relativePath]['mode'] ?? (0o666 & ~umask());
         $this->chmodFile($tempPath, $sourceMode & 0o7777);
         return $tempPath;
@@ -520,20 +534,21 @@ final class FixUseCase implements UseCaseInterface
 
     /**
      * Execute the stage-then-publish flow with proper cleanup on failure.
+     * Staging is done inside the try block so staging exceptions reach failure mapping.
      *
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
      * @param array<string, string> $proposed
-     * @param array<string, string> $tempFiles
      * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
      * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}
      */
     private function executeStageAndPublish(
         array $sources,
         array $proposed,
-        array $tempFiles,
         ?array $registry,
     ): array {
+        $tempFiles = [];
         try {
+            $this->writeProposedToStaging($sources, $proposed, $tempFiles);
             return $this->moveStagingToDestinations($sources, $proposed, $tempFiles, $registry);
         } catch (RuntimeException $e) {
             return $this->handleRuntimeException($e);
@@ -585,8 +600,7 @@ final class FixUseCase implements UseCaseInterface
         if ($proposed === []) {
             return $this->outcome([], null, false);
         }
-        $tempFiles = $this->writeProposedToStaging($sources, $proposed);
-        return $this->executeStageAndPublish($sources, $proposed, $tempFiles, $registry);
+        return $this->executeStageAndPublish($sources, $proposed, $registry);
     }
 
     /**

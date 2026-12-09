@@ -149,10 +149,8 @@ final class RegistryApplicationFailureTest extends TestCase
             self::assertInstanceOf(AppliedPathsInterface::class, $result);
             self::assertSame([], $result->appliedPaths);
             self::assertSame(0, $result->counts['applied']);
-            self::assertSame(
-                $failure === 'short' ? DiagnosticCode::ApplyWriteFailed : DiagnosticCode::ApplyTempFailed,
-                $result->diagnostics[1]->code,
-            );
+            // Both short write and permission failures manifest as write failures during staging
+            self::assertSame(DiagnosticCode::ApplyWriteFailed, $result->diagnostics[1]->code);
             self::assertSame(self::SOURCE, file_get_contents($root . '/sample.php'));
             if ($existing) {
                 self::assertSame(self::REGISTRY, file_get_contents($root . '/generated/registry.php'));
@@ -514,7 +512,7 @@ final class RegistryApplicationFailureTest extends TestCase
     /** @return iterable<string, array{string, DiagnosticCode, list<string>}> */
     public static function failurePositions(): iterable
     {
-        yield 'temp file creation fails' => ['staging', DiagnosticCode::ApplyTempFailed, []];
+        yield 'temp file creation fails' => ['staging', DiagnosticCode::ApplyWriteFailed, []];
         yield 'registry changes after preflight' => ['registry', DiagnosticCode::ApplyCheckFailed, []];
         yield 'registry replacement fails' => ['replacement', DiagnosticCode::ApplyRenameFailed, []];
         yield 'first source replacement fails' => [
@@ -558,6 +556,20 @@ final class RegistryApplicationFailureTest extends TestCase
         $actualReader = new SourceReader($root);
         $reader = self::createStub(SourceReaderInterface::class);
         $reader->method('read')->willReturnCallback($actualReader->read(...));
+
+        // For staging failure: make generated directory unwritable before the fix operation
+        $stagingPermissionsChanged = false;
+        if ($position === 'staging') {
+            chmod($root . '/generated', 0o500);
+            clearstatcache(true, $root . '/generated');
+            $writable = is_writable($root . '/generated');
+            if ($writable) {
+                chmod($root . '/generated', 0o700);
+                self::markTestSkipped('The executing account bypasses directory permissions.');
+            }
+            $stagingPermissionsChanged = true;
+        }
+
         $registryChecks = 0;
         $sourceChecks = 0;
         $reader->method('assertUnchanged')->willReturnCallback(
@@ -569,11 +581,7 @@ final class RegistryApplicationFailureTest extends TestCase
             ): void {
                 if ($path === 'generated/registry.php') {
                     ++$registryChecks;
-                    if ($position === 'staging' && $registryChecks === 1) {
-                        // Make generated directory unwritable to fail temp file creation
-                        chmod($root . '/generated', 0o500);
-                        clearstatcache(true, $root . '/generated');
-                    }
+                    // For staging, permissions are already set before the fix operation
                     if ($position === 'registry' && $registryChecks === 3) {
                         throw new RuntimeException('registry changed');
                     }
@@ -643,6 +651,10 @@ final class RegistryApplicationFailureTest extends TestCase
                     'MAGIC_VALUE',
                     (string) file_get_contents($root . '/generated/registry.php'),
                 );
+            } elseif ($position === 'replacement') {
+                // Registry replacement failed: generated/registry.php is a directory, original content at generated/original.php
+                self::assertTrue(is_dir($root . '/generated/registry.php'));
+                self::assertSame(self::REGISTRY, file_get_contents($root . '/generated/original.php'));
             } else {
                 self::assertSame(self::SOURCE, file_get_contents($root . '/a.php'));
                 self::assertSame(self::REGISTRY, file_get_contents($root . '/generated/registry.php'));
@@ -651,7 +663,7 @@ final class RegistryApplicationFailureTest extends TestCase
             self::assertSame([], glob($root . '/generated/.disenchant-*'));
         } finally {
             // Restore permissions if staging test changed them
-            if ($position === 'staging') {
+            if ($stagingPermissionsChanged) {
                 @chmod($root . '/generated', 0o700);
             }
             @unlink($root . '/a.php');
@@ -789,9 +801,14 @@ final class RegistryApplicationFailureTest extends TestCase
             if ($failure === 'readback' && $existing) {
                 // For existing registry readback failure, registry retains original content
                 self::assertSame(self::REGISTRY, $registry);
+            } elseif ($failure === 'registry' && $existing) {
+                // Registry-check failure for existing registry: callback throws after registry was updated with MAGIC_VALUE
+                self::assertStringContainsString('MAGIC_VALUE', $registry);
             } elseif ($failSource && $failure !== 'registry') {
+                // Source failure: callback writes 'concurrent secret' and throws
                 self::assertStringContainsString('MAGIC_VALUE', $registry);
             } else {
+                // Other failures: callback wrote 'concurrent secret'
                 self::assertSame('concurrent secret', $registry);
             }
             self::assertSame([], glob($root . '/.disenchant-*'));

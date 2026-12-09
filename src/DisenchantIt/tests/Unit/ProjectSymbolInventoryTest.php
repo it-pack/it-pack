@@ -50,12 +50,13 @@ final class ProjectSymbolInventoryTest extends Unit
         self::assertTrue(true);
     }
 
-    public function testAcceptsTraitConstantOverride(): void
+    public function testRejectsTraitConstantOverride(): void
     {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains('constant collision');
         new ProjectSymbolInventory()->validate([
             'a' => '<?php trait Shared { const KEY = 1; } class Child { use Shared; const KEY = 2; }',
         ]);
-        self::assertTrue(true);
     }
 
     /**

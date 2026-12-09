@@ -386,22 +386,22 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
         // Distinguish shared interface ancestors from cycles and distinct declarations.
         $visits = 0;
         foreach ($symbols as $root => $_) {
-            /** @var list<array{string, bool}> $pending */
-            $pending = [[$root, false]];
+            /** @var list<array{string, bool, string}> $pending */
+            $pending = [[$root, false, 'root']];
             $seen = [];
             $active = [];
-            /** @var array<string, string> $constantOwners */
+            /** @var array<string, array{owner: string, viaTrait: bool}> $constantOwners */
             $constantOwners = [];
             while ($pending !== []) {
                 if (++$visits > self::MAX_RELATIONSHIP_VISITS) {
                     throw new RuntimeException('Project inventory relationship limit exceeded.');
                 }
                 $entry = array_pop($pending);
-                if (!is_array($entry) || !isset($entry[0], $entry[1])
-                    || !is_string($entry[0]) || !is_bool($entry[1])) {
+                if (!is_array($entry) || !isset($entry[0], $entry[1], $entry[2])
+                    || !is_string($entry[0]) || !is_bool($entry[1]) || !is_string($entry[2])) {
                     throw new RuntimeException('Invalid project type relationship.');
                 }
-                [$current, $leaving] = $entry;
+                [$current, $leaving, $viaKind] = $entry;
                 if ($leaving) {
                     unset($active[$current]);
                     continue;
@@ -420,16 +420,20 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
                 }
                 $seen[$current] = true;
                 $active[$current] = true;
-                $pending[] = [$current, true];
+                $pending[] = [$current, true, $viaKind];
                 foreach ($symbols[$current]['constants'] as $name => $_present) {
                     if (isset($constantOwners[$name])) {
-                        $owner = $constantOwners[$name];
-                        // Allow override if the owner is an ancestor in the current traversal path
-                        if (!isset($active[$owner])) {
+                        $ownerInfo = $constantOwners[$name];
+                        $owner = $ownerInfo['owner'];
+                        $ownerViaTrait = $ownerInfo['viaTrait'];
+                        $currentViaTrait = $viaKind === 'trait';
+                        // Allow override only for class inheritance (not trait composition)
+                        // If owner was via trait, or current is via trait, reject the collision
+                        if ($ownerViaTrait || $currentViaTrait || !isset($active[$owner])) {
                             throw new RuntimeException('Inherited or trait constant collision: ' . $name);
                         }
                     } else {
-                        $constantOwners[$name] = $current;
+                        $constantOwners[$name] = ['owner' => $current, 'viaTrait' => $viaKind === 'trait'];
                     }
                 }
                 foreach ($symbols[$current]['relations'] as [$relation, $kind]) {
@@ -437,7 +441,7 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
                     if (isset($symbols[$key]) && $symbols[$key]['kind'] !== $kind) {
                         throw new RuntimeException('Invalid project type relationship: ' . $relation);
                     }
-                    $pending[] = [$key, false];
+                    $pending[] = [$key, false, $kind];
                 }
             }
         }
