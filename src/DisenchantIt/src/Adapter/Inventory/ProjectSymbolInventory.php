@@ -182,8 +182,9 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
      */
     private function validateStringLiterals(array $nodes): void
     {
-        foreach ($this->inventoryNodeFinder->findString(...$nodes) as $literal) {
-            if (strtolower(ltrim($literal->value, '\\')) === 'class_alias') {
+        foreach ($this->inventoryNodeFinder->findFuncCall(...$nodes) as $call) {
+            $functionName = $call->name instanceof Name ? strtolower($call->name->getLast()) : '';
+            if ($functionName === 'class_alias') {
                 throw new RuntimeException('Dynamic class alias in project inventory.');
             }
         }
@@ -389,7 +390,8 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
             $pending = [[$root, false]];
             $seen = [];
             $active = [];
-            $names = [];
+            /** @var array<string, string> $constantOwners */
+            $constantOwners = [];
             while ($pending !== []) {
                 if (++$visits > self::MAX_RELATIONSHIP_VISITS) {
                     throw new RuntimeException('Project inventory relationship limit exceeded.');
@@ -420,10 +422,15 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
                 $active[$current] = true;
                 $pending[] = [$current, true];
                 foreach ($symbols[$current]['constants'] as $name => $_present) {
-                    if (isset($names[$name])) {
-                        throw new RuntimeException('Inherited or trait constant collision: ' . $name);
+                    if (isset($constantOwners[$name])) {
+                        $owner = $constantOwners[$name];
+                        // Allow override if the owner is an ancestor in the current traversal path
+                        if (!isset($active[$owner])) {
+                            throw new RuntimeException('Inherited or trait constant collision: ' . $name);
+                        }
+                    } else {
+                        $constantOwners[$name] = $current;
                     }
-                    $names[$name] = true;
                 }
                 foreach ($symbols[$current]['relations'] as [$relation, $kind]) {
                     $key = strtolower($relation);

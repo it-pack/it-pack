@@ -31,6 +31,7 @@ use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
 use ItPack\DisenchantItCommand\Contract\SyntaxVerifierInterface;
 use ItPack\DisenchantItCommand\Contract\VerificationException;
 use ItPack\DisenchantItCommand\ValueObject\RelativePathPolicy;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -122,6 +123,12 @@ trait SourceUseCaseSupport
             return $this->executePlanning($sources, $scope, $minimum, $registry, $values);
         } catch (ConstantNameCollisionException | MixedConstantGroupException | TypeNameCollisionException) {
             return $this->failure(Status::Failed, DiagnosticCode::NameCollision);
+        } catch (RuntimeException $e) {
+            $message = $e->getMessage();
+            if (str_contains($message, 'constant collision') || str_contains($message, 'Duplicate constant') || str_contains($message, 'Duplicate enum member')) {
+                return $this->failure(Status::Failed, DiagnosticCode::NameCollision);
+            }
+            return $this->failure(Status::Failed, DiagnosticCode::PlanFailed);
         } catch (Throwable) {
             return $this->failure(Status::Failed, DiagnosticCode::PlanFailed);
         }
@@ -174,6 +181,27 @@ trait SourceUseCaseSupport
     private function inventorySourcesUnchanged(): bool
     {
         try {
+            // Rerun bounded root discovery and compare discovered path set with inventorySnapshots
+            $discovery = $this->discoveryFactory->build(
+                $this->root,
+                $this->limits->maxFiles,
+                $this->limits->maxFileBytes,
+                $this->limits->maxTotalBytes,
+                $this->limits->maxEntries,
+            );
+            $paths = $discovery->discover(
+                ['values' => ['paths' => [$this->root], 'exclude' => [], 'semconv' => ['path' => null]], 'origins' => []],
+                $this->root,
+                $this->root,
+                $this->root,
+            );
+            $snapshotPaths = array_keys($this->inventorySnapshots ?? []);
+            sort($paths);
+            sort($snapshotPaths);
+            if ($paths !== $snapshotPaths) {
+                return false;
+            }
+            // Verify saved snapshots with assertUnchanged
             foreach ($this->inventorySnapshots ?? [] as $path => $snapshot) {
                 $this->reader->assertUnchanged($path, $snapshot, $this->limits->maxFileBytes);
             }

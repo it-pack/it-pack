@@ -41,6 +41,23 @@ final class ProjectSymbolInventoryTest extends Unit
         self::assertTrue(true);
     }
 
+    public function testAcceptsParentConstantOverride(): void
+    {
+        new ProjectSymbolInventory()->validate([
+            'a' => '<?php class ParentType { const KEY = 1; }',
+            'b' => '<?php class Child extends ParentType { const KEY = 2; }',
+        ]);
+        self::assertTrue(true);
+    }
+
+    public function testAcceptsTraitConstantOverride(): void
+    {
+        new ProjectSymbolInventory()->validate([
+            'a' => '<?php trait Shared { const KEY = 1; } class Child { use Shared; const KEY = 2; }',
+        ]);
+        self::assertTrue(true);
+    }
+
     /**
      * @dataProvider unsafeProjects
      * @param array<string, string> $sources
@@ -91,13 +108,6 @@ final class ProjectSymbolInventoryTest extends Unit
         yield 'wrong relationship kind' => [
             ['a' => '<?php trait ParentType {} class Child extends ParentType {}'], 'Invalid project type',
         ];
-        yield 'parent constant' => [[
-            'a' => '<?php class ParentType { const KEY = 1; }',
-            'b' => '<?php class Child extends ParentType { const KEY = 2; }',
-        ], 'constant collision'];
-        yield 'trait constant' => [[
-            'a' => '<?php trait Shared { const KEY = 1; } class Child { use Shared; const KEY = 2; }',
-        ], 'constant collision'];
         yield 'cycle' => [['a' => '<?php class A extends B {} class B extends A {}'], 'cyclic'];
         yield 'interface cycle' => [['a' => '<?php interface A extends B {} interface B extends A {}'], 'cyclic'];
         yield 'diamond distinct collision' => [[
@@ -151,8 +161,15 @@ final class ProjectSymbolInventoryTest extends Unit
     public function testRejectsDynamicClassAliasInString(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIsOrContains('Dynamic class alias in project inventory');
+        $this->expectExceptionMessageIsOrContains('Dynamic class alias or call in project inventory: class_alias');
+        new ProjectSymbolInventory()->validate(['a' => '<?php class_alias("One", "Two");']);
+    }
+
+    public function testAcceptsHarmlessClassAliasString(): void
+    {
+        // A string literal containing "class_alias" that is not a dynamic call should be accepted
         new ProjectSymbolInventory()->validate(['a' => '<?php $x = "class_alias";']);
+        self::assertTrue(true);
     }
 
     public function testRejectsDynamicMethodName(): void

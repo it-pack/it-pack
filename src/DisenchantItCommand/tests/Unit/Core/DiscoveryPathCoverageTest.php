@@ -11,7 +11,6 @@ use ItPack\DisenchantItCommand\Contract\SourceDiscoveryInterface;
 use ItPack\DisenchantItCommand\Core\ResolvedSourceDiscovery;
 use ItPack\DisenchantItCommand\Factory\ResolvedSourceDiscoveryFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -62,10 +61,19 @@ final class DiscoveryPathCoverageTest extends TestCase
     public function testFactoryAcceptsFilesystemRoot(): void
     {
         $expected = self::createStub(ResolvedSourceDiscoveryInterface::class);
-        $factory = new ResolvedSourceDiscoveryFactory(static function (string $root) use ($expected): Stub {
-            self::assertSame('/', $root);
-            return $expected;
-        });
+        self::assertInstanceOf(ResolvedSourceDiscoveryInterface::class, $expected);
+        $factory = new ResolvedSourceDiscoveryFactory(
+            static function (
+                string $canonical,
+                int $maxFiles,
+                int $maxFileBytes,
+                int $maxTotalBytes,
+                int $maxEntries,
+            ) use ($expected): ResolvedSourceDiscoveryInterface {
+                self::assertSame('/', $canonical);
+                return $expected;
+            },
+        );
         self::assertSame($expected, $factory->build('/'));
     }
 
@@ -73,7 +81,15 @@ final class DiscoveryPathCoverageTest extends TestCase
     public function testFactoryRejectsInvalidRoots(string $root): void
     {
         $factory = new ResolvedSourceDiscoveryFactory(
-            static fn (): never => throw new RuntimeException('Unexpected builder'),
+            static function (
+                string $canonical,
+                int $maxFiles,
+                int $maxFileBytes,
+                int $maxTotalBytes,
+                int $maxEntries,
+            ): ResolvedSourceDiscoveryInterface {
+                self::fail('Builder should not be called for invalid root');
+            },
         );
         $this->expectException(RuntimeException::class);
         $factory->build($root);
