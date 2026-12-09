@@ -37,6 +37,59 @@ final class RegistryApplicationFailureTest extends TestCase
 
     private const string REGISTRY = "<?php\nnamespace Generated;\ninterface SemConv {}\n";
 
+    public function testInterruptionDuringLaterStagingCleansEarlierFiles(): void
+    {
+        $root = sys_get_temp_dir() . '/disenchant-staging-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        file_put_contents($root . '/a.php', self::SOURCE);
+        $second = str_replace(['Example', 'magic_value'], ['Second', 'other_value'], self::SOURCE);
+        file_put_contents($root . '/b.php', $second);
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willReturn(['values' => [
+            'output' => ['format' => 'text', 'includeSourceDetails' => false],
+            'promotion' => ['fqcn' => false],
+            'verification' => ['syntax' => false],
+            'semconv' => ['enabled' => false],
+            'minOccurrences' => 1,
+        ], 'origins' => []]);
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['a.php', 'b.php']);
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $sawStagedFile = false;
+
+        try {
+            $result = new FixUseCase(
+                $resolver,
+                $factory,
+                new SourceReader($root),
+                new DisenchanterFactory(),
+                $root,
+                $root,
+                new ResultFactory('text'),
+                new ScopeConfigurationFactory(),
+                interrupt: static function () use ($root, &$sawStagedFile): bool {
+                    $sawStagedFile = glob($root . '/.disenchant-tmp-*') !== [];
+                    return $sawStagedFile;
+                },
+            )(new Request(CommandName::Fix));
+
+            self::assertSame(Status::Interrupted, $result->status);
+            self::assertTrue($sawStagedFile);
+            self::assertSame(ApplicationStatus::NotAttempted, $result->application);
+            self::assertSame(self::SOURCE, file_get_contents($root . '/a.php'));
+            self::assertSame($second, file_get_contents($root . '/b.php'));
+            self::assertSame([], glob($root . '/.disenchant-tmp-*'));
+        } finally {
+            foreach (glob($root . '/.disenchant-tmp-*') ?: [] as $temp) {
+                @unlink($temp);
+            }
+            @unlink($root . '/a.php');
+            @unlink($root . '/b.php');
+            @rmdir($root);
+        }
+    }
+
     /** @return iterable<string, array{bool, string}> */
     public static function registryWriteFailures(): iterable
     {

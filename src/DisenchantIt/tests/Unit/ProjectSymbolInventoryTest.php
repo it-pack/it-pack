@@ -25,6 +25,15 @@ final class ProjectSymbolInventoryTest extends Unit
         self::assertTrue(true);
     }
 
+    public function testResolvesNamespaceRelativeParentAndTrait(): void
+    {
+        new ProjectSymbolInventory()->validate([
+            'base.php' => '<?php namespace App\Lib; class Base {} trait Shared {}',
+            'child.php' => '<?php namespace App; class Child extends Lib\Base { use Lib\Shared; }',
+        ]);
+        self::assertTrue(true);
+    }
+
     public function testAcceptsAttributesAndInterpolatedStrings(): void
     {
         new ProjectSymbolInventory()->validate([

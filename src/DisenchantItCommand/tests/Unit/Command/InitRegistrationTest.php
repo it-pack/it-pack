@@ -28,7 +28,7 @@ final class InitRegistrationTest extends TestCase
         $registration->register(
             $registry,
             CommandName::Init,
-            static fn (RequestInterface $request): ResultInterface => $result
+            static fn (RequestInterface $request): ResultInterface => $result,
         );
         $definition = $registry->definition('init');
         self::assertCount(1, $definition->arguments());
