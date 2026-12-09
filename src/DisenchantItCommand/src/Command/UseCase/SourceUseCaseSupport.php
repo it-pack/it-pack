@@ -6,8 +6,12 @@ namespace ItPack\DisenchantItCommand\Command\UseCase;
 
 use Closure;
 use InvalidArgumentException;
+use ItPack\DisenchantIt\Adapter\Inventory\ProjectSymbolInventory;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
+use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
+use ItPack\DisenchantIt\Exception\MixedConstantGroupException;
 use ItPack\DisenchantIt\Exception\ParseFailureException;
+use ItPack\DisenchantIt\Exception\TypeNameCollisionException;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
 use ItPack\DisenchantItCommand\Command\Report\Change;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
@@ -17,6 +21,7 @@ use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Report\VerificationStatus;
 use ItPack\DisenchantItCommand\Contract\ConfigurationResolverInterface;
 use ItPack\DisenchantItCommand\Contract\InputLimitException;
+use ItPack\DisenchantItCommand\Contract\NamingDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\PromotionDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ResolvedSourceDiscoveryFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ScopeConfigurationFactoryInterface;
@@ -26,6 +31,7 @@ use ItPack\DisenchantItCommand\Contract\SourceReaderInterface;
 use ItPack\DisenchantItCommand\Contract\SyntaxVerifierInterface;
 use ItPack\DisenchantItCommand\Contract\VerificationException;
 use ItPack\DisenchantItCommand\ValueObject\RelativePathPolicy;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -39,6 +45,9 @@ use Throwable;
 trait SourceUseCaseSupport
 {
     use BaseUseCaseSupport;
+
+    /** @var array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}>|null */
+    private ?array $inventorySnapshots = null;
 
     /** @param array<string, string> $environment */
     public function __construct(
@@ -63,31 +72,187 @@ trait SourceUseCaseSupport
     }
 
     /**
+     * Execute the planning with proper error handling.
+     *
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
-     * @param DisenchantScopeInterface $scope
-     * @param int $minimum
      * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
-     * @param array<mixed> $promotion
+     * @param array<string, mixed> $values
      * @return array{changes: list<Change>, files: int, proposed: array<string, string>}|ResultInterface
-     * @noinspection PhpPluralMixedCanBeReplacedWithArrayInspection
+     */
+    private function executePlanning(
+        array $sources,
+        DisenchantScopeInterface $scope,
+        int $minimum,
+        ?array $registry,
+        array $values,
+    ): array|ResultInterface {
+        $naming = array_key_exists('naming', $values) || array_key_exists('dictionary', $values);
+        $semconvEnabled = isset($values['semconv'])
+            && is_array($values['semconv'])
+            && ($values['semconv']['enabled'] ?? false) === true;
+        $needsInventory = $naming || $semconvEnabled;
+        $disenchanter = $this->buildConfiguredDisenchanter($scope, $values, $registry, $naming);
+        $inventory = $needsInventory ? $this->createInventory() : null;
+        $snapshot = $this->inventorySourceContents($needsInventory, $sources);
+        $inventory?->validate($snapshot);
+        $planned = $this->planSourcesWithDisenchanter(
+            $sources,
+            $minimum,
+            $registry,
+            $disenchanter,
+        );
+        $this->validatePlannedInventory($inventory, $snapshot, $planned);
+        return $planned;
+    }
+
+    /**
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array<string, mixed> $values
+     * @return array{changes: list<Change>, files: int, proposed: array<string, string>}|ResultInterface
      */
     private function planSources(
         array $sources,
         DisenchantScopeInterface $scope,
         int $minimum,
         ?array $registry,
-        array $promotion,
+        array $values,
     ): array|ResultInterface {
+        $this->inventorySnapshots = null;
         try {
-            return $this->planSourcesWithDisenchanter(
-                $sources,
-                $minimum,
-                $registry,
-                $this->buildForPromotion($scope, $promotion),
-            );
+            return $this->executePlanning($sources, $scope, $minimum, $registry, $values);
+        } catch (ConstantNameCollisionException | MixedConstantGroupException | TypeNameCollisionException) {
+            return $this->failure(Status::Failed, DiagnosticCode::NameCollision);
+        } catch (RuntimeException $e) {
+            $message = $e->getMessage();
+            if (str_contains($message, 'constant collision') || str_contains($message, 'Duplicate constant') || str_contains($message, 'Duplicate enum member')) {
+                return $this->failure(Status::Failed, DiagnosticCode::NameCollision);
+            }
+            return $this->failure(Status::Failed, DiagnosticCode::PlanFailed);
         } catch (Throwable) {
             return $this->failure(Status::Failed, DiagnosticCode::PlanFailed);
         }
+    }
+
+    private function createInventory(): ProjectSymbolInventory
+    {
+        if (!class_exists(ProjectSymbolInventory::class)) {
+            throw new InvalidArgumentException('Naming/dictionary need SDK ProjectSymbolInventory. Upgrade SDK.');
+        }
+        return new ProjectSymbolInventory();
+    }
+
+    /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     *  @return array<string, string>
+     */
+    private function inventorySourceContents(bool $naming, array $sources): array
+    {
+        return $naming ? $this->rootInventorySnapshot($sources) : [];
+    }
+
+    /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     *  @return array<string, string>
+     */
+    private function rootInventorySnapshot(array $sources): array
+    {
+        $discovery = $this->discoveryFactory->build(
+            $this->root,
+            $this->limits->maxFiles,
+            $this->limits->maxFileBytes,
+            $this->limits->maxTotalBytes,
+            $this->limits->maxEntries,
+        );
+        $paths = $discovery->discover(
+            ['values' => ['paths' => [$this->root], 'exclude' => [], 'semconv' => ['path' => null]], 'origins' => []],
+            $this->root,
+            $this->root,
+            $this->root,
+        );
+        $snapshot = $this->reader->read($paths, $this->limits->maxFileBytes, $this->limits->maxTotalBytes);
+        foreach ($sources as $path => $source) {
+            if (!isset($snapshot[$path]) || $snapshot[$path] !== $source) {
+                throw new InvalidArgumentException('Selected source differs from root inventory.');
+            }
+        }
+        $this->inventorySnapshots = $snapshot;
+        return array_map(static fn (array $source): string => $source['content'], $snapshot);
+    }
+
+    private function inventorySourcesUnchanged(): bool
+    {
+        // If no inventory snapshots were taken (no naming/semconv), the check passes
+        if ($this->inventorySnapshots === null) {
+            return true;
+        }
+        try {
+            // Rerun bounded root discovery and compare discovered path set with inventorySnapshots
+            $discovery = $this->discoveryFactory->build(
+                $this->root,
+                $this->limits->maxFiles,
+                $this->limits->maxFileBytes,
+                $this->limits->maxTotalBytes,
+                $this->limits->maxEntries,
+            );
+            $paths = $discovery->discover(
+                ['values' => ['paths' => [$this->root], 'exclude' => [], 'semconv' => ['path' => null]], 'origins' => []],
+                $this->root,
+                $this->root,
+                $this->root,
+            );
+            $snapshotPaths = array_keys($this->inventorySnapshots);
+            sort($paths);
+            sort($snapshotPaths);
+            if ($paths !== $snapshotPaths) {
+                return false;
+            }
+            // Verify saved snapshots with assertUnchanged
+            foreach ($this->inventorySnapshots as $path => $snapshot) {
+                $this->reader->assertUnchanged($path, $snapshot, $this->limits->maxFileBytes);
+            }
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /** @param array<string, string> $snapshot
+     *  @param array{changes: list<Change>, files: int, proposed: array<string, string>}|ResultInterface $planned
+     */
+    private function validatePlannedInventory(
+        ?ProjectSymbolInventory $inventory,
+        array $snapshot,
+        array|ResultInterface $planned,
+    ): void {
+        if ($inventory instanceof ProjectSymbolInventory && is_array($planned)) {
+            $inventory->validate(array_replace($snapshot, $planned['proposed']));
+        }
+    }
+
+    /** @param array<string, mixed> $values
+     *  @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     */
+    private function buildConfiguredDisenchanter(
+        DisenchantScopeInterface $scope,
+        array $values,
+        ?array $registry,
+        bool $naming,
+    ): DisenchanterInterface {
+        if (!$naming) {
+            return $this->buildForPromotion($scope, $this->configuredPromotion($values));
+        }
+        if ($registry !== null || !$this->detectorFactory instanceof NamingDisenchanterFactoryInterface) {
+            throw new InvalidArgumentException('Unsupported naming configuration.');
+        }
+        return $this->detectorFactory->buildWithNaming($scope, $values);
+    }
+
+    /** @param array<string, mixed> $values
+     *  @return array<mixed>
+     */
+    private function configuredPromotion(array $values): array
+    {
+        $promotion = $values['promotion'] ?? [];
+        return is_array($promotion) ? $promotion : [];
     }
 
     /**

@@ -10,7 +10,10 @@ use InvalidArgumentException;
 use ItPack\ConfigureIt\Core\ConfigurationDocumentFactory;
 use ItPack\ConfigureIt\Core\ConfigurationPipeline;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
+use ItPack\DisenchantIt\Exception\ConstantNameCollisionException;
+use ItPack\DisenchantIt\Exception\MixedConstantGroupException;
 use ItPack\DisenchantIt\Exception\ParseFailureException;
+use ItPack\DisenchantIt\Exception\TypeNameCollisionException;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationJsonDecoder;
 use ItPack\DisenchantItCommand\Adapter\ConfigurationResolver;
 use ItPack\DisenchantItCommand\Adapter\PhpSyntaxVerifier;
@@ -265,6 +268,21 @@ final class CheckFixUseCaseTest extends TestCase
             yield $command->value . ' raw parser error' => [
                 $command, new ParserError('secret'), DiagnosticCode::PlanFailed,
             ];
+            yield $command->value . ' constant collision' => [
+                $command,
+                new ConstantNameCollisionException('secret', 'secret'),
+                DiagnosticCode::NameCollision,
+            ];
+            yield $command->value . ' type collision' => [
+                $command,
+                new TypeNameCollisionException('secret'),
+                DiagnosticCode::NameCollision,
+            ];
+            yield $command->value . ' mixed constant group' => [
+                $command,
+                new MixedConstantGroupException(),
+                DiagnosticCode::NameCollision,
+            ];
         }
     }
 
@@ -450,9 +468,10 @@ final class CheckFixUseCaseTest extends TestCase
         $factory->method('build')->willReturn($discovery);
         $reader = self::createStub(SourceReaderInterface::class);
         $reader->method('read')->willReturn($sources);
+        $checks = 0;
         $reader->method('assertUnchanged')->willReturnCallback(
-            static function (string $path): void {
-                if ($path === 'b.php') {
+            static function (string $path) use (&$checks): void {
+                if ($path === 'b.php' && ++$checks > 1) {
                     throw new RuntimeException('secret');
                 }
             },
@@ -538,6 +557,76 @@ final class CheckFixUseCaseTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{int, bool}> */
+    public static function preflightInterruptions(): iterable
+    {
+        yield 'before first destination' => [0, false];
+        yield 'between destinations' => [1, false];
+        yield 'during failed check' => [1, true];
+    }
+
+    #[DataProvider('preflightInterruptions')]
+    #[CodeceptionDataProvider('preflightInterruptions')]
+    public function testInterruptionDuringPreflightPreventsWrites(int $stopAfter, bool $failCheck): void
+    {
+        $root = sys_get_temp_dir() . '/disenchant-test-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $content = self::sourceWithToken();
+        $sources = [];
+        foreach (['a.php', 'b.php'] as $path) {
+            file_put_contents($root . '/' . $path, $content);
+            $sources[$path] = ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644];
+        }
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['a.php', 'b.php']);
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $checks = 0;
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturn($sources);
+        $reader->method('assertUnchanged')->willReturnCallback(static function () use (&$checks, $failCheck): void {
+            ++$checks;
+            if ($failCheck) {
+                throw new RuntimeException('check failed');
+            }
+        });
+        $disenchanter = self::createStub(DisenchanterInterface::class);
+        $disenchanter->method('rewrite')->willReturn($this->tokenRewrittenSource());
+        $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
+        $detectorFactory->method('buildWithScope')->willReturn($disenchanter);
+
+        try {
+            $result = new FixUseCase(
+                $this->resolver(),
+                $factory,
+                $reader,
+                $detectorFactory,
+                $root,
+                $root,
+                resultFactory: new ResultFactory('text'),
+                scopeConfigurationFactory: new ScopeConfigurationFactory(),
+                interrupt: static function () use (&$checks, $stopAfter): bool {
+                    return $checks >= $stopAfter;
+                },
+            )(new Request(CommandName::Fix));
+
+            self::assertSame(Status::Interrupted, $result->status);
+            self::assertFalse($result->complete);
+            self::assertSame(ApplicationStatus::NotAttempted, $result->application);
+            self::assertSame(0, $result->counts['applied']);
+            self::assertSame(DiagnosticCode::Interrupted, $result->diagnostics[0]->code);
+            self::assertInstanceOf(AppliedPathsInterface::class, $result);
+            self::assertSame([], $result->appliedPaths);
+            self::assertSame($stopAfter, $checks);
+            self::assertSame($content, file_get_contents($root . '/a.php'));
+            self::assertSame($content, file_get_contents($root . '/b.php'));
+        } finally {
+            @unlink($root . '/a.php');
+            @unlink($root . '/b.php');
+            @rmdir($root);
+        }
+    }
+
     public function testInterruptionReportsInterruptedPartialApplication(): void
     {
         $root = sys_get_temp_dir() . '/disenchant-test-' . bin2hex(random_bytes(8));
@@ -560,7 +649,7 @@ final class CheckFixUseCaseTest extends TestCase
         $detectorFactory->method('buildWithScope')->willReturn($disenchanter);
         $calls = 0;
         $interrupt = static function () use (&$calls): bool {
-            return ++$calls > 1;
+            return ++$calls > 3;
         };
         try {
             $result = new FixUseCase(

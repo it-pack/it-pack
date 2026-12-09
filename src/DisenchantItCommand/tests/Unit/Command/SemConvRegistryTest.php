@@ -6,6 +6,7 @@ namespace Tests\Unit\Command;
 
 use Closure;
 use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
+use ItPack\DisenchantItCommand\Adapter\SourceReader;
 use ItPack\DisenchantItCommand\Command\Report\ApplicationStatus;
 use ItPack\DisenchantItCommand\Command\Report\AppliedPathsInterface;
 use ItPack\DisenchantItCommand\Command\Report\DiagnosticCode;
@@ -237,7 +238,7 @@ final class SemConvRegistryTest extends TestCase
         $sources = ['a.php' => ['content' => $content, 'fingerprint' => 'abc', 'mode' => 0o100644]];
         $calls = 0;
         $assertUnchanged = static function () use (&$calls): void {
-            if (++$calls > 1) {
+            if (++$calls > 2) {
                 throw new RuntimeException('source changed');
             }
         };
@@ -503,10 +504,16 @@ final class SemConvRegistryTest extends TestCase
             $reader->method('assertUnchanged')->willReturnCallback($assertUnchanged);
         }
         $reader->method('read')->willReturnCallback(
-            static function (array $paths) use ($sources, $registrySnapshots): array {
+            static function (array $paths) use ($sources, $registrySnapshots, $root): array {
                 $result = [];
                 foreach ($paths as $path) {
                     if (!is_string($path)) {
+                        continue;
+                    }
+                    if (!isset($sources[$path]) && is_file($root . '/' . $path)) {
+                        $result[$path] = new SourceReader($root)
+                            ->read([$path], 1048576, 1048576)[$path];
+
                         continue;
                     }
                     if (array_key_exists($path, $registrySnapshots)) {

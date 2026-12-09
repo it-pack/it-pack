@@ -114,6 +114,41 @@ including the magic-number examples `examples/12_magic_numbers.php` and
 > `DisenchanterFactory`) and the `Contract` ports. Treat the *capabilities* as
 > stable; expect signature refinements until a `1.0.0` tag.
 
+Detected literal `className` values and the corresponding placement and insertion
+identities now use fully qualified names with a leading backslash, including global
+classes (for example, `\Example` and `\App\Example`). This is an observable change
+for SDK consumers that compare these values to short class names. Anonymous class
+bodies are not candidates for rewriting because they lack a stable declaration name.
+
+### Project Symbol Preflight
+
+`ProjectSymbolInventory::validate()` optionally checks a caller-supplied map of
+paths to proposed source strings before applying changes. Include unchanged,
+excluded and dependency declarations needed to resolve every parent, interface
+and trait. The check rejects missing relationships, duplicate types and
+potential inherited or trait constant collisions, and enforces file, byte,
+symbol and relationship-visit limits. It parses source without loading or
+executing the analysed files.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use ItPack\DisenchantIt\Adapter\Inventory\ProjectSymbolInventory;
+
+new ProjectSymbolInventory()->validate($proposedSources);
+```
+
+This is an opt-in preflight, not part of `rewrite()` or a substitute for
+verification. Anonymous types, duplicate short type names, direct `class_alias`
+calls and repeated ancestry are rejected conservatively. Dynamic aliases and
+declarations outside the supplied sources are not fully modeled.
+The caller is responsible for a complete closed-world input and for validating
+the final combined proposals before writing anything. Parsing is performed in the
+calling process: input limits do not guarantee a particular peak memory usage or
+runtime, so external resource limits remain appropriate for untrusted input.
+
 ### Explicit Scope
 
 The default factory excludes relative paths under `tests/`, `fixtures/`, and

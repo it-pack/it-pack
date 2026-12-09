@@ -78,7 +78,7 @@ final class DictionaryNameResolverTest extends Unit
         set_error_handler(static fn (int $errno, string $errstr): bool => true);
         try {
             $this->expectException(RuntimeException::class);
-            $this->expectExceptionMessage("Naming dictionary could not be read: {$path}");
+            $this->expectExceptionMessageIsOrContains("Naming dictionary could not be read: {$path}");
             DictionaryNameResolver::fromFile($path);
         } finally {
             restore_error_handler();

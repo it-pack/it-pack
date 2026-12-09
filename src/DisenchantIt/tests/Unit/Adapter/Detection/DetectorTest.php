@@ -18,6 +18,7 @@ use ItPack\DisenchantIt\Exception\SourceTooLargeException;
 use ItPack\DisenchantIt\Factory\MagicStringVisitorFactory;
 use ItPack\DisenchantIt\Factory\NikicParserFactory;
 use ItPack\DisenchantIt\Factory\NikicTraverserFactory;
+use ItPack\DisenchantIt\ValueObject\Literal\LiteralInterface;
 use ItPack\DisenchantIt\ValueObject\Source\SourceCode;
 use PhpParser\Error as ParserError;
 use PhpParser\NodeTraverser;
@@ -28,6 +29,60 @@ use RuntimeException;
 #[CoversClass(Detector::class)]
 final class DetectorTest extends Unit
 {
+    public function testDuplicateShortNamesRetainNamespaceIdentity(): void
+    {
+        $detector = new Detector(
+            new RoleClassifier(),
+            NikicParserFactory::create(),
+            NikicTraverserFactory::create(),
+            MagicStringVisitorFactory::create(),
+            new ParsedSourceCache(),
+        );
+
+        $source = <<<'PHP'
+            <?php
+            namespace First { class Item { function value() { return 'same'; } } }
+            namespace Second { trait item { function value() { return 'same'; } } }
+            PHP;
+
+        $literals = $detector->scanSource(new SourceCode($source));
+        self::assertSame(['\\First\\Item', '\\Second\\item'], array_map(
+            static fn (LiteralInterface $literal): string => $literal->className,
+            $literals,
+        ));
+    }
+
+    public function testNestedNamedClassRestoresOuterContextAndSkipsAnonymousBody(): void
+    {
+        $detector = new Detector(
+            new RoleClassifier(),
+            NikicParserFactory::create(),
+            NikicTraverserFactory::create(),
+            MagicStringVisitorFactory::create(),
+            new ParsedSourceCache(),
+        );
+        $source = <<<'PHP'
+            <?php
+            namespace App;
+            class OuterType {
+                function outer() {
+                    class InnerType { function inner() { return 'inner-value'; } }
+                    $anonymous = new class { function method() { return 'anonymous-value'; } };
+                    return 'outer-value';
+                }
+            }
+            PHP;
+        $literals = $detector->scanSource(new SourceCode($source));
+        self::assertSame(['\\App\\InnerType', '\\App\\OuterType'], array_map(
+            static fn (LiteralInterface $literal): string => $literal->className,
+            $literals,
+        ));
+        self::assertSame(['inner', 'outer'], array_map(
+            static fn (LiteralInterface $literal): string => $literal->methodName,
+            $literals,
+        ));
+    }
+
     public function testScanSourceReturnsEmptyWhenParserReturnsNull(): void
     {
         $parser = $this->createMock(Parser::class);
@@ -163,6 +218,53 @@ final class DetectorTest extends Unit
 
         $code = new SourceCode('<?php class C { public function f(): string { return "hello"; } }');
         $literals = iterator_to_array($detector->scanSourceStreaming($code));
+
+        $this->assertCount(1, $literals);
+        $this->assertSame('hello', $literals[0]->value);
+    }
+
+    public function testScanSourceCacheHitReturnsCachedResult(): void
+    {
+        $cache = new ParsedSourceCache();
+        $detector = new Detector(
+            new RoleClassifier(),
+            NikicParserFactory::create(),
+            NikicTraverserFactory::create(),
+            MagicStringVisitorFactory::create(),
+            $cache,
+        );
+
+        $code = new SourceCode('<?php class C { public function f(): string { return "hello"; } }');
+
+        // First call populates cache
+        $first = $detector->scanSource($code);
+        $this->assertCount(1, $first);
+
+        // Second call should hit cache (line 80-82 in Detector.php)
+        $second = $detector->scanSource($code);
+
+        $this->assertSame($first, $second);
+        // Verify cache was actually used by checking the cache directly
+        $this->assertSame($first, $cache->get($code));
+    }
+
+    public function testScanSourceStreamingYieldsFromScanSource(): void
+    {
+        $detector = new Detector(
+            new RoleClassifier(),
+            NikicParserFactory::create(),
+            NikicTraverserFactory::create(),
+            MagicStringVisitorFactory::create(),
+            new ParsedSourceCache(),
+        );
+
+        $code = new SourceCode('<?php class C { public function f(): string { return "hello"; } }');
+
+        // scanSourceStreaming uses yield from scanSource (line 106)
+        $literals = [];
+        foreach ($detector->scanSourceStreaming($code) as $literal) {
+            $literals[] = $literal;
+        }
 
         $this->assertCount(1, $literals);
         $this->assertSame('hello', $literals[0]->value);

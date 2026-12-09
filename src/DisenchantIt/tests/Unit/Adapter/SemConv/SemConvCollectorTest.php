@@ -79,7 +79,7 @@ final class SemConvCollectorTest extends Unit
         $collector = new SemConvCollector(new SemConvConfig('SemConv', 'App'), $store);
 
         $this->expectException(SemConvCollisionException::class);
-        $this->expectExceptionMessage('FOO, BAR.');
+        $this->expectExceptionMessageIsOrContains('FOO, BAR.');
         $collector->collect([
             new ConstantPlacement('C', 'FOO', 'one', 'string', []),
             new ConstantPlacement('C', 'BAR', 'one', 'string', []),

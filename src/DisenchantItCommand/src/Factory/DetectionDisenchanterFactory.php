@@ -10,12 +10,14 @@ use ItPack\DisenchantIt\Contract\DisenchanterInterface;
 use ItPack\DisenchantIt\Contract\Reporting\ExecutionRecorderInterface;
 use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
 use ItPack\DisenchantItCommand\Adapter\DetectionRecorder;
+use ItPack\DisenchantItCommand\Contract\NamingDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\PromotionDisenchanterFactoryInterface;
 use ItPack\DisenchantItCommand\Contract\ScopedDisenchanterFactoryInterface;
 
 final readonly class DetectionDisenchanterFactory implements
     ScopedDisenchanterFactoryInterface,
-    PromotionDisenchanterFactoryInterface
+    PromotionDisenchanterFactoryInterface,
+    NamingDisenchanterFactoryInterface
 {
     public const int DEFAULT_LIMIT = 10000;
 
@@ -36,14 +38,36 @@ final readonly class DetectionDisenchanterFactory implements
         if ($limit < 1 || $limit > self::MAX_LIMIT) {
             throw new InvalidArgumentException('Invalid recorder delivery limit.');
         }
-        $state = new class () {
-            public bool $reporting = false;
+        $state = new DeliveryState();
+        $this->deliveryGuard = $this->createDeliveryGuard($state);
+        $this->health = $this->createHealthHandler($health, $state);
+    }
 
-            public bool $delivering = false;
+    public function buildWithScope(DisenchantScopeInterface $scope): DisenchanterInterface
+    {
+        return $this->buildWithPromotion($scope, true, true);
+    }
 
-            public bool $reentryReported = false;
-        };
-        $this->deliveryGuard = static function (string $action) use ($state): bool {
+    public function buildWithPromotion(
+        DisenchantScopeInterface $scope,
+        bool $flagSets,
+        bool $backedEnums,
+    ): DisenchanterInterface {
+        $recorder = $this->recorder instanceof ExecutionRecorderInterface
+            ? new DetectionRecorder($this->recorder, $this->limit, $this->health, $this->deliveryGuard) : null;
+        return new DisenchanterFactory($recorder)->buildWithPromotion($scope, $flagSets, $backedEnums);
+    }
+
+    public function buildWithNaming(DisenchantScopeInterface $scope, array $values): DisenchanterInterface
+    {
+        $recorder = $this->recorder instanceof ExecutionRecorderInterface
+            ? new DetectionRecorder($this->recorder, $this->limit, $this->health, $this->deliveryGuard) : null;
+        return new DisenchanterFactory($recorder)->buildWithNaming($scope, $values);
+    }
+
+    private function createDeliveryGuard(DeliveryState $state): Closure
+    {
+        return static function (string $action) use ($state): bool {
             if ($action === 'leave') {
                 $state->delivering = false;
                 $state->reentryReported = false;
@@ -62,32 +86,34 @@ final readonly class DetectionDisenchanterFactory implements
             $state->delivering = true;
             return true;
         };
-        $this->health = $health instanceof Closure ? static function (string $code) use ($health, $state): void {
-            if ($state->reporting) {
-                DetectionRecorder::fallback($code);
-                return;
-            }
-            $state->reporting = true;
-            try {
-                $health($code);
-            } finally {
-                $state->reporting = false;
-            }
-        } : null;
     }
 
-    public function buildWithScope(DisenchantScopeInterface $scope): DisenchanterInterface
+    /** @param ?Closure(string): void $health */
+    private function createHealthHandler(?Closure $health, DeliveryState $state): ?Closure
     {
-        return $this->buildWithPromotion($scope, true, true);
+        if ($health instanceof Closure) {
+            return static function (string $code) use ($health, $state): void {
+                if ($state->reporting) {
+                    DetectionRecorder::fallback($code);
+                    return;
+                }
+                $state->reporting = true;
+                try {
+                    $health($code);
+                } finally {
+                    $state->reporting = false;
+                }
+            };
+        }
+        return null;
     }
+}
 
-    public function buildWithPromotion(
-        DisenchantScopeInterface $scope,
-        bool $flagSets,
-        bool $backedEnums,
-    ): DisenchanterInterface {
-        $recorder = $this->recorder instanceof ExecutionRecorderInterface
-            ? new DetectionRecorder($this->recorder, $this->limit, $this->health, $this->deliveryGuard) : null;
-        return new DisenchanterFactory($recorder)->buildWithPromotion($scope, $flagSets, $backedEnums);
-    }
+final class DeliveryState
+{
+    public bool $reporting = false;
+
+    public bool $delivering = false;
+
+    public bool $reentryReported = false;
 }

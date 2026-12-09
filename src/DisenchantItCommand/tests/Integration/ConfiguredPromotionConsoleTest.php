@@ -13,6 +13,61 @@ use Tests\Support\ConsoleProcess;
 
 final class ConfiguredPromotionConsoleTest extends TestCase
 {
+    #[DataProvider('fqcnCases')]
+    #[CodeceptionDataProvider('fqcnCases')]
+    public function testFqcnToggleMatchesSdkAlongsideOrdinaryPromotion(bool $enabled): void
+    {
+        $root = sys_get_temp_dir() . '/promotion-fqcn-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $source = "<?php\nnamespace App;\nclass Example {\n"
+            . " public function type(): string { return 'App\\\\Example'; }\n"
+            . " public function token(): string { return 'ordinary_token'; }\n}\n";
+        file_put_contents($root . '/source.php', $source);
+        file_put_contents($root . '/disenchant.json', json_encode([
+            'version' => 1,
+            'paths' => ['source.php'],
+            'promotion' => ['fqcn' => $enabled],
+        ], JSON_THROW_ON_ERROR));
+
+        try {
+            $sdk = SdkDisenchanterFactory::createWithScope(
+                new DisenchantScope(convertFqcnToClassConst: $enabled),
+            )->build();
+            $expected = $sdk->rewrite($source, relativePath: 'source.php');
+            self::assertStringContainsString('ORDINARY_TOKEN', $expected);
+            if ($enabled) {
+                self::assertStringContainsString('\\App\\Example::class', $expected);
+            } else {
+                self::assertStringContainsString("'App\\\\Example'", $expected);
+                self::assertStringNotContainsString('\\App\\Example::class', $expected);
+            }
+
+            [$check, , $error] = ConsoleProcess::run($root, 'check');
+            self::assertSame(1, $check, $error);
+            [$dry, , $error] = ConsoleProcess::run($root, 'fix', '--dry-run');
+            self::assertSame(1, $dry, $error);
+            self::assertSame($source, file_get_contents($root . '/source.php'));
+            [$fix, , $error] = ConsoleProcess::run($root, 'fix');
+            self::assertSame(0, $fix, $error);
+            self::assertSame($expected, file_get_contents($root . '/source.php'));
+            [$second, , $error] = ConsoleProcess::run($root, 'fix');
+            self::assertSame(0, $second, $error);
+            self::assertSame($expected, file_get_contents($root . '/source.php'));
+            [$clean, , $error] = ConsoleProcess::run($root, 'check');
+            self::assertSame(0, $clean, $error);
+        } finally {
+            unlink($root . '/disenchant.json');
+            unlink($root . '/source.php');
+            rmdir($root);
+        }
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function fqcnCases(): array
+    {
+        return ['fqcn enabled' => [true], 'fqcn disabled' => [false]];
+    }
+
     #[DataProvider('combinedPromotionCases')]
     #[CodeceptionDataProvider('combinedPromotionCases')]
     public function testScopedPromotionMatchesSdkAndIsIdempotent(bool $flagSets, bool $backedEnums): void

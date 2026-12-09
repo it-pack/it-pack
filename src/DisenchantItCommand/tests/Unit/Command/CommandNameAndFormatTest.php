@@ -96,8 +96,9 @@ final class CommandNameAndFormatTest extends TestCase
         self::assertSame('DIC_DISCOVERY_EMPTY', DiagnosticCode::DiscoveryEmpty->value);
         self::assertSame('DIC_INPUT_LIMIT', DiagnosticCode::InputLimit->value);
         self::assertSame('DIC_PARSE_FAILED', DiagnosticCode::ParseFailed->value);
+        self::assertSame('DIC_NAME_COLLISION', DiagnosticCode::NameCollision->value);
         self::assertSame('DIC_REPORT_LIMIT', DiagnosticCode::ReportLimit->value);
         self::assertSame('DIC_INTERNAL', DiagnosticCode::Internal->value);
-        self::assertCount(23, DiagnosticCode::cases());
+        self::assertCount(24, DiagnosticCode::cases());
     }
 }

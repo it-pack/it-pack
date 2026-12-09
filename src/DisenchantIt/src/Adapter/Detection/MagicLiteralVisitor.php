@@ -25,6 +25,8 @@ use PhpParser\Node\Stmt\ClassConst;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\EnumCase;
+use PhpParser\Node\Stmt\Namespace_;
+use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitorAbstract;
 
 /**
@@ -46,6 +48,11 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
 
     private ?string $currentMethod = null;
 
+    private string $namespace = '';
+
+    /** @var array<int, array{?string, ?string}> */
+    private array $classStack = [];
+
     /** @var list<int>|null */
     private ?array $lineStarts = null;
 
@@ -61,13 +68,23 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
     }
 
     /**
-     * In this visitor `enterNode` never redirects or mutates the tree, so it
-     * only ever returns null (compatible with the parent's nullable union).
+     * Anonymous class bodies are skipped because they have no stable name for
+     * the downstream insertion and alias contracts.
      */
-    public function enterNode(Node $node): null
+    public function enterNode(Node $node): null|int
     {
-        if ($node instanceof ClassLike && $node->name instanceof Identifier) {
-            $this->currentClass = $node->name->toString();
+        if ($node instanceof Namespace_) {
+            $this->namespace = $node->name?->toString() ?? '';
+        }
+
+        if ($node instanceof ClassLike) {
+            if (!$node->name instanceof Identifier) {
+                return NodeTraverser::DONT_TRAVERSE_CHILDREN;
+            }
+            $this->classStack[] = [$this->currentClass, $this->currentMethod];
+            $this->currentClass = '\\' . ($this->namespace === '' ? '' : $this->namespace . '\\')
+                . $node->name->toString();
+            $this->currentMethod = null;
         }
 
         if ($node instanceof ClassMethod) {
@@ -184,6 +201,7 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
                 || $typedParent instanceof BitwiseXor;
             $role = $this->classifier->classify($node, $typedParent);
 
+            /** @noinspection PrintfScanfArgumentsInspection */
             $proto = new NumberLiteral(
                 kind: $node instanceof LNumber ? LiteralKind::Int->value : LiteralKind::Float->value,
                 value: $node instanceof DNumber ? sprintf('%.17h', $node->value) : (string) $node->value,
@@ -212,6 +230,24 @@ final class MagicLiteralVisitor extends NodeVisitorAbstract implements MagicLite
             );
 
             return null;
+        }
+
+        return null;
+    }
+
+    public function leaveNode(Node $node): null
+    {
+        if ($node instanceof ClassLike && $node->name instanceof Identifier) {
+            $key = array_key_last($this->classStack);
+            if ($key !== null) {
+                $context = $this->classStack[$key];
+                unset($this->classStack[$key]);
+                [$this->currentClass, $this->currentMethod] = $context;
+            }
+        } elseif ($node instanceof Namespace_) {
+            $this->namespace = '';
+        } elseif ($node instanceof ClassMethod || $node instanceof EnumCase) {
+            $this->currentMethod = null;
         }
 
         return null;

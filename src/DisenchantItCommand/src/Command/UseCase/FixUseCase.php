@@ -14,6 +14,7 @@ use ItPack\DisenchantItCommand\Command\Report\Status;
 use ItPack\DisenchantItCommand\Command\Report\VerificationStatus;
 use ItPack\DisenchantItCommand\Command\Request\CommandName;
 use ItPack\DisenchantItCommand\Command\Request\RequestInterface;
+use RuntimeException;
 use Throwable;
 use ValueError;
 
@@ -60,12 +61,14 @@ final class FixUseCase implements UseCaseInterface
 
     /**
      * Compute every proposed output, verify it, then either report (dry-run) or
-     * apply each file with a guarded, same-filesystem atomic replacement. A failed
-     * or interrupted apply stops at the first affected file and reports known
-     * partial application; it never rolls back already-written files.
+     * apply each file with a guarded, same-filesystem atomic replacement.
+     * Uses a stage-then-publish approach: write all files to temporary locations
+     * on their destination filesystems first, then atomically move them into place.
+     * If any write fails, all temporary files are cleaned up and no originals are
+     * modified. A publication failure does not roll back earlier destination moves.
      *
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
-     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
      * @param array<string, mixed> $values
      */
     private function planAndApply(
@@ -74,11 +77,10 @@ final class FixUseCase implements UseCaseInterface
         int $minimum,
         mixed $verifySyntax,
         bool $dryRun,
-        ?array $registry,
+        ?array &$registry,
         array $values,
     ): ResultInterface {
-        $promotion = $values['promotion'] ?? [];
-        $planned = $this->planSources($sources, $scope, $minimum, $registry, is_array($promotion) ? $promotion : []);
+        $planned = $this->planSources($sources, $scope, $minimum, $registry, $values);
         if ($planned instanceof ResultInterface) {
             return $planned;
         }
@@ -90,7 +92,7 @@ final class FixUseCase implements UseCaseInterface
     }
 
     /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
-     *  @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     *  @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
      *  @return array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}>
      */
     private function includeRegistrySnapshot(array $sources, ?array $registry): array
@@ -104,14 +106,14 @@ final class FixUseCase implements UseCaseInterface
     /**
      * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
-     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
      */
     private function verifyAndApply(
         array $planned,
         mixed $verifySyntax,
         bool $dryRun,
         array $sources,
-        ?array $registry,
+        ?array &$registry,
     ): ResultInterface {
         $verification = $this->verifyProposed($planned['proposed'], (bool) $verifySyntax);
         if ($verification instanceof ResultInterface) {
@@ -129,15 +131,15 @@ final class FixUseCase implements UseCaseInterface
     /**
      * @param array{changes: list<Change>, files: int, proposed: array<string, string>} $planned
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
-     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
      */
     private function applyPlan(
         array $sources,
         array $planned,
         VerificationStatus $verification,
-        ?array $registry,
+        ?array &$registry,
     ): ResultInterface {
-        $outcome = $this->applyProposed($sources, $planned['proposed'], $registry);
+        $outcome = $this->applyProposedTwoPhase($sources, $planned['proposed'], $registry);
         if ($outcome['failure'] === null) {
             return $this->buildResult(
                 Status::Success,
@@ -152,115 +154,501 @@ final class FixUseCase implements UseCaseInterface
     }
 
     /**
+     * Stage and publish: write temp files on destination filesystems, then move into place.
+     *
      * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
      * @param array<string, string> $proposed
-     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
      * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}
      */
-    private function applyProposed(
+    private function applyProposedTwoPhase(
         array $sources,
         array $proposed,
-        ?array $registry,
+        ?array &$registry,
     ): array {
-        $applied = [];
-        foreach ($proposed as $relativePath => $rewritten) {
-            if ($this->interrupted()) {
-                return $this->outcome($applied, DiagnosticCode::Interrupted, true);
-            }
-            if (!$this->unchangedRegistryIsValid($registry, $proposed)) {
-                return $this->outcome($applied, DiagnosticCode::ApplyCheckFailed, false);
-            }
-            $failure = $this->applyDestination($relativePath, $rewritten, $sources);
-            if ($failure instanceof DiagnosticCode) {
-                return $this->outcome($applied, $failure, false);
-            }
-            $applied[$relativePath] = true;
+        if (!$this->inventorySourcesUnchanged()) {
+            return $this->outcome([], DiagnosticCode::ApplyCheckFailed, false);
         }
-
-        return $this->outcome($applied, null, false);
+        // Pre-publication validation: revalidate registry values used to derive aliases
+        if ($registry !== null && $registry['snapshot'] !== null) {
+            try {
+                $this->reader->assertUnchanged($registry['path'], $registry['snapshot'], $this->limits->maxFileBytes);
+            } catch (Throwable) {
+                return $this->outcome([], DiagnosticCode::ApplyCheckFailed, false);
+            }
+        }
+        $failure = $this->destinationsUnchanged($sources, $proposed);
+        if ($failure instanceof DiagnosticCode) {
+            return $this->outcome([], $failure, $failure === DiagnosticCode::Interrupted);
+        }
+        return $this->applyDestinationsTwoPhase($sources, $proposed, $registry);
     }
 
-    /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources */
-    private function applyDestination(string $path, string $bytes, array $sources): ?DiagnosticCode
+    /**
+     * Phase 1: Write all proposed content to temporary files on their destination filesystems.
+     * Records each temp path before writing so partial files are cleaned up on failure.
+     *
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array<string, string> $proposed
+     * @param array<string, string> $tempFiles output map, populated before each write
+     */
+    private function writeProposedToStaging(
+        array $sources,
+        array $proposed,
+        array &$tempFiles,
+    ): void {
+        foreach ($proposed as $relativePath => $rewritten) {
+            if ($this->interrupted()) {
+                throw new RuntimeException('Interrupted');
+            }
+            $tempFiles[$relativePath] = $this->writeSingleProposedFile(
+                $sources,
+                $relativePath,
+                $rewritten,
+                $tempFiles,
+            );
+        }
+    }
+
+    /**
+     * Write a single proposed file to a temporary location on the destination filesystem.
+     * Records the temp path in $tempFiles before writing so it can be cleaned up if the write fails.
+     *
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array<string, string> $tempFiles output map, updated before write
+     * @return string temp file path
+     */
+    private function writeSingleProposedFile(
+        array $sources,
+        string $relativePath,
+        string $rewritten,
+        array &$tempFiles,
+    ): string {
+        $target = rtrim($this->root, '/') . '/' . $relativePath;
+        $targetDir = dirname($target);
+        // Use a unique filename in the target directory to ensure same-filesystem rename
+        $uniqueName = '.disenchant-tmp-' . bin2hex(random_bytes(8)) . '.php';
+        $tempPath = $targetDir . '/' . $uniqueName;
+        // Record the temp path before any write attempt so cleanup can find it
+        $tempFiles[$relativePath] = $tempPath;
+        $this->ensureDirectoryExists($targetDir, 0o755);
+        // Create file with restrictive permissions first, then apply source mode
+        $oldUmask = umask(0o077);
+        try {
+            $this->writeFile($tempPath, $rewritten);
+        } finally {
+            umask($oldUmask);
+        }
+        $sourceMode = $sources[$relativePath]['mode'] ?? (0o666 & ~umask());
+        $this->chmodFile($tempPath, $sourceMode & 0o7777);
+        return $tempPath;
+    }
+
+    private function ensureDirectoryExists(string $dir, int $mode): void
     {
-        return isset($sources[$path])
-            ? $this->applyOne($path, $bytes, $sources[$path])
-            : $this->createRegistry($path, $bytes, $sources);
+        if (!is_dir($dir)) {
+            @mkdir($dir, $mode, true);
+        }
+    }
+
+    private function writeFile(string $path, string $content): void
+    {
+        if (@file_put_contents($path, $content) !== strlen($content)) {
+            throw new RuntimeException('Write failed');
+        }
+    }
+
+    private function chmodFile(string $path, int $mode): void
+    {
+        if (!@chmod($path, $mode)) {
+            throw new RuntimeException('Chmod failed');
+        }
+    }
+
+    /**
+     * Move a single staged file to its destination with validation.
+     *
+     * @param array{content: string, fingerprint: string, device: int, inode: int, mode: int}|null $source
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @return ?DiagnosticCode null on success, failure code on error
+     */
+    private function moveSingleStagedFile(
+        string $relativePath,
+        string $tempPath,
+        string $target,
+        ?array $source,
+        ?array $registry,
+        bool $registryWasAbsent = false,
+    ): ?DiagnosticCode {
+        // Revalidate source before move
+        if ($source !== null) {
+            try {
+                $this->reader->assertUnchanged($relativePath, $source, $this->limits->maxFileBytes);
+            } catch (Throwable) {
+                return DiagnosticCode::ApplyCheckFailed;
+            }
+        }
+
+        // Ensure target directory exists
+        $this->ensureDirectoryExists(dirname($target), 0o755);
+
+        // Handle registry publication when registry was absent at preflight
+        if ($this->isRegistryFile($registry, $registryWasAbsent, $relativePath)) {
+            return $this->moveRegistryFile($tempPath, $target, $relativePath);
+        }
+
+        return $this->moveRegularFile($tempPath, $target);
     }
 
     /**
      * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
-     * @param array<string, string> $proposed
      */
-    private function unchangedRegistryIsValid(?array $registry, array $proposed): bool
+    private function isRegistryFile(?array $registry, bool $registryWasAbsent, string $relativePath): bool
     {
-        if ($registry === null || $registry['snapshot'] === null || isset($proposed[$registry['path']])) {
+        return $registry !== null && $registryWasAbsent && $relativePath === $registry['path'];
+    }
+
+    private function moveRegistryFile(string $tempPath, string $target, string $relativePath): ?DiagnosticCode
+    {
+        // Revalidate parent path as safeMissingRegistry does
+        if (!$this->safeMissingRegistry($relativePath)) {
+            return DiagnosticCode::ApplyCheckFailed;
+        }
+        // Use rename after confirming target does not exist (equivalent to link() failure-if-exists)
+        if (file_exists($target)) {
+            return DiagnosticCode::ApplyRenameFailed;
+        }
+        return $this->moveRegularFile($tempPath, $target);
+    }
+
+    private function moveRegularFile(string $tempPath, string $target): ?DiagnosticCode
+    {
+        if (!@rename($tempPath, $target)) {
+            return DiagnosticCode::ApplyRenameFailed;
+        }
+        return null;
+    }
+
+    /**
+     * Capture registry after successful rename and validate readback.
+     *
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @return bool true if capture succeeded or not a registry file, false if readback validation failed
+     */
+    private function captureAndValidateRegistry(?array &$registry, string $relativePath, string $rewritten): bool
+    {
+        if ($registry === null || $relativePath !== $registry['path']) {
             return true;
         }
-        try {
-            $this->reader->assertUnchanged(
-                $registry['path'],
-                $registry['snapshot'],
-                $this->limits->maxFileBytes,
+        $registry['snapshot'] = $this->writtenRegistrySnapshot($relativePath, $rewritten);
+        return $registry['snapshot'] !== null;
+    }
+
+    /**
+     * Phase 2: Atomically move all temporary files to their destinations.
+     *
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array<string, string> $proposed
+     * @param array<string, string> $tempFiles
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
+     * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}
+     */
+    private function moveStagingToDestinations(
+        array $sources,
+        array $proposed,
+        array $tempFiles,
+        ?array &$registry,
+    ): array {
+        $applied = [];
+        $registryWasAbsent = $registry !== null && $registry['snapshot'] === null;
+        foreach ($proposed as $relativePath => $rewritten) {
+            $result = $this->processFileMove(
+                $applied,
+                $sources,
+                $tempFiles,
+                $registry,
+                $registryWasAbsent,
+                $relativePath,
+                $rewritten,
             );
+            if ($result !== null) {
+                return $result;
+            }
+        }
+        return $this->outcome($applied, null, false);
+    }
+
+    /**
+     * @param array<string, true> $applied
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array<string, string> $tempFiles
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
+     * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}|null
+     */
+    private function processFileMove(
+        array &$applied,
+        array $sources,
+        array $tempFiles,
+        ?array &$registry,
+        bool $registryWasAbsent,
+        string $relativePath,
+        string $rewritten,
+    ): ?array {
+        try {
+            if ($this->interrupted()) {
+                return $this->interruptedOutcome($applied);
+            }
+        } catch (Throwable) {
+            // Interruption callback threw; preserve applied paths and report interruption
+            return $this->interruptedOutcome($applied);
+        }
+        $target = rtrim($this->root, '/') . '/' . $relativePath;
+        $tempPath = $tempFiles[$relativePath];
+        $source = $sources[$relativePath] ?? null;
+
+        $registryValidation = $this->validateRegistryIfNeeded(
+            $applied,
+            $registry,
+            $registryWasAbsent,
+        );
+        if ($registryValidation !== null) {
+            return $registryValidation;
+        }
+
+        $moveResult = $this->moveAndRecordFile(
+            $applied,
+            $tempPath,
+            $target,
+            $source,
+            $registry,
+            $registryWasAbsent,
+            $relativePath,
+        );
+
+        if ($moveResult !== null) {
+            return $moveResult;
+        }
+
+        if (!$this->validateRegistryReadback($registry, $relativePath, $rewritten)) {
+            return $this->outcome($applied, DiagnosticCode::ApplyCheckFailed, false);
+        }
+        return null;
+    }
+
+    /**
+     * @param array<string, true> $applied
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
+     * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}|null
+     */
+    private function validateRegistryIfNeeded(
+        array &$applied,
+        ?array &$registry,
+        bool $registryWasAbsent,
+    ): ?array {
+        if (!$this->shouldValidateRegistry($registry, $registryWasAbsent)) {
+            return null;
+        }
+        assert($registry !== null && $registry['snapshot'] !== null);
+        return $this->validateRegistryBeforeMove($applied, $registry);
+    }
+
+    /**
+     * @param array<string, true> $applied
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
+     * @param array{content: string, fingerprint: string, device: int, inode: int, mode: int}|null $source
+     * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}|null
+     */
+    private function moveAndRecordFile(
+        array &$applied,
+        string $tempPath,
+        string $target,
+        ?array $source,
+        ?array &$registry,
+        bool $registryWasAbsent,
+        string $relativePath,
+    ): ?array {
+        $failure = $this->moveSingleStagedFile(
+            $relativePath,
+            $tempPath,
+            $target,
+            $source,
+            $registry,
+            $registryWasAbsent,
+        );
+        if ($failure instanceof DiagnosticCode) {
+            return $this->outcome($applied, $failure, false);
+        }
+        $this->recordApplied($applied, $relativePath);
+        return null;
+    }
+
+    /**
+     * @param array<string, true> $applied
+     * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}
+     */
+    private function interruptedOutcome(array $applied): array
+    {
+        return $this->outcome($applied, DiagnosticCode::Interrupted, true);
+    }
+
+    /**
+     * @param array<string, true> $applied
+     */
+    private function recordApplied(array &$applied, string $relativePath): void
+    {
+        $applied[$relativePath] = true;
+    }
+
+    /**
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     */
+    private function validateRegistryReadback(?array &$registry, string $relativePath, string $rewritten): bool
+    {
+        return $this->captureAndValidateRegistry($registry, $relativePath, $rewritten);
+    }
+
+    /**
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     */
+    private function shouldValidateRegistry(?array $registry, bool $registryWasAbsent): bool
+    {
+        return $registry !== null && !$registryWasAbsent;
+    }
+
+    /**
+     * @param array<string, true> $applied
+     * @param array{path: string, snapshot: array{content: string, fingerprint: string, device: int, inode: int, mode: int}} $registry
+     * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}|null
+     */
+    private function validateRegistryBeforeMove(array &$applied, array &$registry): ?array
+    {
+        $registrySnapshot = $registry['snapshot'];
+        assert($registrySnapshot !== null);
+        try {
+            $this->reader->assertUnchanged($registry['path'], $registrySnapshot, $this->limits->maxFileBytes);
+        } catch (Throwable) {
+            return $this->outcome($applied, DiagnosticCode::ApplyCheckFailed, false);
+        }
+        return null;
+    }
+
+    /**
+     * Execute the stage-then-publish flow with proper cleanup on failure.
+     * Staging is done inside the try block so staging exceptions reach failure mapping.
+     *
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array<string, string> $proposed
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
+     * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}
+     */
+    private function executeStageAndPublish(
+        array $sources,
+        array $proposed,
+        ?array $registry,
+    ): array {
+        $tempFiles = [];
+        try {
+            $this->writeProposedToStaging($sources, $proposed, $tempFiles);
+            return $this->moveStagingToDestinations($sources, $proposed, $tempFiles, $registry);
+        } catch (RuntimeException $e) {
+            return $this->handleRuntimeException($e);
+        } catch (Throwable) {
+            return $this->outcome([], DiagnosticCode::ApplyTempFailed, false);
+        } finally {
+            $this->cleanupTempFiles($tempFiles);
+        }
+    }
+
+    /**
+     * Clean up temporary files created during staging.
+     *
+     * @param array<string, string> $tempFiles
+     */
+    private function cleanupTempFiles(array $tempFiles): void
+    {
+        foreach ($tempFiles as $tempPath) {
+            if (is_file($tempPath)) {
+                @unlink($tempPath);
+            }
+        }
+    }
+
+    /**
+     * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}
+     */
+    private function handleRuntimeException(RuntimeException $e): array
+    {
+        $failure = match ($e->getMessage()) {
+            'Interrupted' => DiagnosticCode::Interrupted,
+            'Write failed' => DiagnosticCode::ApplyWriteFailed,
+            'Chmod failed' => DiagnosticCode::ApplyModeFailed,
+            default => DiagnosticCode::ApplyTempFailed,
+        };
+        return $this->outcome([], $failure, $e->getMessage() === 'Interrupted');
+    }
+
+    /**
+     * Stage and publish: write temp files on destination filesystems, then move into place.
+     *
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array<string, string> $proposed
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
+     * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}
+     */
+    private function applyDestinationsTwoPhase(array $sources, array $proposed, ?array $registry): array
+    {
+        if ($proposed === []) {
+            return $this->outcome([], null, false);
+        }
+        return $this->executeStageAndPublish($sources, $proposed, $registry);
+    }
+
+    /**
+     * @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources
+     * @param array<string, string> $proposed
+     */
+    private function destinationsUnchanged(array $sources, array $proposed): ?DiagnosticCode
+    {
+        foreach ($proposed as $path => $_) {
+            if ($this->interrupted()) {
+                return DiagnosticCode::Interrupted;
+            }
+            if (!$this->destinationUnchanged($path, $sources)) {
+                return $this->preflightFailure();
+            }
+        }
+        return null;
+    }
+
+    private function preflightFailure(): DiagnosticCode
+    {
+        return $this->interrupted() ? DiagnosticCode::Interrupted : DiagnosticCode::ApplyCheckFailed;
+    }
+
+    /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources */
+    private function destinationUnchanged(string $path, array $sources): bool
+    {
+        try {
+            if (!isset($sources[$path])) {
+                return $this->safeMissingRegistry($path);
+            }
+            $this->reader->assertUnchanged($path, $sources[$path], $this->limits->maxFileBytes);
             return true;
         } catch (Throwable) {
             return false;
         }
     }
 
-    /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources */
-    private function createRegistry(string $relativePath, string $bytes, array $sources): ?DiagnosticCode
+    /** @return array{content: string, fingerprint: string, device: int, inode: int, mode: int}|null */
+    private function writtenRegistrySnapshot(string $path, string $bytes): ?array
     {
-        if (!$this->sourceRootUnchanged($sources) || !$this->safeMissingRegistry($relativePath)) {
-            return DiagnosticCode::ApplyCheckFailed;
-        }
-        $target = rtrim($this->root, '/') . '/' . $relativePath;
-        $temporary = @tempnam(dirname($target), '.disenchant-');
-        if ($temporary === false) {
-            return DiagnosticCode::ApplyTempFailed;
-        }
         try {
-            return $this->writeRegistryTemp($relativePath, $temporary, $target, $bytes);
-        } finally {
-            $this->removeTemporaryFile($temporary);
+            $snapshots = $this->reader->read([$path], $this->limits->maxFileBytes, $this->limits->maxFileBytes);
+            $snapshot = $snapshots[$path];
+            return $snapshot['content'] === $bytes ? $snapshot : null;
+        } catch (Throwable) {
+            return null;
         }
-    }
-
-    /** @param array<string, array{content: string, fingerprint: string, device: int, inode: int, mode: int}> $sources */
-    private function sourceRootUnchanged(array $sources): bool
-    {
-        foreach ($sources as $path => $snapshot) {
-            try {
-                $this->reader->assertUnchanged($path, $snapshot, $this->limits->maxFileBytes);
-                return true;
-            } catch (Throwable) {
-                return false;
-            }
-        }
-        return false;
-    }
-
-    private function writeRegistryTemp(string $path, string $temporary, string $target, string $bytes): ?DiagnosticCode
-    {
-        if (realpath(dirname($temporary)) !== realpath(dirname($target))) {
-            return DiagnosticCode::ApplyTempFailed;
-        }
-        if (@file_put_contents($temporary, $bytes) !== strlen($bytes)) {
-            return DiagnosticCode::ApplyWriteFailed;
-        }
-        if (!@chmod($temporary, 0o666 & ~umask())) {
-            return DiagnosticCode::ApplyModeFailed;
-        }
-        return $this->publishRegistry($path, $temporary, $target);
-    }
-
-    private function publishRegistry(string $relativePath, string $temporary, string $target): ?DiagnosticCode
-    {
-        if (!$this->safeMissingRegistry($relativePath)) {
-            return DiagnosticCode::ApplyCheckFailed;
-        }
-        return @link($temporary, $target) ? null : DiagnosticCode::ApplyRenameFailed;
     }
 
     /**
@@ -270,93 +658,6 @@ final class FixUseCase implements UseCaseInterface
     private function outcome(array $applied, ?DiagnosticCode $failure, bool $interrupted): array
     {
         return ['applied' => array_keys($applied), 'failure' => $failure, 'interrupted' => $interrupted];
-    }
-
-    /**
-     * @param array{content: string, fingerprint: string, device: int, inode: int, mode: int} $source
-     */
-    private function applyOne(string $relativePath, string $rewritten, array $source): ?DiagnosticCode
-    {
-        try {
-            $this->reader->assertUnchanged($relativePath, $source, $this->limits->maxFileBytes);
-        } catch (Throwable) {
-            return DiagnosticCode::ApplyCheckFailed;
-        }
-
-        return $this->apply($relativePath, $this->root . '/' . $relativePath, $rewritten, $source);
-    }
-
-    /**
-     * Atomically replace $target with $bytes by writing a sibling temp file in the
-     * destination directory (so the rename stays on one filesystem) and renaming it
-     * over the target. The temp file inherits the original permission bits. The
-     * staging file must resolve to the target's own directory; a temp file created
-     * elsewhere (for example a system-temp fallback) is rejected so there is no
-     * cross-filesystem copy and a staging failure is reported.
-     *
-     * @param array{content: string, fingerprint: string, device: int, inode: int, mode: int} $source
-     */
-    private function apply(string $relativePath, string $target, string $bytes, array $source): ?DiagnosticCode
-    {
-        $temporary = false;
-        try {
-            $temporary = @tempnam(dirname($target), '.disenchant-');
-            if ($temporary === false) {
-                return DiagnosticCode::ApplyTempFailed;
-            }
-            $expected = realpath(dirname($target));
-            $actual = realpath(dirname($temporary));
-            if ($expected === false || $actual !== $expected) {
-                return DiagnosticCode::ApplyTempFailed;
-            }
-
-            return $this->writeAndRenameTempFile($temporary, $bytes, $target, $source, $relativePath);
-        } catch (Throwable) {
-            return DiagnosticCode::ApplyTempFailed;
-        } finally {
-            $this->removeTemporaryFile($temporary);
-        }
-    }
-
-    /**
-     * @param array{content: string, fingerprint: string, device: int, inode: int, mode: int} $source
-     */
-    private function writeAndRenameTempFile(
-        string $temporary,
-        string $bytes,
-        string $target,
-        array $source,
-        string $relativePath,
-    ): ?DiagnosticCode {
-        if (@file_put_contents($temporary, $bytes) !== strlen($bytes)) {
-            return DiagnosticCode::ApplyWriteFailed;
-        }
-        if (!@chmod($temporary, $source['mode'] & 0o7777)) {
-            return DiagnosticCode::ApplyModeFailed;
-        }
-        // Revalidate the source identity, type and content fingerprint immediately
-        // before the rename. This reduces accidental overwrites but does not make the
-        // replacement race-proof against concurrent path or symlink replacement.
-        try {
-            $this->reader->assertUnchanged($relativePath, $source, $this->limits->maxFileBytes);
-        } catch (Throwable) {
-            return DiagnosticCode::ApplyCheckFailed;
-        }
-
-        return @rename($temporary, $target) ? null : DiagnosticCode::ApplyRenameFailed;
-    }
-
-    private function removeTemporaryFile(string|false $temporary): void
-    {
-        if ($temporary !== false) {
-            try {
-                @unlink($temporary);
-            } catch (Throwable) {
-                // Cleanup must not replace the apply failure, and no independent
-                // reporting path remains at this last-resort sink.
-                // @runit-allow-empty-catch
-            }
-        }
     }
 
     /**

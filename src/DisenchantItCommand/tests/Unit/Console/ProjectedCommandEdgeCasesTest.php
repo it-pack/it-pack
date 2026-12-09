@@ -309,7 +309,7 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
         $command = new ProjectedCommand($definition, $this->bus());
 
         $explanation = new class () implements ConfigurationExplanationInterface {
-            /** @return array<string, array{value: string, origin: string}> */
+            /** @return array<string, array{value: mixed, origin: 'default'|'file'|'environment'|'cli'}> */
             public function jsonSerialize(): array
             {
                 return ['output.format' => ['value' => 'json', 'origin' => 'default']];

@@ -298,6 +298,42 @@ final class CheckFixConsoleTest extends TestCase
         self::assertSame([], $this->extraFiles());
     }
 
+    /** @return iterable<string, array{list<string>}> */
+    public static function collisionModes(): iterable
+    {
+        yield 'check' => [['check']];
+        yield 'dry run' => [['fix', '--dry-run']];
+    }
+
+    /** @param list<string> $arguments */
+    #[DataProvider('collisionModes')]
+    #[CodeceptionDataProvider('collisionModes')]
+    public function testMixedNameCollisionIsPrivateAndReadOnly(array $arguments): void
+    {
+        $source = <<<'PHP'
+            <?php
+            class PrivateCollisionClass {
+                public function value(string $name): void {
+                    str_starts_with($name, '/');
+                    str_contains($name, '://');
+                }
+            }
+            PHP;
+        file_put_contents($this->root . '/sample.php', $source);
+
+        [$exit, $output, $error] = ConsoleProcess::run($this->root, ...[...$arguments, 'sample.php']);
+
+        self::assertSame(3, $exit);
+        self::assertStringContainsString('failed', $output);
+        self::assertSame("The changes would produce conflicting names or values.\n", $error);
+        self::assertStringNotContainsString('PrivateCollisionClass', $output . $error);
+        self::assertStringNotContainsString('FUNCTION_ARG_SEPARATOR', $output . $error);
+        self::assertStringNotContainsString('://', $output . $error);
+        self::assertStringNotContainsString($this->root, $output . $error);
+        self::assertSame($source, file_get_contents($this->root . '/sample.php'));
+        self::assertSame([], $this->extraFiles());
+    }
+
     public function testSyntaxVerificationPassesForValidProposedContent(): void
     {
         file_put_contents($this->root . '/disenchant.json', '{"version":1,"verification":{"syntax":true}}');

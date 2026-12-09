@@ -16,6 +16,8 @@ use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\ClassConst;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\NodeFinder;
+use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor\NameResolver;
 use PhpParser\Parser;
 
 /** Replaces only proven matching class-constant literal expressions. */
@@ -40,10 +42,18 @@ final readonly class SemConvAliasRewriter implements SemConvAliasRewriterInterfa
             return $code;
         }
 
+        $traverser = new NodeTraverser();
+        $traverser->addVisitor(new NameResolver());
+
+        $statements = $traverser->traverse($statements);
         $classes = [];
+        $qualifiedClasses = [];
         foreach (new NodeFinder()->findInstanceOf($statements, ClassLike::class) as $node) {
             if ($node->name !== null) {
-                $classes[$node->name->toString()][] = $node;
+                $classes[strtolower($node->name->toString())][] = $node;
+                if ($node->namespacedName !== null) {
+                    $qualifiedClasses[strtolower($node->namespacedName->toString())][] = $node;
+                }
             }
         }
 
@@ -51,7 +61,9 @@ final readonly class SemConvAliasRewriter implements SemConvAliasRewriterInterfa
         $edits = [];
         $positions = [];
         foreach ($placements as $placement) {
-            $targets = $classes[$placement->className] ?? [];
+            $targets = str_starts_with($placement->className, '\\')
+                ? ($qualifiedClasses[strtolower(ltrim($placement->className, '\\'))] ?? [])
+                : ($classes[strtolower($placement->className)] ?? []);
             if (count($targets) !== 1) {
                 if (count($targets) > 1 && $recorder instanceof ExecutionRecorderInterface) {
                     $recorder->record(new DisenchantOccurrence(

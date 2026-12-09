@@ -7,6 +7,7 @@ namespace ItPack\DisenchantIt\Tests\Unit\Factory;
 use Codeception\Test\Unit;
 use ItPack\DisenchantIt\Adapter\Naming\DictionaryNameResolver;
 use ItPack\DisenchantIt\Contract\DisenchanterInterface;
+use ItPack\DisenchantIt\Exception\MixedConstantGroupException;
 use ItPack\DisenchantIt\Factory\DisenchanterFactory;
 use ItPack\DisenchantIt\ValueObject\Naming\NameCasing;
 use ItPack\DisenchantIt\ValueObject\Naming\NamePolicy;
@@ -43,6 +44,45 @@ final class DisenchanterFactoryTest extends Unit
 
         $this->assertInstanceOf(DisenchanterFactory::class, $factory);
         $this->assertInstanceOf(DisenchanterInterface::class, $factory->build());
+    }
+
+    public function testDefaultFactoryMatchesDefaultScopedFactoryAcrossOperations(): void
+    {
+        $code = <<<'PHP'
+            <?php
+            class Example
+            {
+                public function value(): string { return 'shared_token'; }
+            }
+            PHP;
+        $existing = "<?php\nnamespace Generated;\ninterface SemConv {\n"
+            . " public const string KEEP = 'preserved';\n}\n";
+        $default = DisenchanterFactory::create()->build();
+        $scoped = DisenchanterFactory::createWithScope(DisenchantScope::default())->build();
+
+        self::assertNotEmpty($default->detect($code, 'src/Example.php'));
+        self::assertEquals($default->detect($code, 'src/Example.php'), $scoped->detect($code, 'src/Example.php'));
+        self::assertSame([], $default->detect($code, 'tests/Example.php'));
+        self::assertSame([], $scoped->detect($code, 'tests/Example.php'));
+        $rewritten = $default->rewrite($code, relativePath: 'src/Example.php');
+        self::assertStringContainsString('self::SHARED_TOKEN', $rewritten);
+        self::assertSame($rewritten, $scoped->rewrite($code, relativePath: 'src/Example.php'));
+        self::assertSame($rewritten, $scoped->rewrite($rewritten, relativePath: 'src/Example.php'));
+
+        $result = $default->rewriteWithSemConv(
+            $code,
+            existingSemConvSource: $existing,
+            relativePath: 'src/Example.php',
+        );
+        $scopedResult = $scoped->rewriteWithSemConv(
+            $code,
+            existingSemConvSource: $existing,
+            relativePath: 'src/Example.php',
+        );
+        self::assertStringContainsString('SemConv::SHARED_TOKEN', $result->code);
+        self::assertStringContainsString("KEEP = 'preserved'", $result->semconvSource);
+        self::assertSame($result->code, $scopedResult->code);
+        self::assertSame($result->semconvSource, $scopedResult->semconvSource);
     }
 
     public function testNamingPolicyAndDictionaryApplyToDetectionAndRewrite(): void
@@ -125,5 +165,63 @@ final class DisenchanterFactoryTest extends Unit
         self::assertStringContainsString('self::STATE_ENABLED', $rewritten);
         self::assertStringContainsString("return 'ignored';", $rewritten);
         self::assertStringNotContainsString('STATE_EXCLUDED', $rewritten);
+    }
+
+    /** @dataProvider promotionOptions */
+    public function testPromotionOptionsHaveDefaultFactoryParity(bool $flags, bool $enums): void
+    {
+        $code = <<<'PHP'
+            <?php
+            final class Widget
+            {
+                public function permissions(): int
+                {
+                    $mode = 2 | 4 | 8;
+                    return $mode;
+                }
+            }
+            PHP;
+        $default = DisenchanterFactory::create(flagSets: $flags, backedEnums: $enums)->build();
+        $scoped = DisenchanterFactory::createWithScope(
+            DisenchantScope::default(),
+            flagSets: $flags,
+            backedEnums: $enums,
+        )->build();
+
+        self::assertEquals($default->detect($code, 'src/Widget.php'), $scoped->detect($code, 'src/Widget.php'));
+        self::assertSame($code, $default->rewrite($code, 1, 'tests/Widget.php'));
+        self::assertSame($code, $scoped->rewrite($code, 1, 'tests/Widget.php'));
+
+        if ($flags) {
+            $rewritten = $default->rewrite($code, 1, 'src/Widget.php');
+            self::assertStringContainsString('self::Mode2 | self::Mode4 | self::Mode8', $rewritten);
+            self::assertSame($rewritten, $scoped->rewrite($code, 1, 'src/Widget.php'));
+            self::assertSame($rewritten, $default->rewrite($rewritten, 1, 'src/Widget.php'));
+
+            return;
+        }
+
+        if ($enums) {
+            $rewritten = $default->rewrite($code, 1, 'src/Widget.php');
+            self::assertStringContainsString('Mode::V2->value | Mode::V4->value | Mode::V8->value', $rewritten);
+            self::assertSame($rewritten, $scoped->rewrite($code, 1, 'src/Widget.php'));
+            self::assertSame($rewritten, $scoped->rewrite($rewritten, 1, 'src/Widget.php'));
+
+            return;
+        }
+
+        foreach ([$default, $scoped] as $disenchanter) {
+            try {
+                $disenchanter->rewrite($code, 1, 'src/Widget.php');
+                self::fail('A heterogeneous group must not fall back to one class constant.');
+            } catch (MixedConstantGroupException) {
+                self::assertTrue(true);
+            }
+        }
+    }
+
+    public static function promotionOptions(): array
+    {
+        return [[true, true], [true, false], [false, true], [false, false]];
     }
 }

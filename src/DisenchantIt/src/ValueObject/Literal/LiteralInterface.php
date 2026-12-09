@@ -45,6 +45,7 @@ interface LiteralInterface
      */
     public LiteralSubkind $subkind { get; }
 
+    /** Detected declarations use a leading-backslash qualified name, including global declarations. */
     public string $className { get; }
 
     // @phpstan-ignore shipmonk.deadProperty.neverRead

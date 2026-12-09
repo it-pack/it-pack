@@ -15,6 +15,19 @@ This plan organizes the review findings into four milestones with discrete, veri
 - **Risk** — LOW/MEDIUM/HIGH
 - **Estimated effort** — S (small), M (medium), L (large)
 
+### Project Inventory Decision (2026-12-07)
+
+`ProjectSymbolInventoryInterface` is a separate opt-in preflight over a caller-supplied
+map of proposed source text. It does not change the existing single-source rewrite
+contract. The parser-reflection adapter uses supplied AST metadata without executing
+or autoloading the analysed files. The dependency's own process-global bootstrap is
+accepted; it is not an isolation guarantee. The caller must supply all relevant
+declarations, including unchanged and excluded sources and dependencies, and validate
+combined proposed sources before writing. Limits and conservative rejections bound
+the check, but dynamic aliases, omitted declarations and rewrite placement identity are
+not fully proven. Consequently this preflight alone does not enable CLI naming or
+establish complete cross-file collision safety.
+
 ---
 
 ## Milestone 1: Code Quality Gates — PHPStan Clean (Immediate)

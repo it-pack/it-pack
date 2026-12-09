@@ -114,6 +114,14 @@ final class SemConvAliasRewriterTest extends Unit
         $this->assertSame($code, $this->rewriter()->rewrite($code, [$this->placement('FOO')], $recorder));
     }
 
+    public function testCaseInsensitiveAmbiguityDoesNotAliasEitherDeclaration(): void
+    {
+        $code = "<?php\nnamespace A { class C { const FOO = 'x'; } }\n"
+            . "namespace B { class c { const FOO = 'x'; } }\n";
+
+        $this->assertSame($code, $this->rewriter()->rewrite($code, [$this->placement('FOO')]));
+    }
+
     public function testMissingOrUniqueClassDoesNotRecordAmbiguity(): void
     {
         $code = "<?php\nclass C { const FOO = 'x'; }\n";

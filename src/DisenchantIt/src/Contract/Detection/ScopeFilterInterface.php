@@ -21,10 +21,9 @@ use ItPack\DisenchantIt\ValueObject\Scope\DisenchantScopeInterface;
  * introduced without changing this contract's intent.
  *
  * NOTE on namespaces: `DisenchantScopeInterface` carries `includeNamespaces` /
- * `excludeNamespaces`, but the literal carriers currently expose only a short
- * `className` (no namespace). Namespace filtering is therefore accepted as
- * configuration yet intentionally NOT enforced by this adapter until a
- * namespace source is threaded through detection (deferred — see roadmap).
+ * `excludeNamespaces`, but namespace filtering is not enforced by this adapter.
+ * Detected literal class names are qualified; supporting namespace filtering
+ * remains a separate scope-filtering change (deferred — see roadmap).
  */
 interface ScopeFilterInterface
 {

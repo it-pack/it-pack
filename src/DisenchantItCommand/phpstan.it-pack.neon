@@ -84,7 +84,7 @@ services:
     # complexity-guard: control-flow complexity regression guard.
     # Uses the rule's tuned library threshold (8) from the shared tools-phpstan
     # profile (dogfood.neon) rather than the generic template default (5).
-     - { class: ItPack\ToolsPhpstan\Rule\ComplexityGuardRule, arguments: { srcRoot: %currentWorkingDirectory%/src, threshold: 8 }, tags: [phpstan.rules.rule] }
+     - { class: ItPack\ToolsPhpstan\Rule\ComplexityGuardRule, arguments: { srcRoot: %currentWorkingDirectory%/src, threshold: 5 }, tags: [phpstan.rules.rule] }
 
     # member-order: canonical class-member declaration order.
      - { class: ItPack\ToolsPhpstan\Rule\MemberOrderRule, arguments: { srcRoot: %currentWorkingDirectory%/src }, tags: [phpstan.rules.rule] }

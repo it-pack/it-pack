@@ -20,9 +20,10 @@ final readonly class ConfigurationExplanation implements ConfigurationExplanatio
         'output.maxDiagnostics', 'output.maxRecorderEvents',
         'verification.syntax',
         'semconv.enabled', 'semconv.path',
+        'naming.prefix', 'naming.suffix', 'naming.casing', 'dictionary',
     ];
 
-    /** @var array<string, array{value: bool|int|string|null, origin: string}> */
+    /** @var array<string, array{value: mixed, origin: 'default'|'file'|'environment'|'cli'}> */
     private array $entries;
 
     /** @param array<string, mixed> $values
@@ -33,7 +34,7 @@ final readonly class ConfigurationExplanation implements ConfigurationExplanatio
         $entries = [];
         foreach (self::FIELDS as $field) {
             $value = $this->fieldValue($values, $field);
-            $origin = $origins[$field] ?? 'default';
+            $origin = $field === 'dictionary' ? $this->dictionaryOrigin($origins) : ($origins[$field] ?? 'default');
             if (!in_array($origin, ['default', 'file', 'environment', 'cli'], true)) {
                 throw new InvalidArgumentException('Invalid configuration origin.');
             }
@@ -45,7 +46,7 @@ final readonly class ConfigurationExplanation implements ConfigurationExplanatio
         $this->entries = $entries;
     }
 
-    /** @return array<string, array{value: bool|int|string|null, origin: string}> */
+    /** @return array<string, array{value: mixed, origin: 'default'|'file'|'environment'|'cli'}> */
     public function jsonSerialize(): array
     {
         return $this->entries;
@@ -90,13 +91,44 @@ final readonly class ConfigurationExplanation implements ConfigurationExplanatio
         return is_array($value) ? ($value[$field] ?? null) : null;
     }
 
-    private function visibleValue(string $field, mixed $value): bool|int|string|null
+    private function visibleValue(string $field, mixed $value): mixed
     {
+        if ($field === 'dictionary') {
+            return $value === null ? null : '[redacted]';
+        }
+        if (in_array($field, ['naming.prefix', 'naming.suffix', 'naming.casing'], true)) {
+            return $this->visibleNamingValue($field, $value);
+        }
         if ($this->isScalarValueVisible($value)) {
             return $value;
         }
 
         return $field === 'output.format' && OutputFormat::isValid($value) ? $value : '[redacted]';
+    }
+
+    private function visibleNamingValue(string $field, mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return $field === 'naming.casing' && in_array($value, ['none', 'upper_snake', 'lower_snake'], true)
+            ? $value : '[redacted]';
+    }
+
+    /** @param array<string, string> $origins */
+    private function dictionaryOrigin(array $origins): string
+    {
+        if (isset($origins['dictionary'])) {
+            return $origins['dictionary'];
+        }
+        foreach ($origins as $field => $origin) {
+            if (str_starts_with($field, 'dictionary.')) {
+                return $origin;
+            }
+        }
+
+        return 'default';
     }
 
     /** @phpstan-assert-if-true bool|int|null $value */

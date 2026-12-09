@@ -61,8 +61,7 @@ final class CheckUseCase implements UseCaseInterface
         ?array $registry,
         array $values,
     ): ResultInterface {
-        $promotion = $values['promotion'] ?? [];
-        $planned = $this->planSources($sources, $scope, $minimum, $registry, is_array($promotion) ? $promotion : []);
+        $planned = $this->planSources($sources, $scope, $minimum, $registry, $values);
         if ($planned instanceof ResultInterface) {
             return $planned;
         }
