@@ -255,7 +255,13 @@ final readonly class SourceReader implements SourceReaderInterface
         $this->rootIdentity->assertUnchanged($current, 'Unsafe source root.');
 
         $absolute = $this->walkComponents($current, $path);
+        $this->assertContained($absolute);
 
+        return $absolute;
+    }
+
+    private function assertContained(string $absolute): void
+    {
         // Final containment check: ensure resolved absolute path is still under root
         $resolvedAbsolute = realpath($absolute);
         $resolvedRoot = realpath($this->root);
@@ -267,8 +273,6 @@ final readonly class SourceReader implements SourceReaderInterface
             && $resolvedAbsolute !== $resolvedRoot) {
             throw new RuntimeException('Source path escaped root directory.');
         }
-
-        return $absolute;
     }
 
     private function walkComponents(string $current, string $path): string

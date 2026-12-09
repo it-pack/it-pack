@@ -37,6 +37,88 @@ final class RegistryApplicationFailureTest extends TestCase
 
     private const string REGISTRY = "<?php\nnamespace Generated;\ninterface SemConv {}\n";
 
+    /** @return iterable<string, array{int, list<string>}> */
+    public static function newRegistryChanges(): iterable
+    {
+        yield 'before first source' => [1, ['registry.php']];
+        yield 'before second source' => [2, ['registry.php', 'a.php']];
+    }
+
+    /** @param list<string> $applied */
+    #[DataProvider('newRegistryChanges')]
+    #[CodeceptionDataProvider('newRegistryChanges')]
+    public function testNewRegistryIsGuardedBeforeEachSource(int $position, array $applied): void
+    {
+        $root = sys_get_temp_dir() . '/disenchant-new-registry-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $second = str_replace(['Example', 'magic_value'], ['Second', 'other_value'], self::SOURCE);
+        file_put_contents($root . '/a.php', self::SOURCE);
+        file_put_contents($root . '/b.php', $second);
+        $resolver = self::createStub(ConfigurationResolverInterface::class);
+        $resolver->method('resolve')->willReturn(['values' => [
+            'output' => ['format' => 'text', 'includeSourceDetails' => false],
+            'promotion' => ['fqcn' => false],
+            'verification' => ['syntax' => false],
+            'semconv' => ['enabled' => true, 'path' => $root . '/registry.php'],
+            'minOccurrences' => 1,
+        ], 'origins' => []]);
+        $discovery = self::createStub(ResolvedSourceDiscoveryInterface::class);
+        $discovery->method('discover')->willReturn(['a.php', 'b.php']);
+        $factory = self::createStub(ResolvedSourceDiscoveryFactoryInterface::class);
+        $factory->method('build')->willReturn($discovery);
+        $actualReader = new SourceReader($root);
+        $reader = self::createStub(SourceReaderInterface::class);
+        $reader->method('read')->willReturnCallback($actualReader->read(...));
+        $checks = 0;
+        $reader->method('assertUnchanged')->willReturnCallback(
+            static function (string $path, array $snapshot, int $limit) use (
+                $root,
+                $position,
+                $actualReader,
+                &$checks,
+            ): void {
+                if ($path === 'registry.php' && ++$checks === $position) {
+                    file_put_contents($root . '/registry.php', 'concurrent change');
+                }
+                self::assertIsString($snapshot['content']);
+                self::assertIsString($snapshot['fingerprint']);
+                self::assertIsInt($snapshot['device']);
+                self::assertIsInt($snapshot['inode']);
+                self::assertIsInt($snapshot['mode']);
+                $actualReader->assertUnchanged($path, $snapshot, $limit);
+            },
+        );
+        try {
+            $result = new FixUseCase(
+                $resolver,
+                $factory,
+                $reader,
+                new DisenchanterFactory(),
+                $root,
+                $root,
+                new ResultFactory('text'),
+                new ScopeConfigurationFactory(),
+            )(new Request(CommandName::Fix));
+
+            self::assertSame(Status::Failed, $result->status);
+            self::assertFalse($result->complete);
+            self::assertSame(ApplicationStatus::Partial, $result->application);
+            self::assertInstanceOf(AppliedPathsInterface::class, $result);
+            self::assertSame($applied, $result->appliedPaths);
+            self::assertSame(count($applied), $result->counts['applied']);
+            self::assertSame(DiagnosticCode::ApplyCheckFailed, $result->diagnostics[1]->code);
+            self::assertSame('concurrent change', file_get_contents($root . '/registry.php'));
+            self::assertSame($position === 1, file_get_contents($root . '/a.php') === self::SOURCE);
+            self::assertSame($second, file_get_contents($root . '/b.php'));
+            self::assertSame([], glob($root . '/.disenchant-*'));
+        } finally {
+            @unlink($root . '/a.php');
+            @unlink($root . '/b.php');
+            @unlink($root . '/registry.php');
+            @rmdir($root);
+        }
+    }
+
     public function testInterruptionDuringLaterStagingCleansEarlierFiles(): void
     {
         $root = sys_get_temp_dir() . '/disenchant-staging-' . bin2hex(random_bytes(8));
@@ -81,7 +163,8 @@ final class RegistryApplicationFailureTest extends TestCase
             self::assertSame($second, file_get_contents($root . '/b.php'));
             self::assertSame([], glob($root . '/.disenchant-tmp-*'));
         } finally {
-            foreach (glob($root . '/.disenchant-tmp-*') ?: [] as $temp) {
+            $tempFiles = glob($root . '/.disenchant-tmp-*');
+            foreach ($tempFiles === false ? [] : $tempFiles as $temp) {
                 @unlink($temp);
             }
             @unlink($root . '/a.php');
@@ -343,8 +426,8 @@ final class RegistryApplicationFailureTest extends TestCase
     /** @return iterable<string, array{int, list<string>}> */
     public static function unchangedRegistryFailures(): iterable
     {
-        yield 'before first source' => [1, []];
-        yield 'before second source' => [2, ['a.php']];
+        yield 'before first source' => [2, []];
+        yield 'before second source' => [3, ['a.php']];
     }
 
     /** @param list<string> $applied */
@@ -434,15 +517,17 @@ final class RegistryApplicationFailureTest extends TestCase
         yield 'registry destination preflight' => ['generated/registry.php', 2, []];
         yield 'registry inode replaced at preflight' => ['generated/registry.php', 2, [], 'inode'];
         yield 'registry pre-publication before a.php' => [
-            'generated/registry.php', 4, ['generated/registry.php'],
+            'generated/registry.php', 5, ['generated/registry.php'],
         ];
         yield 'registry pre-publication before b.php' => [
-            'generated/registry.php', 5, ['generated/registry.php', 'a.php'],
+            'generated/registry.php', 6, ['generated/registry.php', 'a.php'],
         ];
         yield 'a.php inventory revalidation' => ['a.php', 1, []];
-        yield 'a.php destination preflight' => ['a.php', 2, ['generated/registry.php']];
+        yield 'a.php destination preflight' => ['a.php', 2, []];
+        yield 'a.php before publication' => ['a.php', 3, ['generated/registry.php']];
         yield 'b.php inventory revalidation' => ['b.php', 1, []];
-        yield 'b.php destination preflight' => ['b.php', 2, ['generated/registry.php', 'a.php']];
+        yield 'b.php destination preflight' => ['b.php', 2, []];
+        yield 'b.php before publication' => ['b.php', 3, ['generated/registry.php', 'a.php']];
     }
 
     /** @param list<string> $applied */
@@ -733,19 +818,32 @@ final class RegistryApplicationFailureTest extends TestCase
         }
     }
 
-    /** @return iterable<string, array{bool, bool}|array{bool, bool, ApplicationStatus}> */
+    /** @return iterable<string, array{bool, bool, ApplicationStatus, int, list<string>, 5?: string}> */
     public static function applicationFailures(): iterable
     {
         yield 'new registry destination appears' => [false, false, ApplicationStatus::NotAttempted, 0, []];
         yield 'existing registry changes' => [true, false, ApplicationStatus::NotAttempted, 0, []];
-        yield 'new registry applied before source failure' => [false, true, ApplicationStatus::NotAttempted, 0, []];
-        yield 'existing registry applied before source failure' => [true, true, ApplicationStatus::Partial, 1, ['registry.php']];
-        yield 'new registry changes before source' => [false, true, ApplicationStatus::NotAttempted, 0, [], 'registry'];
-        yield 'existing registry changes before source' => [true, true, ApplicationStatus::Partial, 1, ['registry.php'], 'registry'];
-        yield 'new registry readback fails' => [false, true, ApplicationStatus::NotAttempted, 0, [], 'readback'];
-        yield 'existing registry readback fails' => [true, true, ApplicationStatus::NotAttempted, 0, [], 'readback'];
+        yield 'new registry applied before source failure' => [
+            false, true, ApplicationStatus::Partial, 1, ['registry.php'],
+        ];
+        yield 'existing registry applied before source failure' => [
+            true, true, ApplicationStatus::Partial, 1, ['registry.php'],
+        ];
+        yield 'new registry changes before source' => [
+            false, true, ApplicationStatus::Partial, 1, ['registry.php'], 'registry',
+        ];
+        yield 'existing registry changes before source' => [
+            true, true, ApplicationStatus::Partial, 1, ['registry.php'], 'registry',
+        ];
+        yield 'new registry readback fails' => [
+            false, true, ApplicationStatus::Partial, 1, ['registry.php'], 'readback',
+        ];
+        yield 'existing registry readback fails' => [
+            true, true, ApplicationStatus::Partial, 1, ['registry.php'], 'readback',
+        ];
     }
 
+    /** @param list<string> $expectedAppliedPaths */
     #[DataProvider('applicationFailures')]
     #[CodeceptionDataProvider('applicationFailures')]
     public function testRegistryApplicationFailures(
@@ -791,8 +889,13 @@ final class RegistryApplicationFailureTest extends TestCase
             },
         );
         $sourceChecks = 0;
-        $registryChecks = 0;
-        $check = static function (string $path) use ($root, $existing, $failSource, $failure, &$sourceChecks, &$registryChecks): void {
+        $check = static function (string $path) use (
+            $root,
+            $existing,
+            $failSource,
+            $failure,
+            &$sourceChecks,
+        ): void {
             if ($failure === 'registry' && $path === 'registry.php'
                 && str_contains((string) @file_get_contents($root . '/registry.php'), 'MAGIC_VALUE')) {
                 throw new RuntimeException('registry changed');
@@ -800,27 +903,13 @@ final class RegistryApplicationFailureTest extends TestCase
             if ($path === 'sample.php') {
                 ++$sourceChecks;
             }
-            if ($path === 'registry.php') {
-                ++$registryChecks;
-            }
             if (!$failSource && (($existing && $path === 'registry.php') || (!$existing && $path === 'sample.php'))) {
                 file_put_contents($root . '/registry.php', 'concurrent secret');
                 if ($existing) {
                     throw new RuntimeException('sensitive failure');
                 }
             }
-            // For existing registry: fail after registry moved (registryChecks >= 4 = pre-pub before sample.php)
-            // For new registry: fail during sample.php readback (sourceChecks >= 2 = after sample.php move)
-            if ($failSource && $failure === 'source') {
-                if ($existing && $path === 'registry.php' && $registryChecks >= 4) {
-                    throw new RuntimeException('sensitive failure');
-                }
-                if (!$existing && $path === 'sample.php' && $sourceChecks >= 2) {
-                    throw new RuntimeException('sensitive failure');
-                }
-            }
-            // Keep old behavior for readback failure
-            if ($failSource && $failure === 'readback' && $path === 'sample.php' && $sourceChecks >= 2) {
+            if ($failSource && $failure === 'source' && $path === 'sample.php' && $sourceChecks >= 3) {
                 throw new RuntimeException('sensitive failure');
             }
         };
@@ -851,17 +940,9 @@ final class RegistryApplicationFailureTest extends TestCase
             self::assertSame(self::SOURCE, file_get_contents($root . '/sample.php'));
             $registry = file_get_contents($root . '/registry.php');
             self::assertIsString($registry);
-            if ($failure === 'readback' && $existing) {
-                // For existing registry readback failure, registry retains original content
-                self::assertSame(self::REGISTRY, $registry);
-            } elseif ($failure === 'registry' && $existing) {
-                // Registry-check failure for existing registry: callback throws after registry was updated with MAGIC_VALUE
-                self::assertStringContainsString('MAGIC_VALUE', $registry);
-            } elseif ($failSource && $failure !== 'registry') {
-                // Source failure: callback writes 'concurrent secret' and throws
+            if ($failSource) {
                 self::assertStringContainsString('MAGIC_VALUE', $registry);
             } else {
-                // Other failures: callback wrote 'concurrent secret'
                 self::assertSame('concurrent secret', $registry);
             }
             self::assertSame([], glob($root . '/.disenchant-*'));

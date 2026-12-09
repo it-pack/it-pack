@@ -87,11 +87,8 @@ trait SourceUseCaseSupport
         array $values,
     ): array|ResultInterface {
         $naming = array_key_exists('naming', $values) || array_key_exists('dictionary', $values);
-        $semconvEnabled = isset($values['semconv'])
-            && is_array($values['semconv'])
-            && ($values['semconv']['enabled'] ?? false) === true;
-        $needsInventory = $naming || $semconvEnabled;
-        $disenchanter = $this->buildConfiguredDisenchanter($scope, $values, $registry, $naming);
+        $needsInventory = $naming || $registry !== null;
+        $disenchanter = $this->buildConfiguredDisenchanter($scope, $values, $naming);
         $inventory = $needsInventory ? $this->createInventory() : null;
         $snapshot = $this->inventorySourceContents($needsInventory, $sources);
         $inventory?->validate($snapshot);
@@ -101,8 +98,22 @@ trait SourceUseCaseSupport
             $registry,
             $disenchanter,
         );
+        $this->validateRegistryChanges($naming, $registry, $planned);
         $this->validatePlannedInventory($inventory, $snapshot, $planned);
         return $planned;
+    }
+
+    /** @param array{path: string}|null $registry
+     *  @param array{changes: list<Change>, files: int, proposed: array<string, string>}|ResultInterface $planned
+     */
+    private function validateRegistryChanges(
+        bool $naming,
+        ?array $registry,
+        array|ResultInterface $planned,
+    ): void {
+        if ($naming && $registry !== null && is_array($planned) && isset($planned['proposed'][$registry['path']])) {
+            throw new InvalidArgumentException('Naming requires an unchanged SemConv registry.');
+        }
     }
 
     /**
@@ -125,7 +136,10 @@ trait SourceUseCaseSupport
             return $this->failure(Status::Failed, DiagnosticCode::NameCollision);
         } catch (RuntimeException $e) {
             $message = $e->getMessage();
-            if (str_contains($message, 'constant collision') || str_contains($message, 'Duplicate constant') || str_contains($message, 'Duplicate enum member')) {
+            if (array_any(
+                ['constant collision', 'Duplicate constant', 'Duplicate enum member'],
+                static fn (string $term): bool => str_contains($message, $term),
+            )) {
                 return $this->failure(Status::Failed, DiagnosticCode::NameCollision);
             }
             return $this->failure(Status::Failed, DiagnosticCode::PlanFailed);
@@ -194,7 +208,10 @@ trait SourceUseCaseSupport
                 $this->limits->maxEntries,
             );
             $paths = $discovery->discover(
-                ['values' => ['paths' => [$this->root], 'exclude' => [], 'semconv' => ['path' => null]], 'origins' => []],
+                [
+                    'values' => ['paths' => [$this->root], 'exclude' => [], 'semconv' => ['path' => null]],
+                    'origins' => [],
+                ],
                 $this->root,
                 $this->root,
                 $this->root,
@@ -224,23 +241,22 @@ trait SourceUseCaseSupport
         array|ResultInterface $planned,
     ): void {
         if ($inventory instanceof ProjectSymbolInventory && is_array($planned)) {
-            $inventory->validate(array_replace($snapshot, $planned['proposed']));
+            $proposed = array_replace($snapshot, $planned['proposed']);
+            $inventory->validateChanges($snapshot, $proposed);
         }
     }
 
     /** @param array<string, mixed> $values
-     *  @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
      */
     private function buildConfiguredDisenchanter(
         DisenchantScopeInterface $scope,
         array $values,
-        ?array $registry,
         bool $naming,
     ): DisenchanterInterface {
         if (!$naming) {
             return $this->buildForPromotion($scope, $this->configuredPromotion($values));
         }
-        if ($registry !== null || !$this->detectorFactory instanceof NamingDisenchanterFactoryInterface) {
+        if (!$this->detectorFactory instanceof NamingDisenchanterFactoryInterface) {
             throw new InvalidArgumentException('Unsupported naming configuration.');
         }
         return $this->detectorFactory->buildWithNaming($scope, $values);
@@ -467,7 +483,7 @@ trait SourceUseCaseSupport
     private function safeMissingRegistry(string $relative): bool
     {
         $root = realpath($this->root);
-        if ($root === false || is_link($this->root)) {
+        if ($root === false || is_link($root)) {
             return false;
         }
         $parts = explode('/', $relative);

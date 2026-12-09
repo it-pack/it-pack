@@ -168,6 +168,9 @@ When enabled, `semconv.path` must identify a registry destination. `check` and
 `fix --dry-run` do not write them. Detection does not support enabled SemConv.
 The destination's parent directory must already exist. Existing registry files must
 have the restricted generated shape supported by the SDK, not arbitrary PHP content.
+Adding registry constants can change the behavior of pre-existing references outside
+the inventoried `.php` sources, including `.inc` and `.phtml` files or external
+consumers. Review those references before applying registry changes.
 
 Generated aliases reference `\Generated\SemConv`. The consuming project must arrange
 for that interface to be autoloadable at the configured registry path before using the
@@ -180,7 +183,7 @@ registry written by the same run are rechecked before each source write. If the
 written registry cannot be read back or does not match the proposal, application
 stops and reports the registry as applied. These checks do not provide race-free
 containment.
-The command requires SDK `^1.3.7` and CommandIt `^1.1`. Older SDK releases lack
+The command requires SDK `^1.3.8` and CommandIt `^1.1`. Older SDK releases lack
 some rewrite and collision safeguards; do not lower the SDK constraint without
 independently verifying those behaviors. A local path dependency alone does not
 establish compatibility with the published SDK or command package. An isolated
@@ -233,14 +236,18 @@ excluded files are not changed. The inventory conservatively rejects unresolved
 relationships, anonymous or conditional declarations, and other unsupported dynamic
 constructs, so some otherwise valid projects cannot use these settings. Sources and
 dependencies outside the root and runtime-created aliases cannot be proven safe.
-Naming and dictionary settings cannot currently be combined with SemConv. As with
-other discovery and write guards, concurrent filesystem changes are not a race-free
-security boundary.
+Naming and dictionary settings can be combined with SemConv only when the registry
+remains unchanged. Creating or updating it with these options fails closed because
+PHP consumers outside the inventoried `.php` sources may reference new constants.
+As with other discovery and write guards, concurrent filesystem changes are not a
+race-free security boundary.
 
-The naming preflight requires the new SDK project-inventory API, which is not present
-in the released SDK version `1.3.7` allowed by the current dependency constraint. Local
-path-repository tests do not establish published-package compatibility; this must be
-resolved before releasing the command package.
+The project-inventory comparison used by naming- or SemConv-enabled check and fix
+is newer than the published SDK `1.3.8` allowed by the manifest. Until an SDK release
+containing that comparison is available and the dependency constraint is updated,
+the local path dependency is required for these operations; the published combination
+must not be released as compatible. Test the released artifacts without path
+repositories before release.
 
 **Promotion safety limitation:** `promotion.flagSets` and `promotion.backedEnums`
 independently enable SDK targets and default to `true`. The SDK uses enum backing

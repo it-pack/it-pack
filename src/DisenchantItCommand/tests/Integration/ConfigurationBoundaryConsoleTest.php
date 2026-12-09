@@ -86,6 +86,37 @@ final class ConfigurationBoundaryConsoleTest extends TestCase
         }
     }
 
+    public function testNamingPreservesExistingInheritedOverride(): void
+    {
+        $root = sys_get_temp_dir() . '/config-existing-override-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $parent = "<?php\nclass ParentType { public const string EXISTING = 'parent'; }\n";
+        $child = "<?php\nclass ChildType extends ParentType {\n"
+            . " public const string EXISTING = 'child';\n"
+            . " public function value(): string { return 'private_token'; }\n}\n";
+        file_put_contents($root . '/parent.php', $parent);
+        file_put_contents($root . '/child.php', $child);
+        file_put_contents($root . '/settings.json', '{"version":1,"dictionary":{"private_token":"APP_TOKEN"}}');
+        try {
+            [$check] = ConsoleProcess::run($root, 'check', '--config=settings.json', 'child.php');
+            self::assertSame(1, $check);
+            self::assertSame($child, file_get_contents($root . '/child.php'));
+            [$fix] = ConsoleProcess::run($root, 'fix', '--config=settings.json', 'child.php');
+            self::assertSame(0, $fix);
+            self::assertSame($parent, file_get_contents($root . '/parent.php'));
+            $rewritten = (string) file_get_contents($root . '/child.php');
+            self::assertStringContainsString("public const string EXISTING = 'child';", $rewritten);
+            self::assertStringContainsString("private const string APP_TOKEN = 'private_token';", $rewritten);
+            [$clean] = ConsoleProcess::run($root, 'check', '--config=settings.json', 'child.php');
+            self::assertSame(0, $clean);
+        } finally {
+            unlink($root . '/settings.json');
+            unlink($root . '/parent.php');
+            unlink($root . '/child.php');
+            rmdir($root);
+        }
+    }
+
     public function testExcludedSourcesAreInventoriedButNotChanged(): void
     {
         $root = sys_get_temp_dir() . '/config-excluded-' . bin2hex(random_bytes(8));
