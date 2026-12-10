@@ -46,8 +46,12 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
 
     public function validateChanges(array $original, array $proposed): void
     {
-        $before = $this->collectOverrides($this->collectSymbols($original));
-        $after = $this->collectOverrides($this->collectSymbols($proposed));
+        $originalSymbols = $this->collectSymbols($original);
+        $proposedSymbols = $this->collectSymbols($proposed);
+        $this->validateRelationships($originalSymbols);
+        $this->validateRelationships($proposedSymbols);
+        $before = $this->collectOverrides($originalSymbols);
+        $after = $this->collectOverrides($proposedSymbols);
         if (array_diff_key($after, $before) !== []) {
             throw new RuntimeException('New inherited constant collision in project inventory.');
         }
@@ -64,7 +68,7 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
 
     /**
      * @param array<string, string> $sources
-     * @return array<string, array{kind: string, flags: int, relations: list<array{string, string}>, constants: array<string, array{name: string, value: string}>, fingerprint: string}>
+     * @return array<string, array{kind: string, flags: int, relations: list<array{string, string}>, constants: array<string, array{name: string, value: string, declaration: string}>, fingerprint: string}>
      */
     private function collectSymbols(array $sources): array
     {
@@ -73,7 +77,7 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
         }
 
         $parser = $this->parserFactory->createForNewestSupportedVersion();
-        /** @var array<string, array{kind: string, flags: int, relations: list<array{string, string}>, constants: array<string, array{name: string, value: string}>, fingerprint: string}> $symbols */
+        /** @var array<string, array{kind: string, flags: int, relations: list<array{string, string}>, constants: array<string, array{name: string, value: string, declaration: string}>, fingerprint: string}> $symbols */
         $symbols = [];
         $shortNames = [];
         $bytes = 0;
@@ -98,7 +102,18 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
             $topLevelTypes = $this->collectTopLevelTypes($nodes);
 
             foreach ($this->inventoryNodeFinder->findClassLike(...$nodes) as $node) {
-                $this->validateTypeNode($node, $topLevelTypes, $symbols, $shortNames);
+                $result = $this->validateTypeNode($node, $topLevelTypes);
+                if (isset($symbols[$result['key']])) {
+                    throw new RuntimeException('Duplicate type in project inventory: ' . $result['key']);
+                }
+                if (isset($shortNames[$result['shortName']])) {
+                    throw new RuntimeException('Ambiguous short type name in project inventory: ' . $result['shortName']);
+                }
+                $shortNames[$result['shortName']] = true;
+                $symbols[$result['key']] = $result['symbol'];
+                if (count($symbols) > self::MAX_SYMBOLS) {
+                    throw new RuntimeException('Project inventory symbol limit exceeded.');
+                }
             }
         }
 
@@ -283,15 +298,12 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
 
     /**
      * @param array<int, bool> $topLevelTypes
-     * @param array<string, array{kind: string, flags: int, relations: list<array{string, string}>, constants: array<string, string>}> $symbols
-     * @param array<string, true> $shortNames
+     * @return array{key: string, symbol: array{kind: string, flags: int, relations: list<array{string, string}>, constants: array<string, array{name: string, value: string, declaration: string}>, fingerprint: string}, shortName: string}
      */
     private function validateTypeNode(
         ClassLike $node,
         array $topLevelTypes,
-        array &$symbols,
-        array &$shortNames,
-    ): void {
+    ): array {
         if (!$node->name instanceof Identifier || !isset($node->namespacedName)) {
             throw new RuntimeException('Anonymous or unresolved type in project inventory.');
         }
@@ -301,18 +313,13 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
 
         $reflection = new ParserReflectionClass($node->namespacedName->toString(), $node);
         $key = strtolower($reflection->getName());
-        if (isset($symbols[$key])) {
-            throw new RuntimeException('Duplicate type in project inventory: ' . $reflection->getName());
-        }
         $shortName = strtolower($reflection->getShortName());
-        if (isset($shortNames[$shortName])) {
-            throw new RuntimeException('Ambiguous short type name in project inventory: ' . $shortName);
-        }
-        $shortNames[$shortName] = true;
 
         $relations = $this->collectRelations($node);
         $constants = $this->collectConstants($node);
-        $fingerprint = hash('xxh64', $node->getDocComment() ?? '' . serialize($constants));
+        $docComment = $node->getDocComment();
+        $docCommentText = $docComment instanceof \PhpParser\Comment\Doc ? $docComment->getText() : '';
+        $fingerprint = hash('xxh64', $docCommentText . serialize($constants));
 
         $kind = match (true) {
             $node instanceof Class_ => 'class',
@@ -320,16 +327,14 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
             $node instanceof Trait_ => 'trait',
             default => 'enum',
         };
-        $symbols[$key] = [
+        $symbol = [
             'kind' => $kind,
             'flags' => $node instanceof Class_ ? $node->flags : 0,
             'relations' => $relations,
             'constants' => $constants,
             'fingerprint' => $fingerprint,
         ];
-        if (count($symbols) > self::MAX_SYMBOLS) {
-            throw new RuntimeException('Project inventory symbol limit exceeded.');
-        }
+        return ['key' => $key, 'symbol' => $symbol, 'shortName' => $shortName];
     }
 
     /**
@@ -364,7 +369,7 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
     }
 
     /**
-     * @return array<string, array{name: string, value: string}>
+     * @return array<string, array{name: string, value: string, declaration: string}>
      */
     private function collectConstants(ClassLike $node): array
     {
@@ -383,7 +388,8 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
                     if (isset($constants[$name])) {
                         throw new RuntimeException('Duplicate constant in project inventory: ' . $name);
                     }
-                    $constants[$name] = ['name' => $name, 'value' => $declaration];
+                    $value = $printer->prettyPrint([$constant]);
+                    $constants[$name] = ['name' => $name, 'value' => $value, 'declaration' => $declaration];
                 }
 
                 continue;
@@ -394,7 +400,8 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
                 if (isset($constants[$name])) {
                     throw new RuntimeException('Duplicate enum member in project inventory: ' . $name);
                 }
-                $constants[$name] = ['name' => $name, 'value' => $printer->prettyPrint([$statement])];
+                $declaration = $printer->prettyPrint([$statement]);
+                $constants[$name] = ['name' => $name, 'value' => $declaration, 'declaration' => $declaration];
             }
         }
         return $constants;
@@ -417,13 +424,15 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
     }
 
     /**
-     * @param array<string, array{kind: string, flags: int, relations: list<array{string, string}>, constants: array<string, array{name: string, value: string}>, fingerprint: string}> $symbols
+     * @param array<string, array{kind: string, flags: int, relations: list<array{string, string}>, constants: array<string, array{name: string, value: string, declaration: string}>, fingerprint: string}> $symbols
      * @return array<string, string>
      */
     private function collectOverrides(array $symbols): array
     {
         // Build parent map to identify true roots (classes with no class parents)
+        /** @var array<string, bool> $hasParent */
         $hasParent = [];
+        /** @var array<string, list<string>> $children */
         $children = [];
         foreach ($symbols as $class => $info) {
             $hasParent[$class] = false;
@@ -438,29 +447,31 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
         }
 
         // True roots: classes with no class parents
-        $roots = array_keys(array_filter($hasParent, fn (bool $v): bool => !$v));
+        $roots = array_keys(array_filter($hasParent, static fn (bool $v): bool => !$v), true, true);
 
         // Single comprehensive traversal from all true roots
         $visits = 0;
         $overrides = [];
         $globalSeen = [];
-        $globalConstantOwners = [];
         $globalActive = [];
 
-        /** @param string $class
-         * @param list<string> $path */
-        $traverse = function (string $class, array $path) use (
+        /**
+         * @param string $class
+         * @param list<string> $path
+         * @param array<string, array{owner: string, viaTrait: bool}> $constantOwners
+         * @return array<string, array{owner: string, viaTrait: bool}>
+         */
+        $traverse = function (string $class, array $path, array $constantOwners) use (
             &$traverse,
             &$visits,
             &$overrides,
             &$globalSeen,
-            &$globalConstantOwners,
             &$globalActive,
             $symbols,
             $children
-        ): void {
+        ): array {
             if (isset($globalSeen[$class])) {
-                return;
+                return $constantOwners;
             }
             if (++$visits > self::MAX_RELATIONSHIP_VISITS) {
                 throw new RuntimeException('Project inventory relationship limit exceeded.');
@@ -473,43 +484,49 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
             }
             $globalSeen[$class] = true;
             $globalActive[$class] = true;
+            /** @var list<string> $newPath */
             $newPath = [...$path, $class];
 
             // Process constants in this class
             foreach ($symbols[$class]['constants'] as $name => $constInfo) {
-                if (isset($globalConstantOwners[$name])) {
-                    $ownerInfo = $globalConstantOwners[$name];
+                /** @var array{owner: string, viaTrait: bool} $ownerInfo */
+                $ownerInfo = $constantOwners[$name] ?? ['owner' => '', 'viaTrait' => false];
+                if (isset($constantOwners[$name])) {
                     $owner = $ownerInfo['owner'];
                     $ownerViaTrait = $ownerInfo['viaTrait'];
                     $currentViaTrait = false;
                     // Record ALL overrides with path for comparison
+                    /** @var list<string> $subPath */
                     $subPath = array_slice($newPath, (int) array_search($owner, $newPath, true));
                     $pathKey = implode('>', $subPath);
                     $key = "{$owner}|{$class}|{$name}|{$pathKey}";
-                    $ownerDecl = $symbols[$owner]['constants'][$name]['value'] ?? '';
-                    $currentDecl = $constInfo['value'];
+                    $ownerDecl = $symbols[$owner]['constants'][$name]['declaration'] ?? '';
+                    $currentDecl = $constInfo['declaration'] ?? '';
                     $overrides[$key] = $ownerDecl . '|' . $currentDecl;
                 } else {
-                    $globalConstantOwners[$name] = ['owner' => $class, 'viaTrait' => false];
+                    $constantOwners[$name] = ['owner' => $class, 'viaTrait' => false];
                 }
             }
 
             // Traverse children (class inheritance only)
             foreach ($children[$class] as $child) {
-                $traverse($child, $newPath);
+                $constantOwners = $traverse($child, $newPath, $constantOwners);
             }
 
             unset($globalActive[$class]);
+            return $constantOwners;
         };
 
         foreach ($roots as $root) {
-            $traverse($root, []);
+            $constantOwners = [];
+            $traverse($root, [], $constantOwners);
         }
 
         // Handle any unvisited classes (disconnected components, cycles)
         foreach ($symbols as $class => $_) {
             if (!isset($globalSeen[$class])) {
-                $traverse($class, []);
+                $constantOwners = [];
+                $traverse($class, [], $constantOwners);
             }
         }
 
@@ -517,7 +534,7 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
     }
 
     /**
-     * @param array<string, array{kind: string, flags: int, relations: list<array{string, string}>, constants: array<string, array{name: string, value: string}>, fingerprint: string}> $symbols
+     * @param array<string, array{kind: string, flags: int, relations: list<array{string, string}>, constants: array<string, array{name: string, value: string, declaration: string}>, fingerprint: string}> $symbols
      */
     private function validateRelationships(array $symbols): void
     {
@@ -584,18 +601,5 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
                 }
             }
         }
-    }
-
-    private function calculateDepth(string $class, array $parents, array $symbols): int
-    {
-        $depth = 0;
-        $visited = [];
-        $current = $class;
-        while (isset($parents[$current]) && $parents[$current] !== [] && !isset($visited[$current])) {
-            $visited[$current] = true;
-            $current = $parents[$current][0]; // Follow first parent
-            $depth++;
-        }
-        return $depth;
     }
 }

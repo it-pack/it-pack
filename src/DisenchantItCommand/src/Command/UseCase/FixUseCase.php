@@ -436,6 +436,7 @@ final class FixUseCase implements UseCaseInterface
             $registry,
             $registryWasAbsent,
             $relativePath,
+            $rewritten,
         );
 
         if ($moveResult !== null) {
@@ -449,7 +450,7 @@ final class FixUseCase implements UseCaseInterface
     {
         try {
             return $this->interrupted();
-        } catch (RuntimeException) {
+        } catch (Throwable) {
             return true;
         }
     }
@@ -484,6 +485,7 @@ final class FixUseCase implements UseCaseInterface
         ?array &$registry,
         bool $registryWasAbsent,
         string $relativePath,
+        string $rewritten,
     ): ?array {
         $failure = $this->moveSingleStagedFile(
             $relativePath,
@@ -497,6 +499,13 @@ final class FixUseCase implements UseCaseInterface
             return $this->outcome($applied, $failure, false);
         }
         $this->recordApplied($applied, $relativePath);
+        
+        // Capture and validate registry after successful move
+        if ($registry !== null && $relativePath === $registry['path']) {
+            if (!$this->captureAndValidateRegistry($registry, $relativePath, $rewritten)) {
+                return $this->outcome($applied, DiagnosticCode::ApplyCheckFailed, false);
+            }
+        }
         return null;
     }
 

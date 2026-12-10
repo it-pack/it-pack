@@ -482,8 +482,11 @@ trait SourceUseCaseSupport
 
     private function safeMissingRegistry(string $relative): bool
     {
+        if (is_link($this->root)) {
+            return false;
+        }
         $root = realpath($this->root);
-        if ($root === false || is_link($root)) {
+        if ($root === false) {
             return false;
         }
         $parts = explode('/', $relative);
