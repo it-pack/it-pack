@@ -647,9 +647,7 @@ final class CheckFixUseCaseTest extends TestCase
         $disenchanter->method('rewrite')->willReturn($this->tokenRewrittenSource());
         $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
         $detectorFactory->method('buildWithScope')->willReturn($disenchanter);
-        $interrupt = static function () use ($root, $content): bool {
-            return file_get_contents($root . '/a.php') !== $content;
-        };
+        $interrupt = (static fn (): bool => file_get_contents($root . '/a.php') !== $content);
         try {
             $result = new FixUseCase(
                 $this->resolver(),

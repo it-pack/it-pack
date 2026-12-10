@@ -7,6 +7,7 @@ namespace ItPack\DisenchantIt\Adapter\Inventory;
 use Go\ParserReflection\ReflectionClass as ParserReflectionClass;
 use ItPack\DisenchantIt\Contract\Inventory\ProjectSymbolInventoryChangesInterface as InventoryChangesInterface;
 use ItPack\DisenchantIt\Contract\Inventory\ProjectSymbolInventoryInterface;
+use PhpParser\Comment\Doc;
 use PhpParser\Node;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\NullsafeMethodCall;
@@ -107,7 +108,9 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
                     throw new RuntimeException('Duplicate type in project inventory: ' . $result['key']);
                 }
                 if (isset($shortNames[$result['shortName']])) {
-                    throw new RuntimeException('Ambiguous short type name in project inventory: ' . $result['shortName']);
+                    throw new RuntimeException(
+                        'Ambiguous short type name in project inventory: ' . $result['shortName'],
+                    );
                 }
                 $shortNames[$result['shortName']] = true;
                 $symbols[$result['key']] = $result['symbol'];
@@ -318,7 +321,7 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
         $relations = $this->collectRelations($node);
         $constants = $this->collectConstants($node);
         $docComment = $node->getDocComment();
-        $docCommentText = $docComment instanceof \PhpParser\Comment\Doc ? $docComment->getText() : '';
+        $docCommentText = $docComment instanceof Doc ? $docComment->getText() : '';
         $fingerprint = hash('xxh64', $docCommentText . serialize($constants));
 
         $kind = match (true) {
@@ -436,10 +439,10 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
         $children = [];
         foreach ($symbols as $class => $info) {
             $hasParent[$class] = false;
-            $children[$class] = [];
+            $children[$class] ??= [];
             foreach ($info['relations'] as [$relation, $kind]) {
                 $key = strtolower($relation);
-                if (isset($symbols[$key]) && $kind === 'class') {
+                if (isset($symbols[$key]) && $kind !== 'trait') {
                     $hasParent[$class] = true;
                     $children[$key][] = $class;
                 }
@@ -447,7 +450,7 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
         }
 
         // True roots: classes with no class parents
-        $roots = array_keys(array_filter($hasParent, static fn (bool $v): bool => !$v), true, true);
+        $roots = array_keys($hasParent, false, true);
 
         // Single comprehensive traversal from all true roots
         $visits = 0;
@@ -510,7 +513,7 @@ final readonly class ProjectSymbolInventory implements ProjectSymbolInventoryInt
 
             // Traverse children (class inheritance only)
             foreach ($children[$class] as $child) {
-                $constantOwners = $traverse($child, $newPath, $constantOwners);
+                $traverse($child, $newPath, $constantOwners);
             }
 
             unset($globalActive[$class]);
