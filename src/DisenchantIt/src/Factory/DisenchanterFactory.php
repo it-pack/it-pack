@@ -80,6 +80,23 @@ final readonly class DisenchanterFactory implements DisenchanterFactoryInterface
         );
     }
 
+    public function build(): DisenchanterInterface
+    {
+        return new Disenchanter(
+            $this->detectors->build(),
+            $this->detectors->buildFilter(),
+            $this->detectors->buildGrouper(),
+            ConstantNameResolver::create($this->namePolicy, $this->dictionary),
+            $this->promotion->build(),
+            $this->rewriter,
+            $this->semconvCollector,
+            $this->semconvAliasRewriter,
+            $this->recorder ?? new NullExecutionRecorder(),
+            $this->closedSetDetector,
+            $this->observer,
+        );
+    }
+
     public static function createWithScope(
         DisenchantScopeInterface $scope,
         ?ExecutionRecorderInterface $recorder = null,
@@ -111,23 +128,6 @@ final readonly class DisenchanterFactory implements DisenchanterFactoryInterface
             $observer,
             $namePolicy,
             $dictionary,
-        );
-    }
-
-    public function build(): DisenchanterInterface
-    {
-        return new Disenchanter(
-            $this->detectors->build(),
-            $this->detectors->buildFilter(),
-            $this->detectors->buildGrouper(),
-            ConstantNameResolver::create($this->namePolicy, $this->dictionary),
-            $this->promotion->build(),
-            $this->rewriter,
-            $this->semconvCollector,
-            $this->semconvAliasRewriter,
-            $this->recorder ?? new NullExecutionRecorder(),
-            $this->closedSetDetector,
-            $this->observer,
         );
     }
 }

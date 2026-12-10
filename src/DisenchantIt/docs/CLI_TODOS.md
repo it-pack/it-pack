@@ -1197,7 +1197,7 @@ mutation and clean-consumer checks were not run for this update.
   `SemConvRegistryTest` verifies multi-source bytes at the verifier seam;
   `SemConvParityConsoleTest` covers order, conflicts and promotion exclusions.
   Console previews report counts, not proposed source bytes.
-- [ ] Apply the same verification, fingerprint, guarded replacement and partial-write
+- [x] Apply the same verification, fingerprint, guarded replacement and partial-write
   reporting rules to source and registry destinations.
 
 ### 5.2 Complete The Matrix
@@ -1211,10 +1211,28 @@ and verifies the executable's default explanation.
 | Feature                                                          | Status                          | Evidence or remaining work                                                                                                                                |
 |------------------------------------------------------------------|---------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Scope path and literal exclusions, test filtering, heredoc limit | Supported                       | `DisenchantItCommand/tests/Integration/ConfiguredDiscoveryConsoleTest.php`; namespace filtering is not implemented.                                       |
-| Naming policies and dictionaries                                 | Partially supported             | Check and fix inventory the bounded root before applying changes; SemConv combination and published SDK compatibility remain open.                        |
+| Naming policies and dictionaries                                 | Partially supported             | Check and fix inventory the bounded root; SemConv works only with an unchanged registry. Published SDK compatibility remains open.                         |
 | Independent flag-set and backed-enum controls                    | Configurable, safety incomplete | Both default to enabled; SDK 1.3.6 uses enum backing values. Some cross-file collisions remain unresolved. Disabling one target can select another.       |
 | SemConv registry and source aliases                              | Implemented                     | In-memory planning and guarded registry-first application pass local and targeted SDK 1.3.6 integration tests. Detection still rejects SemConv.           |
 | Partial-write recovery                                           | Documented and partially tested | `RegistryApplicationFailureTest` covers destination changes and source failure after registry application; other filesystem failures remain to be tested. |
+
+**Current implementation update (2026-12-09):** Naming and dictionary options can
+be combined with SemConv only if the registry remains unchanged. Registry creation
+or updates fail closed: `.inc`, `.phtml` and other possible PHP consumers are outside
+the current `.php` inventory and could refer to newly created registry constants.
+The inventory compares original and proposed project
+snapshots to reject newly introduced inherited constant collisions while retaining
+pre-existing legal overrides. This comparison needs an SDK API newer than published
+1.3.8; local path-repository results do not establish release compatibility.
+`NamingSemConvGuardTest`, `ScopePromotionMatrixTest`, and
+`RegistryApplicationFailureTest` provide focused coverage for the new combinations
+and application failure positions. The CLI `composer quality` pipeline passes,
+including its mutation thresholds. The SDK `composer quality` pipeline passes,
+including its 95% unit-coverage gate. Release verification remains separate.
+Its separate `composer mutation` command cannot run with the current dependency
+resolution: the installed test baseline does not provide Infection, and upgrading
+it conflicts with PHPUnit 13's `sebastian/diff` 9 requirement. This remains a QA
+tooling follow-up, not a passed mutation gate.
 
 **Inventory integration (2026-12-07):** Installed `goaop/parser-reflection` 5.2.1
 registers a Composer autoload file that initializes its process-global reflection
@@ -1248,6 +1266,14 @@ does not contain `Adapter/Inventory/ProjectSymbolInventory.php`. The local path
 repository labels the modified checkout as 1.3.7, so it cannot establish that the
 command's `^1.3.7` constraint supplies the inventory API. A later SDK release and
 clean-consumer verification remain necessary before selecting a minimum version.
+
+**Release check (2026-12-09):** SDK 1.3.8 is published and contains the project
+inventory API. An isolated checkout of the command without path repositories installed
+SDK 1.3.8 and passed the callable-inventory, SemConv project parity and scope/promotion
+matrix integration tests. Three inherited-constant collision cases failed against
+both the published inventory and the matching local adapter. Dependency resolution and
+the presence of the API therefore do not establish the required collision safety;
+changes after 1.3.8 require a subsequent SDK release and clean-consumer verification.
 
 **Earlier verification (2026-12-05):** CLI and SDK test suites passed against the local SDK
 path repository. The CLI's style, static analysis, architecture, complexity and
@@ -1298,7 +1324,7 @@ of compatible dependencies and the remaining SDK fixes are still needed.
   verify compatibility and default-factory parity, or document any lower-level boundary.
 - [x] Test new and existing registries, identical and conflicting values, preservation,
   aliases, second-run idempotency, exclusions, alternate paths and destination conflicts.
-- [ ] Test failures at different write positions and accurately report known applied
+- [x] Test failures at different write positions and accurately report known applied
   and unapplied paths; do not promise journaling or automatic recovery.
 - [x] Document manual checkpoint and recovery guidance covering tracked, untracked and
   ignored affected files, and warn against overwriting pre-existing work on restore.
@@ -1316,7 +1342,7 @@ examples, not evidence that every cross-file collision or dependency version is 
 | Registry preservation, collisions, exclusions and idempotency | `Integration/SemConvParityConsoleTest.php`                                                                                                 |
 | Multi-file preview/fix parity and registry autoload           | `Integration/SemConvProjectParityTest.php`                                                                                                 |
 | Registry and source application failures and interruptions    | `Unit/Command/RegistryApplicationFailureTest.php`, `Integration/ApplicationFailureTest.php`                                                |
-| Naming and dictionary controls                                | `Integration/ConfigurationBoundaryConsoleTest.php`, `Integration/ConfigurationResolverTest.php`; naming combined with SemConv is rejected. |
+| Naming and dictionary controls                                | `Integration/ConfigurationBoundaryConsoleTest.php`, `Integration/ConfigurationResolverTest.php`, `Integration/NamingSemConvGuardTest.php` (restricted combination). |
 | Namespace filtering                                           | Not supported.                                                                                                                             |
 
 **Gate**

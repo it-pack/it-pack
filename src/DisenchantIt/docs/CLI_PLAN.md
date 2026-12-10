@@ -540,6 +540,14 @@ input, and failures are explicit. Document the limitations of multi-file commits
 Gate: coverage matrix is complete for supported SDK features; SemConv check/fix parity
 and second-run idempotency pass on representative projects.
 
+Status: the gate remains open. ~~Naming and dictionary options with SemConv are limited
+to an unchanged registry because source inventory does not include every possible PHP
+consumer.~~  -> Other php consumers (file extensions other than .php etc.) are a post stable/GA 
+release additional feature and NOT part of this plan.   
+The new project-inventory change comparison also requires a subsequent SDK
+
+release and clean-consumer verification. See `CLI_TODOS.md` for current evidence.
+
 ### Phase 6: Execution, Hardening And Release
 
 1. Wire optional RunIt execution and ConfigureItRunit configuration reporting.

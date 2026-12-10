@@ -176,4 +176,83 @@ final class ScopePromotionMatrixTest extends TestCase
             ],
         ];
     }
+
+    /** @param array<string, bool> $promotion */
+    #[DataProvider('namingPromotionCases')]
+    #[CodeceptionDataProvider('namingPromotionCases')]
+    public function testScopedNamingAndPromotionTogether(
+        string $body,
+        array $promotion,
+        string $target,
+    ): void {
+        $root = sys_get_temp_dir() . '/scope-naming-promotion-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        $source = "<?php\nnamespace App;\nclass Example {\n"
+            . " public function token(): string { return 'private_token'; }\n"
+            . " public function ignored(): string { return 'ignored_token'; }\n"
+            . $body . "\n}\n";
+        $excluded = "<?php\nclass Other { public function token(): string { return 'private_token'; } }\n";
+        file_put_contents($root . '/source.php', $source);
+        file_put_contents($root . '/excluded.php', $excluded);
+        file_put_contents($root . '/disenchant.json', json_encode([
+            'version' => 1,
+            'paths' => ['source.php', 'excluded.php'],
+            'scope' => ['excludePaths' => ['excluded.php'], 'excludeLiteralValues' => ['ignored_token']],
+            'promotion' => $promotion,
+            'naming' => ['prefix' => 'APP_'],
+            'dictionary' => ['private_token' => 'CUSTOM_TOKEN', 'ignored_token' => 'MUST_NOT_APPEAR'],
+        ], JSON_THROW_ON_ERROR));
+
+        try {
+            [$check, , $error] = ConsoleProcess::run($root, 'check');
+            self::assertSame(1, $check, $error);
+            [$dry, , $error] = ConsoleProcess::run($root, 'fix', '--dry-run');
+            self::assertSame(1, $dry, $error);
+            self::assertSame($source, file_get_contents($root . '/source.php'));
+            self::assertSame($excluded, file_get_contents($root . '/excluded.php'));
+            [$fix, , $error] = ConsoleProcess::run($root, 'fix');
+            self::assertSame(0, $fix, $error);
+            $rewritten = file_get_contents($root . '/source.php');
+            self::assertIsString($rewritten);
+            self::assertStringContainsString('APP_CUSTOM_TOKEN', $rewritten);
+            self::assertStringContainsString('self::APP_CUSTOM_TOKEN', $rewritten);
+            self::assertStringContainsString("'ignored_token'", $rewritten);
+            self::assertStringNotContainsString('MUST_NOT_APPEAR', $rewritten);
+            self::assertStringContainsString($target, $rewritten);
+            self::assertSame($excluded, file_get_contents($root . '/excluded.php'));
+            [$second, , $error] = ConsoleProcess::run($root, 'fix');
+            self::assertSame(0, $second, $error);
+            self::assertSame($rewritten, file_get_contents($root . '/source.php'));
+            [$clean, , $error] = ConsoleProcess::run($root, 'check');
+            self::assertSame(0, $clean, $error);
+        } finally {
+            unlink($root . '/disenchant.json');
+            unlink($root . '/source.php');
+            unlink($root . '/excluded.php');
+            rmdir($root);
+        }
+    }
+
+    /** @return array<string, array{string, array<string, bool>, string}> */
+    public static function namingPromotionCases(): array
+    {
+        return [
+            'flag set' => [
+                " public function permissions(): int {\n  \$mode = 2 | 4 | 8;\n  return \$mode;\n }",
+                ['flagSets' => true, 'backedEnums' => false],
+                'self::Mode2',
+            ],
+            'backed enum' => [
+                " public function status(bool \$open): string {\n  \$status = 'new';\n"
+                    . "  if (!\$open) { \$status = 'closed'; }\n  return \$status;\n }",
+                ['flagSets' => false, 'backedEnums' => true],
+                'Status::New->value',
+            ],
+            'fqcn conversion' => [
+                " public function type(): string { return 'App\\\\Example'; }",
+                ['fqcn' => true, 'flagSets' => false, 'backedEnums' => false],
+                '\\App\\Example::class',
+            ],
+        ];
+    }
 }

@@ -46,27 +46,6 @@ final readonly class DetectorFactory implements DetectorFactoryInterface
         return self::createWithScope(DisenchantScope::default()->withConvertFqcnToClassConst($convertFqcnToClassConst));
     }
 
-    public static function createWithScope(DisenchantScopeInterface $scope): self
-    {
-        if ($scope->getIncludeNamespaces() !== [] || $scope->getExcludeNamespaces() !== []) {
-            throw new InvalidArgumentException('Namespace scope filtering is not supported.');
-        }
-
-        $classifier = new RoleClassifier();
-
-        return new self(
-            $classifier,
-            NikicParserFactory::create(),
-            NikicTraverserFactory::create(),
-            MagicStringVisitorFactory::create($scope->getMaxHeredocBodyChars()),
-            new CandidateFilter($classifier, new ScopeFilter($scope)),
-            new CandidateGrouper(
-                new ByValueGroupingStrategy(),
-                new ByValueAndContextGroupingStrategy(),
-            ),
-        );
-    }
-
     public function build(): StringLiteralDetectorInterface
     {
         return new Detector(
@@ -86,5 +65,26 @@ final readonly class DetectorFactory implements DetectorFactoryInterface
     public function buildGrouper(): CandidateGrouperInterface
     {
         return $this->grouper;
+    }
+
+    public static function createWithScope(DisenchantScopeInterface $scope): self
+    {
+        if ($scope->getIncludeNamespaces() !== [] || $scope->getExcludeNamespaces() !== []) {
+            throw new InvalidArgumentException('Namespace scope filtering is not supported.');
+        }
+
+        $classifier = new RoleClassifier();
+
+        return new self(
+            $classifier,
+            NikicParserFactory::create(),
+            NikicTraverserFactory::create(),
+            MagicStringVisitorFactory::create($scope->getMaxHeredocBodyChars()),
+            new CandidateFilter($classifier, new ScopeFilter($scope)),
+            new CandidateGrouper(
+                new ByValueGroupingStrategy(),
+                new ByValueAndContextGroupingStrategy(),
+            ),
+        );
     }
 }

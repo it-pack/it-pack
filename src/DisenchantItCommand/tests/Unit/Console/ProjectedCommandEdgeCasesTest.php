@@ -174,6 +174,47 @@ final class ProjectedCommandEdgeCasesTest extends TestCase
         ));
     }
 
+    public function testDryRunFixWithChangesReturnsOne(): void
+    {
+        $bus = $this->bus();
+        $bus->method('dispatch')->willReturn($this->payloadResult(new Result(
+            CommandName::Fix,
+            Status::Success,
+            true,
+            changes: [new Change('src/example.php', 'replace')],
+        )));
+        $command = new ProjectedCommand($this->definition('fix'), $bus);
+        $input = $this->createMock(InputInterface::class);
+        $input->method('getArguments')->willReturn([]);
+        $input->method('getOptions')->willReturn(['dry-run' => true]);
+
+        self::assertSame(1, new ReflectionMethod($command, 'execute')->invoke($command, $input, new BufferedOutput()));
+    }
+
+    public function testMismatchedBusResultReportsInternalFailure(): void
+    {
+        $bus = $this->bus();
+        $bus->method('dispatch')->willReturn($this->payloadResult(new Result(CommandName::Fix, Status::Success, true)));
+        $command = new ProjectedCommand($this->definition(), $bus);
+        $errors = new BufferedOutput();
+        $output = $this->createMock(ConsoleOutputInterface::class);
+        $output->method('getErrorOutput')->willReturn($errors);
+
+        self::assertSame(3, new ReflectionMethod($command, 'execute')->invoke($command, new ArrayInput([]), $output));
+        self::assertSame(DiagnosticCode::Internal->message() . "\n", $errors->fetch());
+    }
+
+    public function testDiagnosticSinkFailureStillReturnsInternalFailure(): void
+    {
+        $bus = $this->bus();
+        $bus->method('dispatch')->willThrowException(new RuntimeException('dispatch failed'));
+        $command = new ProjectedCommand($this->definition(), $bus);
+        $output = $this->createMock(ConsoleOutputInterface::class);
+        $output->method('getErrorOutput')->willThrowException(new RuntimeException('sink failed'));
+
+        self::assertSame(3, new ReflectionMethod($command, 'execute')->invoke($command, new ArrayInput([]), $output));
+    }
+
     /** @return MockObject&CommandDefinitionInterface */
     private function definition(string $name = 'detect'): MockObject
     {

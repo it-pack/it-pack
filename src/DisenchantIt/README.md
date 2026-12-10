@@ -130,6 +130,13 @@ potential inherited or trait constant collisions, and enforces file, byte,
 symbol and relationship-visit limits. It parses source without loading or
 executing the analysed files.
 
+`ProjectSymbolInventoryChangesInterface::validateChanges()` compares complete
+original and proposed source maps. It validates both snapshots and rejects newly
+introduced inherited constant collisions while permitting overrides that already
+existed unchanged in the original snapshot. Changes to an existing override or its
+inheritance path are rejected conservatively, even if they would be legal PHP. It
+uses the same bounded, source-only analysis and does not replace compiler validation.
+
 ```php
 <?php
 
@@ -137,7 +144,9 @@ declare(strict_types=1);
 
 use ItPack\DisenchantIt\Adapter\Inventory\ProjectSymbolInventory;
 
-new ProjectSymbolInventory()->validate($proposedSources);
+$inventory = new ProjectSymbolInventory();
+$inventory->validate($proposedSources);
+$inventory->validateChanges($originalSources, $proposedSources);
 ```
 
 This is an opt-in preflight, not part of `rewrite()` or a substitute for

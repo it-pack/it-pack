@@ -103,6 +103,11 @@ final readonly class ConfigurationExplanation implements ConfigurationExplanatio
             return $value;
         }
 
+        return $this->visibleOutputFormat($field, $value);
+    }
+
+    private function visibleOutputFormat(string $field, mixed $value): mixed
+    {
         return $field === 'output.format' && OutputFormat::isValid($value) ? $value : '[redacted]';
     }
 

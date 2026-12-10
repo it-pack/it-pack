@@ -647,10 +647,7 @@ final class CheckFixUseCaseTest extends TestCase
         $disenchanter->method('rewrite')->willReturn($this->tokenRewrittenSource());
         $detectorFactory = self::createStub(ScopedDisenchanterFactoryInterface::class);
         $detectorFactory->method('buildWithScope')->willReturn($disenchanter);
-        $calls = 0;
-        $interrupt = static function () use (&$calls): bool {
-            return ++$calls > 3;
-        };
+        $interrupt = (static fn (): bool => file_get_contents($root . '/a.php') !== $content);
         try {
             $result = new FixUseCase(
                 $this->resolver(),
@@ -667,6 +664,8 @@ final class CheckFixUseCaseTest extends TestCase
             self::assertSame(Status::Interrupted, $result->status);
             self::assertSame(ApplicationStatus::Partial, $result->application);
             self::assertSame(1, $result->counts['applied'] ?? 0);
+            self::assertInstanceOf(AppliedPathsInterface::class, $result);
+            self::assertSame(['a.php'], $result->appliedPaths);
             self::assertSame([DiagnosticCode::Interrupted], array_map(
                 static fn (DiagnosticInterface $diagnostic): DiagnosticCode => $diagnostic->code,
                 $result->diagnostics,

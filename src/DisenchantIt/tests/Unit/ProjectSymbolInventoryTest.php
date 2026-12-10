@@ -59,6 +59,117 @@ final class ProjectSymbolInventoryTest extends Unit
         self::assertTrue(true);
     }
 
+    public function testChangeValidationAcceptsExistingOverridesWithoutExecutingSources(): void
+    {
+        $original = [
+            'a' => '<?php throw new \Exception(); class ParentType { const KEY = 1; }',
+            'b' => '<?php class Child extends ParentType { const KEY = 2; }',
+        ];
+        $proposed = $original;
+        $proposed['a'] = '<?php throw new \Exception(); class ParentType { const KEY = 1; const OTHER = 3; }';
+
+        new ProjectSymbolInventory()->validateChanges($original, $proposed);
+        self::assertTrue(true);
+    }
+
+    public function testChangeValidationRejectsNewAncestorCollision(): void
+    {
+        $original = [
+            'a' => '<?php class ParentType {} class Middle extends ParentType {}',
+            'b' => '<?php class Child extends Middle { private const KEY = 2; }',
+        ];
+        $proposed = $original;
+        $proposed['a'] = '<?php class ParentType { private const KEY = 1; } class Middle extends ParentType {}';
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains('New inherited constant collision');
+        new ProjectSymbolInventory()->validateChanges($original, $proposed);
+    }
+
+    /** @dataProvider inheritanceSourceOrders */
+    public function testChangeValidationRejectsCollisionRegardlessOfSourceOrder(array $original): void
+    {
+        $proposed = $original;
+        $proposed['parent'] = '<?php class ParentType { private const KEY = 1; }';
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains('New inherited constant collision');
+        new ProjectSymbolInventory()->validateChanges($original, $proposed);
+    }
+
+    /** @return iterable<string, array{array<string, string>}> */
+    public static function inheritanceSourceOrders(): iterable
+    {
+        $parent = '<?php class ParentType {}';
+        $middle = '<?php class Middle extends ParentType {}';
+        $child = '<?php class Child extends Middle { private const KEY = 2; }';
+        yield 'parent first' => [['parent' => $parent, 'middle' => $middle, 'child' => $child]];
+        yield 'child first' => [['child' => $child, 'middle' => $middle, 'parent' => $parent]];
+        yield 'middle first' => [['middle' => $middle, 'parent' => $parent, 'child' => $child]];
+    }
+
+    public function testChangeValidationDoesNotTreatSiblingConstantsAsInherited(): void
+    {
+        $original = [
+            'first' => '<?php class FirstChild extends ParentType { private const KEY = 1; }',
+            'second' => '<?php class SecondChild extends ParentType {}',
+            'parent' => '<?php class ParentType {}',
+        ];
+        $proposed = $original;
+        $proposed['second'] = '<?php class SecondChild extends ParentType { private const KEY = 2; }';
+
+        new ProjectSymbolInventory()->validateChanges($original, $proposed);
+        self::assertTrue(true);
+    }
+
+    public function testChangeValidationTracksMultiConstantDeclarations(): void
+    {
+        $members = [];
+        for ($i = 0; $i < 128; $i++) {
+            $members[] = 'KEY_' . $i . ' = ' . $i;
+        }
+        $prefix = '<?php class ParentType { public const ';
+        $suffix = '; } class Child extends ParentType { public const KEY_127 = 200; }';
+        $original = $prefix . implode(', ', $members) . $suffix;
+        new ProjectSymbolInventory()->validateChanges(['a' => $original], ['a' => $original]);
+
+        $members[127] = 'KEY_127 = 128';
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains('inherited constant collision');
+        new ProjectSymbolInventory()->validateChanges(
+            ['a' => $original],
+            ['a' => $prefix . implode(', ', $members) . $suffix],
+        );
+    }
+
+    /** @dataProvider changedOverrideProjects */
+    public function testChangeValidationRejectsChangedOverride(string $proposed): void
+    {
+        $original = '<?php class A { public const KEY = 1; }'
+            . ' class Middle extends A {} class B extends Middle { public const KEY = 2; }';
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains('inherited constant collision');
+        new ProjectSymbolInventory()->validateChanges(['a' => $original], ['a' => $proposed]);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function changedOverrideProjects(): iterable
+    {
+        yield 'final parent constant' => ['<?php class A { final public const KEY = 1; }'
+            . ' class Middle extends A {} class B extends Middle { public const KEY = 2; }'];
+        yield 'child visibility' => ['<?php class A { public const KEY = 1; }'
+            . ' class Middle extends A {} class B extends Middle { protected const KEY = 2; }'];
+        yield 'parent type' => ['<?php class A { public const int KEY = 1; }'
+            . ' class Middle extends A {} class B extends Middle { public const KEY = 2; }'];
+        yield 'child value' => ['<?php class A { public const KEY = 1; }'
+            . ' class Middle extends A {} class B extends Middle { public const KEY = 3; }'];
+        yield 'removed declaration' => ['<?php class A { public const KEY = 1; }'
+            . ' class Middle extends A {} class B extends Middle {}'];
+        yield 'changed inheritance path' => ['<?php class A { public const KEY = 1; }'
+            . ' class Middle extends A {} class B extends A { public const KEY = 2; }'];
+    }
+
     public function testRejectsTraitConstantOverride(): void
     {
         $this->expectException(RuntimeException::class);

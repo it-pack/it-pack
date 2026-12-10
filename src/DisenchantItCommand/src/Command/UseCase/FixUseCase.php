@@ -169,19 +169,51 @@ final class FixUseCase implements UseCaseInterface
         if (!$this->inventorySourcesUnchanged()) {
             return $this->outcome([], DiagnosticCode::ApplyCheckFailed, false);
         }
-        // Pre-publication validation: revalidate registry values used to derive aliases
-        if ($registry !== null && $registry['snapshot'] !== null) {
-            try {
-                $this->reader->assertUnchanged($registry['path'], $registry['snapshot'], $this->limits->maxFileBytes);
-            } catch (Throwable) {
-                return $this->outcome([], DiagnosticCode::ApplyCheckFailed, false);
-            }
+        $applied = [];
+
+        // Validate registry BEFORE any file moves (atomic pre-validation)
+        $registryValidation = $this->validateRegistryIfNeeded($applied, $registry);
+        if ($registryValidation !== null) {
+            return $registryValidation;
         }
+
         $failure = $this->destinationsUnchanged($sources, $proposed);
         if ($failure instanceof DiagnosticCode) {
             return $this->outcome([], $failure, $failure === DiagnosticCode::Interrupted);
         }
+
+        if (!$this->proposedRegistryUnchanged($registry, $proposed)) {
+            return $this->outcome([], DiagnosticCode::ApplyCheckFailed, false);
+        }
+
         return $this->applyDestinationsTwoPhase($sources, $proposed, $registry);
+    }
+
+    /**
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
+     * @param array<string, string> $proposed
+     */
+    private function proposedRegistryUnchanged(?array $registry, array $proposed): bool
+    {
+        return $registry === null || !isset($proposed[$registry['path']]) || $this->validateProposedRegistry($registry);
+    }
+
+    /**
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}} $registry
+     */
+    private function validateProposedRegistry(array $registry): bool
+    {
+        // Only validate existing registries (snapshot !== null)
+        if ($registry['snapshot'] === null) {
+            return true;
+        }
+        // Existing registry: ensure it hasn't changed since we read it
+        try {
+            $this->reader->assertUnchanged($registry['path'], $registry['snapshot'], $this->limits->maxFileBytes);
+        } catch (Throwable) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -394,28 +426,17 @@ final class FixUseCase implements UseCaseInterface
         string $relativePath,
         string $rewritten,
     ): ?array {
-        try {
-            if ($this->interrupted()) {
-                return $this->interruptedOutcome($applied);
-            }
-        } catch (Throwable) {
-            // Interruption callback threw; preserve applied paths and report interruption
+        if ($this->moveInterrupted()) {
             return $this->interruptedOutcome($applied);
+        }
+        $validateResult = $this->validateRegistryForSourceMove($applied, $registry, $relativePath);
+        if ($validateResult !== null) {
+            return $validateResult;
         }
         $target = rtrim($this->root, '/') . '/' . $relativePath;
         $tempPath = $tempFiles[$relativePath];
         $source = $sources[$relativePath] ?? null;
-
-        $registryValidation = $this->validateRegistryIfNeeded(
-            $applied,
-            $registry,
-            $registryWasAbsent,
-        );
-        if ($registryValidation !== null) {
-            return $registryValidation;
-        }
-
-        $moveResult = $this->moveAndRecordFile(
+        return $this->moveAndRecordFile(
             $applied,
             $tempPath,
             $target,
@@ -423,16 +444,30 @@ final class FixUseCase implements UseCaseInterface
             $registry,
             $registryWasAbsent,
             $relativePath,
+            $rewritten,
         );
+    }
 
-        if ($moveResult !== null) {
-            return $moveResult;
+    /**
+     * @param array<string, true> $applied
+     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}, applied?: bool}|null $registry
+     * @return array{applied: list<string>, failure: ?DiagnosticCode, interrupted: bool}|null
+     */
+    private function validateRegistryForSourceMove(array &$applied, ?array &$registry, string $relativePath): ?array
+    {
+        if ($registry !== null && $relativePath === $registry['path']) {
+            return null;
         }
+        return $this->validateRegistryIfNeeded($applied, $registry);
+    }
 
-        if (!$this->validateRegistryReadback($registry, $relativePath, $rewritten)) {
-            return $this->outcome($applied, DiagnosticCode::ApplyCheckFailed, false);
+    private function moveInterrupted(): bool
+    {
+        try {
+            return $this->interrupted();
+        } catch (Throwable) {
+            return true;
         }
-        return null;
     }
 
     /**
@@ -443,13 +478,14 @@ final class FixUseCase implements UseCaseInterface
     private function validateRegistryIfNeeded(
         array &$applied,
         ?array &$registry,
-        bool $registryWasAbsent,
     ): ?array {
-        if (!$this->shouldValidateRegistry($registry, $registryWasAbsent)) {
+        if (!$this->shouldValidateRegistry($registry)) {
             return null;
         }
-        assert($registry !== null && $registry['snapshot'] !== null);
-        return $this->validateRegistryBeforeMove($applied, $registry);
+        /** @var array{path: string, snapshot: array{content: string, fingerprint: string, device: int, inode: int, mode: int}} $validatedRegistry */
+        $validatedRegistry = $registry;
+        assert($validatedRegistry !== null);
+        return $this->validateRegistryBeforeMove($applied, $validatedRegistry);
     }
 
     /**
@@ -466,6 +502,7 @@ final class FixUseCase implements UseCaseInterface
         ?array &$registry,
         bool $registryWasAbsent,
         string $relativePath,
+        string $rewritten,
     ): ?array {
         $failure = $this->moveSingleStagedFile(
             $relativePath,
@@ -479,6 +516,13 @@ final class FixUseCase implements UseCaseInterface
             return $this->outcome($applied, $failure, false);
         }
         $this->recordApplied($applied, $relativePath);
+
+        // Capture and validate registry after successful move
+        if ($registry !== null && $relativePath === $registry['path']) {
+            if (!$this->captureAndValidateRegistry($registry, $relativePath, $rewritten)) {
+                return $this->outcome($applied, DiagnosticCode::ApplyCheckFailed, false);
+            }
+        }
         return null;
     }
 
@@ -502,17 +546,9 @@ final class FixUseCase implements UseCaseInterface
     /**
      * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
      */
-    private function validateRegistryReadback(?array &$registry, string $relativePath, string $rewritten): bool
+    private function shouldValidateRegistry(?array $registry): bool
     {
-        return $this->captureAndValidateRegistry($registry, $relativePath, $rewritten);
-    }
-
-    /**
-     * @param array{path: string, snapshot: ?array{content: string, fingerprint: string, device: int, inode: int, mode: int}}|null $registry
-     */
-    private function shouldValidateRegistry(?array $registry, bool $registryWasAbsent): bool
-    {
-        return $registry !== null && !$registryWasAbsent;
+        return $registry !== null && $registry['snapshot'] !== null;
     }
 
     /**
